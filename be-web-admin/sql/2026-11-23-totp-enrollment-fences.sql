@@ -1,5 +1,8 @@
 -- PROPOSAL ONLY: review and test on an isolated MariaDB database before use.
--- This is not applied automatically. It creates no database and stores no TOTP secret.
+-- This SQL file is not applied automatically. It creates no database and stores no TOTP secret.
+-- The EnrollmentFence JPA mapping may create this table on a fresh development
+-- database when ddl-auto=update; that is not a versioned migration and must not
+-- replace an approved migration or validate existing schema on production.
 -- Every activation and reconciliation must use the admin row lock before touching this table.
 CREATE TABLE ntt_totp_enrollment_fences (
     admin_id BIGINT NOT NULL,

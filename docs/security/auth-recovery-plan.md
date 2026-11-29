@@ -21,10 +21,15 @@ Không áp schema lên DB thật trong lúc phát triển.
   xóa khi kết quả mơ hồ; nhập sai một khóa đã lưu chờ có thể phải bắt đầu enrollment mới.
 - Java khóa hàng admin trong transaction activate/cancel/confirm/disable, kiểm lại credential
   và thời hạn khi confirm, xóa đúng generation khi abort/disable; lượt thử confirm theo ID.
+  Login nay thử nghiệm khóa cùng hàng và kiểm lại mật khẩu hash/cờ/credential trước khi cấp
+  phiên; login được tuần tự hóa trước hoặc sau giao dịch thay đổi 2FA nếu mọi đường ghi tuân
+  theo cùng khóa. Redis không thuộc transaction MariaDB: rollback chỉ cố gắng thu hồi phiên,
+  và DB commit mơ hồ/Redis outage/failover vẫn cần kiểm thử và thiết kế phục hồi. Bản vá
+  chưa compile/JUnit hay test race DB/Redis, không chứng minh exactly-once.
   Hủy pending DB giờ yêu cầu credentialId, so sánh khi xóa; Vue gửi ID đã hiển thị và tải lại
   trạng thái sau hủy. Client cũ không gửi ID nhận HTTP 428 và phải nâng cấp. Dọn Redis sau
-  activate và hủy phiên sinh khóa mới dùng generation + Lua, chi tiết bên dưới; login chưa
-  đồng bộ với thay đổi 2FA, SSE còn có thể gửi sự kiện cũ. SSE đã thêm kiểm tra token,
+  activate và hủy phiên sinh khóa mới dùng generation + Lua, chi tiết bên dưới; kiểm tra
+  đồng bộ login còn cần test tích hợp, SSE còn có thể gửi sự kiện cũ. SSE đã thêm kiểm tra token,
   session và tài khoản trước từng event/heartbeat, nhưng chưa test runtime; logout có thể race
   ngay sau kiểm tra, event vẫn local từng instance và không có outbox. Không coi #3 đã xong.
 - Đã thêm credentialId vào khóa mobile mới và request disable; khóa legacy thiếu ID vẫn
@@ -64,11 +69,13 @@ Không áp schema lên DB thật trong lúc phát triển.
 
 ### Đối soát claim bằng fence DB (thử nghiệm, chưa kiểm chứng)
 
-- Migration đề xuất `be-web-admin/sql/2026-11-23-totp-enrollment-fences.sql` chưa được áp.
-  Thiếu bảng này, start nay probe DB trước khi sinh/hiển thị khóa (trả 503 với lỗi DB),
-  activate vẫn probe lại trước khi claim và không thể hoạt động. Probe không đảm bảo schema
-  đúng hoàn toàn hoặc DB vẫn sẵn sàng sau đó; cần migration được duyệt, môi trường DB riêng
-  để test, cùng kế hoạch tương thích/rollback trước rollout. Thay đổi chưa compile/JUnit.
+- SQL đề xuất `be-web-admin/sql/2026-11-23-totp-enrollment-fences.sql` chưa được áp tự động.
+  Bản mới có entity `EnrollmentFence` để Hibernate `ddl-auto=update` tạo bảng trên DB dev
+  mới sau bảng admin; đây chỉ là schema bootstrap, không phải migration có version và chưa
+  chạy được trên MariaDB. Với `validate`/`none` phải áp migration đã duyệt trước khi khởi động.
+  Thiếu bảng, start vẫn probe DB trước sinh/hiển thị khóa (trả 503), activate probe lại.
+  Probe không đảm bảo schema đúng hoàn toàn hoặc DB còn sẵn sàng; cần test DB mới, DB cũ,
+  đặc biệt FK/collation/validate/rollback trước rollout. Chưa compile/JUnit.
 - Activate khóa admin, kiểm tra fence và ghi marker COMMITTED cùng transaction với credential.
   Endpoint web `/2fa/enrollment/reconcile` có rate limit, yêu cầu access session WEB và đúng
   generation. Nó khóa cùng admin, giữ marker COMMITTED hoặc ghi CANCELLED nếu chưa commit,

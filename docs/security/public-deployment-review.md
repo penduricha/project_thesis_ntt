@@ -10,8 +10,9 @@ Không sửa `deploy/`, không deploy và không áp thay đổi lên CSDL thậ
    đối chiếu credential bằng TOTP và khóa DB, nhưng receipt idempotent và đồng bộ đầy đủ
    confirm/cancel/disable chưa hoàn tất; mã khôi phục, takeover và refresh gắn bằng chứng sở hữu
    chưa triển khai. Chạy test cạnh tranh, lỗi từng bước, restart, mất response, replay,
-   upgrade và phục hồi mất thiết bị trước khi cho người dùng thật. Bản vá kiểm tra cờ
-   `totpEnabled` khi không có credential là fail-closed, không giải quyết race giữa các giao dịch.
+   upgrade và phục hồi mất thiết bị trước khi cho người dùng thật. Login thử nghiệm kiểm tra
+   lại trạng thái dưới khóa DB trước cấp phiên; chưa kiểm chứng race/failure MariaDB–Redis,
+   rollback thu hồi phiên chỉ best-effort và không chứng minh an toàn khi failover.
    Cờ `null` không có credential cũng bị từ chối: kiểm kê dữ liệu legacy và xử lý qua quy trình
    xác minh danh tính được phê duyệt, không tự đặt lại cờ hàng loạt hay xóa 2FA.
 2. **Bảo vệ thông tin bí mật.** Tạo khóa JWT, khóa mã hóa TOTP và internal token ngẫu nhiên

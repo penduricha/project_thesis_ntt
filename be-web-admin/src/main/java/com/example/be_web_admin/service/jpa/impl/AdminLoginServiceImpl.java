@@ -17,10 +17,15 @@ import com.example.be_web_admin.service.redis.AdminTokenService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.TransactionDefinition;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
+import org.springframework.transaction.support.TransactionTemplate;
 
 import java.time.Duration;
 import java.time.Instant;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 
 /**
@@ -52,6 +57,7 @@ public class AdminLoginServiceImpl {
 
     // Inject interface (không inject AdminTokenServiceImpl): đã tạo JWT và lưu access/refresh token vào Redis
     private final AdminTokenService adminTokenService;
+    private final TransactionTemplate transactionTemplate;
 
     public LoginOutcome login(AdminLoginDTO req, String ip, String userAgent) {
         return login(req, ip, userAgent, AuthSessionStore.Client.WEB, null, null);
@@ -101,7 +107,8 @@ public class AdminLoginServiceImpl {
                 log.error("Refusing login for admin {}: 2FA flag is enabled or unknown but no confirmed credential exists", adminId);
                 return LoginOutcome.of(LoginStatus.BAD_CREDENTIALS);
             }
-            return issueTokens(admin, client, device, platform, ip);
+            return issueIfUnchanged(adminId, storedHash, admin.getTotpEnabled(), null,
+                    client, device, platform, ip);
         }
 
         String code = req.getTotpCode() == null ? null : req.getTotpCode().trim();
@@ -130,10 +137,15 @@ public class AdminLoginServiceImpl {
                 cred.getAlgorithm(), code, Instant.now());
 
         if (outcome.result() == TotpLoginVerifier.Result.OK) {
+            if (cred.getCredentialId() == null) return LoginOutcome.of(LoginStatus.BAD_CREDENTIALS);
             // offset: -1 = mã chu kỳ trước (POST tới trễ), 0 = đúng chu kỳ, +1 = app chạy nhanh. Dùng để thống kê độ trễ cho luận văn.
-            auditService.log(adminId, AuthEvent.TOTP_LOGIN_OK, true, ip, userAgent,
-                    "offset=" + outcome.matchedOffset());
-            return issueTokens(admin, client, device, platform, ip);
+            LoginOutcome result = issueIfUnchanged(adminId, storedHash, admin.getTotpEnabled(),
+                    cred.getCredentialId(), client, device, platform, ip);
+            if (result.status() == LoginStatus.OK) {
+                auditService.log(adminId, AuthEvent.TOTP_LOGIN_OK, true, ip, userAgent,
+                        "offset=" + outcome.matchedOffset());
+            }
+            return result;
         }
 
         auditService.log(adminId, AuthEvent.TOTP_LOGIN_FAILED, false, ip, userAgent,
@@ -143,9 +155,59 @@ public class AdminLoginServiceImpl {
         return LoginOutcome.of(LoginStatus.TOTP_INVALID);
     }
 
+    /** Serialize the final authentication decision with 2FA mutations, which lock
+     * the same admin row. BCrypt and initial TOTP verification stay outside the lock.
+     * Redis is not part of the DB transaction: rollback revocation is best-effort,
+     * and Redis failover/ambiguous commit still require integration testing. */
+    private LoginOutcome issueIfUnchanged(Long adminId, String passwordHash, Boolean totpFlag,
+                                          Long credentialId, AuthSessionStore.Client client,
+                                          String device, String platform, String ip) {
+        if (TransactionSynchronizationManager.isActualTransactionActive() ||
+                transactionTemplate.getPropagationBehavior() != TransactionDefinition.PROPAGATION_REQUIRED) {
+            throw new IllegalStateException("Login requires its own transaction");
+        }
+        LoginOutcome result = transactionTemplate.execute(status -> {
+            Admin locked = adminRepository.findForTotpUpdate(adminId);
+            if (locked == null || !locked.isLoginAllowed() ||
+                    !Objects.equals(passwordHash, locked.getPassword()) ||
+                    !Objects.equals(totpFlag, locked.getTotpEnabled())) {
+                return LoginOutcome.of(LoginStatus.BAD_CREDENTIALS);
+            }
+            Optional<TotpCredential> current = totpCredentialRepository
+                    .findFirstByAdmin_AdminIdAndConfirmedTrueOrderByConfirmedAtDesc(adminId);
+            if (credentialId == null) {
+                if (!Boolean.FALSE.equals(locked.getTotpEnabled()) || current.isPresent()) {
+                    return LoginOutcome.of(LoginStatus.BAD_CREDENTIALS);
+                }
+            } else if (current.isEmpty() || !credentialId.equals(current.get().getCredentialId())) {
+                return LoginOutcome.of(LoginStatus.BAD_CREDENTIALS);
+            }
+            return issueTokens(locked, client, device, platform, ip);
+        });
+        if (result == null) throw new IllegalStateException("Login transaction returned no result");
+        if (result.status() == LoginStatus.OK) {
+            // Keep best-effort DB writes outside the security-critical transaction.
+            try { adminRepository.updateLastLoginAt(adminId, Instant.now()); }
+            catch (Exception e) { log.warn("Can't record lastLoginAt of admin {}", adminId); }
+        }
+        return result;
+    }
+
     private LoginOutcome issueTokens(Admin admin, AuthSessionStore.Client client, String device, String platform, String ip) {
         AuthSessionStore.Identity identity = sessions.open(admin.getAdminId(), client, device, platform, ip).orElse(null);
         if (identity == null) return LoginOutcome.of(LoginStatus.MOBILE_CONFLICT);
+        if (!TransactionSynchronizationManager.isSynchronizationActive()) {
+            try { sessions.revoke(identity); } catch (RuntimeException ignored) { }
+            throw new IllegalStateException("Login transaction synchronization unavailable");
+        }
+        TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+            @Override public void afterCompletion(int status) {
+                if (status != STATUS_COMMITTED) {
+                    try { sessions.revoke(identity); }
+                    catch (RuntimeException e) { log.warn("Unable to revoke session after login transaction failure"); }
+                }
+            }
+        });
         Map<String, Object> tokens;
         try {
             tokens = adminTokenService.createTokenAdmin(identity);
@@ -158,13 +220,6 @@ public class AdminLoginServiceImpl {
         if (accessToken == null || refreshToken == null) {
             sessions.revoke(identity);
             throw new IllegalStateException("Không tạo được token cho admin " + admin.getAdminId());
-        }
-        // Ghi mốc đăng nhập cuối (chỉ bước đăng nhập tương tác mới ghi).
-        // Best-effort: lỗi ghi không được làm hỏng luồng đăng nhập đã thành công.
-        try {
-            adminRepository.updateLastLoginAt(admin.getAdminId(), Instant.now());
-        } catch (Exception e) {
-            log.warn("Can't record lastLoginAt of admin {}: {}", admin.getAdminId(), e.getMessage());
         }
         return LoginOutcome.ok(String.valueOf(accessToken), String.valueOf(refreshToken));
     }
