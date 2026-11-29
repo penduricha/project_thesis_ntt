@@ -1,54 +1,56 @@
 import 'package:flutter/material.dart';
 
-/// Bảng màu của toàn app, tương đương khối `:root { --primary-blue: ... }` trong CSS.
+/// Bảng màu của toàn app, đồng bộ hóa tuyệt đối với thiết kế QBank Console (UI_Accept_v11.html).
 ///
 /// Quy ước:
 ///  - Màu chỉ được khai báo MỘT lần ở đây. Nơi khác dùng `AppColors.tenMau`, KHÔNG viết `Color(0xFF...)`.
-///  - Muốn đổi giao diện: sửa giá trị tại đây, mọi màn hình đổi theo.
-///  - Tên theo VAI TRÒ (dùng để làm gì), không theo tên màu, để đổi màu không phải đổi tên.
-///
-/// Cách dùng:
-/// ```dart
-/// import '../../../../core/constants/app_colors.dart';   // đường dẫn tương đối tới file này
-/// Container(color: AppColors.primaryBlue)
-/// ```
+///  - Tên theo VAI TRÒ (dùng để làm gì).
 class AppColors {
   AppColors._(); // chỉ là hằng số, không tạo đối tượng
 
-  // ---- Thương hiệu (brand) ----
-  static const Color primaryBlue = Color(0xFF004B87); // nút chính, tab đang chọn, avatar
-  static const Color primaryBlueSoft = Color(0xFFE6EEF5); // nền tròn quanh icon xanh
+  // ---- Thương hiệu (brand) từ UI_Accept_v11.html ----
+  static const Color primaryBlue = Color(0xFF004B87); // --primary
+  static const Color primaryBlueHover = Color(0xFF003A69); // --primary-hover
+  static const Color primaryBlueSoft = Color(0xFFE8F1FA); // --primary-soft
   static const Color accentBlue = Color(0xFF1D61E7); // checkbox, liên kết nhấn
   static const Color highlightBlue = Color(0xFFF0F6FF); // nền mục được chọn
 
-  // ---- Nguy hiểm / lỗi (danger) ----
-  static const Color primaryRed = Color(0xFFC61F1F); // nút Delete/OK lỗi, nút xóa vuông, viền lỗi
-  static const Color primaryRedSoft = Color(0x1AC61F1F); // đỏ ~10% độ đậm (nền biểu tượng lỗi)
-  static const Color dangerSoft = Color(0xFFFCE9E9); // nền tròn quanh icon đỏ
+  // ---- Nguy hiểm / lỗi (danger) từ UI_Accept_v11.html ----
+  static const Color primaryRed = Color(0xFFA51818); // --danger-strong
+  static const Color primaryRedHover = Color(0xFF8A1414); // --danger-hover
+  static const Color dangerSoft = Color(0xFFFDEEEE); // --danger-soft
+  static const Color dangerBorder = Color(0xFFF3C3C3); // --danger-border
   static const Color badgeRed = Color(0xFFFF3B30); // chấm / huy hiệu thông báo
 
-  // ---- Nền (background / surface) ----
-  static const Color backgroundLight = Color(0xFFF5F5F5);
-  static const Color fieldFill = Color(0xFFF9F9F9); // nền ô nhập (đăng nhập, tạo tài khoản)
-  static const Color fieldFillDisabled = Color(0xFFF1F1F1); // nền ô nhập khi bị khóa
-  static const Color searchFill = Color(0xFFEFEFEF); // nền ô tìm kiếm, ô nhập khóa
-  static const Color chatBarFill = Color(0xFFF7F7F8); // thanh nhập tin nhắn
-  static const Color chatFieldFill = Color(0xFFEFEFF0); // ô nhập tin nhắn, nền nút phụ
-  static const Color modalFill = Color(0xFFF2F2F7); // nền modal tùy chọn chat
-  static const Color overlayScrim = Color(0x99000000); // lớp mờ phía sau modal (đen 60%)
+  // ---- Thành công (success) từ UI_Accept_v11.html ----
+  static const Color successStrong = Color(0xFF166534); // --success-strong
+  static const Color successSoft = Color(0xFFE8F6EE); // --success-soft
+  static const Color successBorder = Color(0xFFBFE5CC); // --success-border
 
-  // ---- Viền / đường kẻ (border / divider) ----
-  static const Color divider = Color(0xFFEDEDED); // đường kẻ mảnh giữa các mục
-  static const Color border = Color(0xFFE5E5EA); // viền nhạt, đường kẻ chat
-  static const Color borderIos = Color(0xFFD1D1D6); // viền ô nhập tin nhắn
-  static const Color borderStrong = Color(0xFFBDBDBD); // viền nút phụ (Cancel)
+  // ---- Nền (background / surface) từ UI_Accept_v11.html ----
+  static const Color backgroundLight = Color(0xFFF8FAFF); // --bg
+  static const Color surface = Color(0xFFFFFFFF); // --surface
+  static const Color surfaceHover = Color(0xFFF1F5FA); // --surface-hover
+  static const Color fieldFill = Color(0xFFFFFFFF); // nền ô nhập
+  static const Color fieldFillDisabled = Color(0xFFF1F5FA); // nền ô nhập khi bị khóa
+  static const Color searchFill = Color(0xFFF1F5FA); // nền ô tìm kiếm
+  static const Color chatBarFill = Color(0xFFFFFFFF); // thanh nhập tin nhắn
+  static const Color chatFieldFill = Color(0xFFF1F5FA); // ô nhập tin nhắn
+  static const Color modalFill = Color(0xFFFFFFFF); // nền modal
+  static const Color overlayScrim = Color(0x8C1B2A41); // lớp mờ phía sau modal
+
+  // ---- Viền / đường kẻ (border / divider) từ UI_Accept_v11.html ----
+  static const Color divider = Color(0xFFE3EBF5); // --border
+  static const Color border = Color(0xFFE3EBF5); // --border
+  static const Color borderIos = Color(0xFF8596AD); // --border-strong
+  static const Color borderStrong = Color(0xFF8596AD); // --border-strong
   static const Color borderCancel = Color(0xFFCFCFCF); // viền nút Cancel của dialog
 
-  // ---- Chữ (text) ----
-  static const Color textDark = Color(0xFF333333);
-  static const Color textTitle = Color(0xFF222222); // tiêu đề dialog
-  static const Color textHeading = Color(0xFF1F1F1F); // tiêu đề dialog lỗi
-  static const Color textMuted = Color(0xFF757575); // nội dung phụ
-  static const Color textSecondary = Color(0xFF6B6B6B); // nội dung dialog lỗi
-  static const Color textInactive = Color(0xFF8E8E93); // tab chưa chọn, chữ phụ
+  // ---- Chữ (text) từ UI_Accept_v11.html ----
+  static const Color textDark = Color(0xFF1B2A41); // --text
+  static const Color textTitle = Color(0xFF1B2A41); // tiêu đề dialog
+  static const Color textHeading = Color(0xFF1B2A41); // tiêu đề
+  static const Color textMuted = Color(0xFF5B6B82); // --text-muted
+  static const Color textSecondary = Color(0xFF5B6B82); // nội dung phụ
+  static const Color textInactive = Color(0xFF8596AD); // tab chưa chọn, chữ phụ
 }
