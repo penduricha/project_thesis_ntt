@@ -64,6 +64,16 @@ public class SecurityConfig {
                                 "/web/admin/auth/login/auto/refresh-token",
                                 "/mobile/admin/auth/login/auto/access-token",
                                 "/mobile/admin/auth/login/auto/refresh-token").permitAll()
+                        // Assignment administration is never exposed to lecturers.
+                        .requestMatchers("/web/admin/subject-assignments", "/web/admin/subject-assignments/**")
+                                .hasRole("ADMIN")
+                        // Temporary fail-closed barrier: subject scoping is WIP and has not been
+                        // validated with Spring/JPA, Redis and MariaDB integration/concurrency tests.
+                        // Do not enable lecturers until the full authorization audit passes.
+                        .requestMatchers("/web/admin/questions", "/web/admin/questions/**",
+                                "/web/admin/ai", "/web/admin/ai/**",
+                                "/web/admin/catalog", "/web/admin/catalog/**",
+                                "/web/admin/dashboard", "/web/admin/dashboard/**").hasRole("ADMIN")
                         .anyRequest().authenticated()
                 )
                 .exceptionHandling(handling -> handling.authenticationEntryPoint((request, response, ex) -> {
@@ -83,11 +93,11 @@ public class SecurityConfig {
         CorsConfiguration config = new CorsConfiguration();
         List<String> origins = Arrays.stream(allowedOriginsRaw.split(","))
                 .map(String::trim)
-                .filter(s -> !s.isEmpty() && !"*".equals(s))
+                .filter(s -> !s.isEmpty() && !s.contains("*"))
                 .toList();
-        config.setAllowedOriginPatterns(origins.isEmpty()
-                ? List.of("http://localhost:5173", "http://127.0.0.1:5173")
-                : origins);
+        // Treat configuration as exact origins, not Spring wildcard patterns.
+        // Invalid/empty configuration must not silently enable localhost.
+        config.setAllowedOrigins(origins);
         config.setAllowedMethods(List.of("GET", "POST", "PUT", "DELETE", "OPTIONS", "PATCH"));
         config.setAllowedHeaders(List.of("Authorization", "Content-Type", "X-Requested-With", "Accept", "Origin"));
         config.setExposedHeaders(List.of("Authorization"));

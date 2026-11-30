@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../../../../core/constants/app_colors.dart';
+import '../../../../core/storage/auth_storage.dart';
 import '../../../../core/localization/app_strings.dart';
 import '../../../../core/utils/chat_time.dart';
 import '../../application/chat_controller.dart';
@@ -35,6 +36,10 @@ class _ChatDetailScreenState extends State<ChatDetailScreen> {
   static const Duration _headerGap = Duration(hours: 20);
 
   final ChatController _chat = ChatController.instance;
+  late final String? _boundIdentity;
+  bool get _sameSession => _boundIdentity != null &&
+      AuthStorage.cachedSession?.identity == _boundIdentity &&
+      _chat.sessionIdentity == _boundIdentity && _chat.isRunning;
   final TextEditingController _input = TextEditingController();
   final ScrollController _scroll = ScrollController();
   StreamSubscription<ChatNotice>? _noticeSubscription;
@@ -51,12 +56,13 @@ class _ChatDetailScreenState extends State<ChatDetailScreen> {
   @override
   void initState() {
     super.initState();
+    _boundIdentity = AuthStorage.cachedSession?.identity;
     _scroll.addListener(_onScroll);
     _chat.addListener(_onChatChanged);
     _noticeSubscription = _chat.notices.listen(_onNotice);
     // Hoãn tới sau khung hình đầu: openConversation gọi notifyListeners, không được gọi giữa lúc đang build.
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted) _chat.openConversation(_id);
+      if (mounted && _sameSession) _chat.openConversation(_id);
     });
   }
 
@@ -64,7 +70,7 @@ class _ChatDetailScreenState extends State<ChatDetailScreen> {
   void dispose() {
     _noticeSubscription?.cancel();
     _chat.removeListener(_onChatChanged);
-    _chat.closeConversation(_id);
+    if (_sameSession) _chat.closeConversation(_id);
     _scroll.removeListener(_onScroll);
     _scroll.dispose();
     _input.dispose();
@@ -74,6 +80,7 @@ class _ChatDetailScreenState extends State<ChatDetailScreen> {
   // ------------------------------------------------------------------ cuộn
 
   void _onScroll() {
+    if (!_sameSession) return;
     if (!_scroll.hasClients) return;
     final position = _scroll.position;
     final atBottom = position.pixels <= _bottomThreshold;
@@ -97,6 +104,7 @@ class _ChatDetailScreenState extends State<ChatDetailScreen> {
 
   /// Chạy mỗi khi ChatController đổi trạng thái (trước khi dựng lại). Dùng để xử lý "tin mới đến khi đang cuộn lên đọc".
   void _onChatChanged() {
+    if (!_sameSession) return;
     final messages = _chat.messagesOf(_id);
     final count = messages.length;
     final tail = messages.isEmpty ? null : messages.last;
@@ -117,7 +125,7 @@ class _ChatDetailScreenState extends State<ChatDetailScreen> {
       setState(() => _showJump = true);
     }
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (!mounted || !_scroll.hasClients || _atBottom) return;
+      if (!mounted || !_sameSession || !_scroll.hasClients || _atBottom) return;
       final delta = _scroll.position.maxScrollExtent - extentBefore;
       if (delta > 0) _scroll.jumpTo(pixelsBefore + delta);
     });
@@ -126,6 +134,7 @@ class _ChatDetailScreenState extends State<ChatDetailScreen> {
   // ------------------------------------------------------------------ thông báo từ controller
 
   void _onNotice(ChatNotice notice) {
+    if (!_sameSession) return;
     if (!mounted) return;
     if (notice.conversationId != null && notice.conversationId != _id) return;
     final messenger = ScaffoldMessenger.of(context);
@@ -145,14 +154,16 @@ class _ChatDetailScreenState extends State<ChatDetailScreen> {
   // ------------------------------------------------------------------ hành động
 
   Future<void> _send() async {
+    if (!_sameSession) return;
     final text = _input.text;
     if (text.trim().isEmpty) return;
     _input.clear();
     final accepted = await _chat.sendText(_id, text);
-    if (accepted) _scrollToBottom();
+    if (accepted && _sameSession) _scrollToBottom();
   }
 
   void _showMessageMenu(ChatMessage message, bool isMe) {
+    if (!_sameSession) return;
     showModalBottomSheet<void>(
       context: context,
       backgroundColor: Theme.of(context).colorScheme.surface,
@@ -165,6 +176,7 @@ class _ChatDetailScreenState extends State<ChatDetailScreen> {
               title: Text(AppStrings.of(context).text('copyAction')),
               onTap: () {
                 Navigator.pop(sheetContext);
+                if (!_sameSession) return;
                 Clipboard.setData(ClipboardData(text: message.content));
                 ScaffoldMessenger.of(context)
                   ..hideCurrentSnackBar()
@@ -188,6 +200,7 @@ class _ChatDetailScreenState extends State<ChatDetailScreen> {
   }
 
   Future<void> _confirmDelete(ChatMessage message) async {
+    if (!_sameSession) return;
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (dialogContext) => AlertDialog(
@@ -207,11 +220,12 @@ class _ChatDetailScreenState extends State<ChatDetailScreen> {
         ],
       ),
     );
-    if (confirmed != true || !mounted) return;
+    if (confirmed != true || !mounted || !_sameSession) return;
     await _chat.deleteMessage(_id, message.id!);
   }
 
   void _showFailedMenu(ChatMessage message) {
+    if (!_sameSession) return;
     showModalBottomSheet<void>(
       context: context,
       backgroundColor: Theme.of(context).colorScheme.surface,
@@ -225,7 +239,7 @@ class _ChatDetailScreenState extends State<ChatDetailScreen> {
                 title: Text(AppStrings.of(context).text('resend')),
                 onTap: () {
                   Navigator.pop(sheetContext);
-                  _chat.retrySend(_id, message.clientMsgId);
+                  if (_sameSession) _chat.retrySend(_id, message.clientMsgId);
                 },
               ),
             // Tin chưa từng tới server: gỡ khỏi máy này (không phải "xóa chỉ phía mình" của tin đã gửi).
@@ -234,7 +248,7 @@ class _ChatDetailScreenState extends State<ChatDetailScreen> {
               title: Text(AppStrings.of(context).text('discardMessage'), style: const TextStyle(color: AppColors.primaryRed)),
               onTap: () {
                 Navigator.pop(sheetContext);
-                _chat.discardFailed(_id, message.clientMsgId);
+                if (_sameSession) _chat.discardFailed(_id, message.clientMsgId);
               },
             ),
           ],
@@ -250,6 +264,7 @@ class _ChatDetailScreenState extends State<ChatDetailScreen> {
     return ListenableBuilder(
       listenable: _chat,
       builder: (context, _) {
+        if (!_sameSession) return const SizedBox.shrink();
         final conversation = _chat.conversationById(_id);
         final messages = _chat.messagesOf(_id);
         return Scaffold(
@@ -305,6 +320,7 @@ class _ChatDetailScreenState extends State<ChatDetailScreen> {
             tooltip: AppStrings.of(context).text('groupInfo'),
             icon: const Icon(Icons.info_outline, color: AppColors.primaryBlue),
             onPressed: () {
+              if (!_sameSession) return;
               Navigator.push(
                 context,
                 MaterialPageRoute<void>(
@@ -332,7 +348,7 @@ class _ChatDetailScreenState extends State<ChatDetailScreen> {
                   style: TextStyle(fontSize: 15, color: AppColors.textMuted)),
               const SizedBox(height: 8),
               OutlinedButton(
-                onPressed: () => _chat.reloadLatest(_id),
+                onPressed: () { if (_sameSession) _chat.reloadLatest(_id); },
                 child: Text(AppStrings.of(context).text('retryAction')),
               ),
             ],

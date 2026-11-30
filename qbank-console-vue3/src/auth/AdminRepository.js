@@ -3,6 +3,7 @@ import {AdminAccount} from "./AdminAccount.js";
 import {TokenLogin} from "./TokenLogin.js";
 import {AdminService} from "./AdminService.js";
 import {LoginService} from "./LoginService.js";
+import {sessionIdentity} from './sessionIdentity.js';
 import {LoginResult} from "./LoginResult.js";
 
 // Giữ nguyên giá trị chuỗi cũ vì nơi gọi có thể đang so sánh với chúng
@@ -52,14 +53,24 @@ export default class AdminRepository {
      *  - Bước 2, POST /auth/login/totp (kèm totpCode): OK, TOTP_INVALID hoặc LOCKED.
      * @returns {Promise<LoginResult>}
      */
-    async getLoginResult(adminId, password, totpCode = null) {
+    async getLoginResult(adminId, password, totpCode = null, { signal } = {}) {
         const adminAccount = new AdminAccount(adminId, password);
+        const storageSnapshot = typeof localStorage === 'undefined' ? null :
+            [localStorage.getItem('accessToken'), localStorage.getItem('refreshToken')];
 
         try {
             // Có mã 6 số thì gọi bước 2 (/auth/login/totp), chưa có thì gọi bước 1 (/auth/login)
             const response = totpCode
-                ? await this.adminService.postDataToLoginTotpRequest(adminAccount, totpCode)
-                : await this.adminService.postDataToLoginRequest(adminAccount);
+                ? await this.adminService.postDataToLoginTotpRequest(adminAccount, totpCode, signal)
+                : await this.adminService.postDataToLoginRequest(adminAccount, signal);
+            // A timeout or unmounted login screen must not install a late session,
+            // even if the transport ignored cancellation and storage is unchanged.
+            if (signal?.aborted) return new LoginResult(REQUEST_STATUS.EXCEPTION);
+            if (response.data?.success && storageSnapshot &&
+                (localStorage.getItem('accessToken') !== storageSnapshot[0] ||
+                 localStorage.getItem('refreshToken') !== storageSnapshot[1])) {
+                return new LoginResult(REQUEST_STATUS.EXCEPTION);
+            }
             return this.#toLoginResult(adminAccount, response.data);
         } catch (error) {
             // Nếu backend trả 401/429 kèm body nghiệp vụ thì axios sẽ ném lỗi; vẫn đọc body đó.
@@ -86,7 +97,7 @@ export default class AdminRepository {
                 return REQUEST_STATUS.FAILED;
             }
 
-            this.#clearLoginSession(tokenLogin);
+            // Local cleanup belongs to authStore, which checks the initiating session.
             return REQUEST_STATUS.OK;
         } catch (error) {
             console.warn('Authentication request failed.');
@@ -133,8 +144,13 @@ export default class AdminRepository {
         const {success, data} = body;
 
         if (success) {
+            if (typeof data?.accessToken !== 'string' || !data.accessToken ||
+                typeof data?.refreshToken !== 'string' || !data.refreshToken) {
+                return new LoginResult(REQUEST_STATUS.EXCEPTION);
+            }
+            const identity = sessionIdentity(data.accessToken);
             this.#saveLoginSession(adminAccount, data);
-            return new LoginResult(REQUEST_STATUS.OK);
+            return new LoginResult(REQUEST_STATUS.OK, 0, identity);
         }
 
         switch (data?.code) {
@@ -157,11 +173,5 @@ export default class AdminRepository {
         this.adminLocalStorage.setAdminIdToLocalStorage(adminAccount.getAdminId());
     }
 
-    #clearLoginSession(tokenLogin) {
-        this.adminLocalStorage.removeAdminIdFromLocalStorage();
-        tokenLogin.removeAccessTokenAndRefreshTokenFromStorage();
 
-        localStorage.removeItem('routerPathLocalStorage');
-        sessionStorage.removeItem('routerPathSessionStorage');
-    }
 }

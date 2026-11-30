@@ -8,13 +8,14 @@
     "build": "vite build",
     "preview": "vite preview",
     "check:syntax": "node tools/check-build-syntax.mjs src/",
-    "test:login": "node tools/check-login-submit.mjs && node tools/check-auth-errors.mjs && node tools/check-refresh-races.mjs && node tools/check-auth-log-redaction.mjs",
-    "test:enrollment-security": "node tools/check-enrollment-recovery.mjs && node tools/check-twofa-invalidation.mjs",
+    "test:login": "node tools/check-login-submit.mjs && node tools/check-auth-errors.mjs && node tools/check-refresh-races.mjs && node tools/check-auth-log-redaction.mjs && node tools/check-auth-session-transitions.mjs && node tools/check-authorized-session.mjs",
+    "test:enrollment-security": "node tools/check-enrollment-recovery.mjs && node tools/check-twofa-invalidation.mjs && node tools/check-session-isolation.mjs",
     "test:course-import": "node tools/check-course-import.mjs && node tools/check-course-import-ui.mjs",
     "fix:syntax": "node tools/check-build-syntax.mjs --fix src/",
     "test:crud-lifecycle": "node tools/check-crud-lifecycle.mjs",
     "test:subject-crud": "node tools/check-subject-crud.mjs",
-    "test:topic-picker": "node tools/check-topic-picker.mjs"
+    "test:topic-picker": "node tools/check-topic-picker.mjs",
+    "test:icon-security": "node tools/check-icon-xss.mjs"
   },
   "dependencies": {
     "axios": "^1.7.9",

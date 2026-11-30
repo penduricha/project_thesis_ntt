@@ -2,6 +2,7 @@ import {AdminAccount} from "./AdminAccount.js";
 import {TokenLogin} from "./TokenLogin.js";
 import SpringConfigHeader from "./http.js";
 import AdminStorage from "./AdminStorage.js";
+import {sessionIdentity, assertSession} from './sessionIdentity.js';
 import {silentRefresher} from "./SilentTokenRefresher.js";
 
 const ENDPOINTS = Object.freeze({
@@ -35,13 +36,13 @@ export class AdminService {
     // ---------- Public API ----------
 
     /** Bước 1: chỉ mã quản trị viên + mật khẩu. */
-    async postDataToLoginRequest(adminAccount) {
+    async postDataToLoginRequest(adminAccount, signal) {
         assertInstanceOf(adminAccount, AdminAccount, 'AdminAccount');
 
         return this.#postWithAuthorization(ENDPOINTS.LOGIN, {
             adminId: adminAccount.getAdminId(),
             password: adminAccount.getPassword(),
-        });
+        }, signal);
     }
 
     /**
@@ -49,14 +50,14 @@ export class AdminService {
      * @param {AdminAccount} adminAccount
      * @param {string} totpCode
      */
-    async postDataToLoginTotpRequest(adminAccount, totpCode) {
+    async postDataToLoginTotpRequest(adminAccount, totpCode, signal) {
         assertInstanceOf(adminAccount, AdminAccount, 'AdminAccount');
 
         return this.#postWithAuthorization(ENDPOINTS.LOGIN_TOTP, {
             adminId: adminAccount.getAdminId(),
             password: adminAccount.getPassword(),
             totpCode: String(totpCode),
-        });
+        }, signal);
     }
 
     async postDataToLogoutRequest(tokenLogin) {
@@ -155,10 +156,10 @@ export class AdminService {
 
     // ---------- Private helpers ----------
 
-    #postWithAuthorization(path, data) {
+    #postWithAuthorization(path, data, signal) {
         return this.springConfigHeader
             .getAPIClientNoHeaders()
-            .post(path, data, this.springConfigHeader.getAuthorization());
+            .post(path, data, { ...this.springConfigHeader.getAuthorization(), signal });
     }
 
     async #loginWithAccessToken(accessToken) {
@@ -170,6 +171,7 @@ export class AdminService {
             return false;
         }
 
+        assertSession(sessionIdentity(accessToken), localStorage.getItem('accessToken') || localStorage.getItem('refreshToken'));
         this.#saveAdminId(response.data.data.adminId);
         return true;
     }

@@ -4,6 +4,7 @@ import { ACC_ST, ME } from '../data/account.js'
 import SkeletonList from '../components/SkeletonList.vue'
 import { S, openDialog } from '../store.js'
 import { norm } from '../utils.js'
+import { auth } from '../auth/authStore.js'
 
 const rows = computed(() => {
   const q = norm(S.userQuery.trim())
@@ -13,7 +14,11 @@ const initials = n => n.trim().split(/\s+/).slice(-2).map(w => w[0]).join('')
 </script>
 
 <template>
-  <section class="card accounts" aria-labelledby="users-title">
+  <section v-if="!auth.isAuthenticated || !auth.isDemo" class="card accounts" role="status">
+    <h3>{{ $t('admin.accounts') }}</h3>
+    <p>{{ $t('admin.realUnavailable') }}</p>
+  </section>
+  <section v-else class="card accounts" aria-labelledby="users-title">
     <header class="card__head">
       <div><p class="directory-kicker">{{ $t('admin.accessControl') }}</p><h3 id="users-title">{{ $t('admin.accounts') }}</h3></div>
       <button class="btn pri" @click="openDialog('user-new')">{{ $t('admin.addAccount') }}</button>

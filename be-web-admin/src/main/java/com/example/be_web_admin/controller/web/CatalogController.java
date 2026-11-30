@@ -16,6 +16,8 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import com.example.be_web_admin.dto.qbank.TopicView;
 import com.example.be_web_admin.service.qbank.CatalogService;
+import com.example.be_web_admin.service.qbank.SubjectScope;
+import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -30,18 +32,26 @@ import java.util.List;
 public class CatalogController {
 
     private final CatalogService catalogService;
+    private final SubjectScope subjectScope;
 
-    public CatalogController(CatalogService catalogService) {
+    public CatalogController(CatalogService catalogService, SubjectScope subjectScope) {
         this.catalogService = catalogService;
+        this.subjectScope = subjectScope;
     }
 
     @GetMapping("/subjects")
-    public List<SubjectView> subjects(@RequestParam(name = "includeInactive", defaultValue = "false") boolean includeInactive) {
-        return catalogService.subjects(includeInactive);
+    @Transactional
+    public List<SubjectView> subjects(@RequestParam(name = "includeInactive", defaultValue = "false") boolean includeInactive,
+                                      Authentication authentication) {
+        var access = subjectScope.forActor(WebPrincipal.adminId(authentication));
+        return catalogService.subjects(includeInactive).stream()
+                .filter(subject -> access.admin() || access.subjectIds().contains(subject.subjectId())).toList();
     }
 
     @GetMapping("/subjects/{subjectId}")
-    public SubjectView subject(@PathVariable("subjectId") Long subjectId) {
+    @Transactional
+    public SubjectView subject(@PathVariable("subjectId") Long subjectId, Authentication authentication) {
+        subjectScope.forActor(WebPrincipal.adminId(authentication)).requireSubject(subjectId);
         return catalogService.subject(subjectId);
     }
 
@@ -68,7 +78,9 @@ public class CatalogController {
     }
 
     @GetMapping("/subjects/{subjectId}/topics")
-    public List<TopicView> topics(@PathVariable("subjectId") Long subjectId) {
+    @Transactional
+    public List<TopicView> topics(@PathVariable("subjectId") Long subjectId, Authentication authentication) {
+        subjectScope.forActor(WebPrincipal.adminId(authentication)).requireSubject(subjectId);
         return catalogService.topics(subjectId);
     }
 

@@ -15,6 +15,9 @@ import com.example.be_web_admin.service.qbank.AiCheckService;
 import com.example.be_web_admin.service.qbank.QuestionService;
 import com.example.be_web_admin.service.qbank.QuestionImportService;
 import com.example.be_web_admin.service.qbank.UiStateStore;
+import com.example.be_web_admin.service.qbank.SubjectScope;
+import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.annotation.Isolation;
 import jakarta.validation.Valid;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
@@ -48,19 +51,23 @@ public class QuestionBankController {
     private final QuestionImportService questionImportService;
     private final AiCheckService aiCheckService;
     private final UiStateStore uiState;
+    private final SubjectScope subjectScope;
 
     public QuestionBankController(QuestionService questionService,
                                   QuestionImportService questionImportService,
                                   AiCheckService aiCheckService,
-                                  UiStateStore uiState) {
+                                  UiStateStore uiState,
+                                  SubjectScope subjectScope) {
         this.questionService = questionService;
         this.questionImportService = questionImportService;
         this.aiCheckService = aiCheckService;
         this.uiState = uiState;
+        this.subjectScope = subjectScope;
     }
 
     /** Danh sách có lọc + phân trang; sắp xếp mặc định theo updated_at giảm dần. */
     @GetMapping
+    @Transactional
     public PageResponse<QuestionListItem> list(
             @RequestParam(name = "subjectId", required = false) Long subjectId,
             @RequestParam(name = "topicId", required = false) Long topicId,
@@ -71,19 +78,26 @@ public class QuestionBankController {
             @RequestParam(name = "size", defaultValue = "20") int size,
             // includeOptions=true: trả kèm 4 phương án + đáp án đúng để màn danh sách
             // không phải gọi GET /questions/{id} cho từng câu (tránh N+1).
-            @RequestParam(name = "includeOptions", defaultValue = "false") boolean includeOptions) {
-        return questionService.list(subjectId, topicId, status, validationStatus, keyword,
-                page, size, includeOptions);
+            @RequestParam(name = "includeOptions", defaultValue = "false") boolean includeOptions,
+            Authentication authentication) {
+        var access = subjectScope.forActor(WebPrincipal.adminId(authentication));
+        if (subjectId != null) access.requireSubject(subjectId);
+        return questionService.listScoped(subjectId, topicId, status, validationStatus, keyword,
+                page, size, includeOptions, access.admin() ? null : access.subjectIds());
     }
 
     @GetMapping("/{questionId}")
-    public QuestionDetail get(@PathVariable("questionId") Long questionId) {
+    @Transactional
+    public QuestionDetail get(@PathVariable("questionId") Long questionId, Authentication authentication) {
+        subjectScope.requireQuestion(subjectScope.forActor(WebPrincipal.adminId(authentication)), questionId);
         return questionService.get(questionId);
     }
 
     /** Lịch sử sửa (append-only) — dùng cho tab "Lịch sử" trong màn chi tiết. */
     @GetMapping("/{questionId}/revisions")
-    public List<RevisionView> revisions(@PathVariable("questionId") Long questionId) {
+    @Transactional
+    public List<RevisionView> revisions(@PathVariable("questionId") Long questionId, Authentication authentication) {
+        subjectScope.requireQuestion(subjectScope.forActor(WebPrincipal.adminId(authentication)), questionId);
         return questionService.revisions(questionId).stream()
                 .map(r -> new RevisionView(r.getRevisionId(), r.getRevNo(),
                         r.getChangeSource() == null ? null : r.getChangeSource().dbValue(),
@@ -92,6 +106,7 @@ public class QuestionBankController {
     }
 
     @PostMapping
+    @Transactional
     public ResponseEntity<QuestionDetail> create(@Valid @RequestBody CreateQuestionRequest request,
                                                  Authentication authentication) {
         QuestionDetail created = questionService.create(request, WebPrincipal.adminId(authentication));
@@ -106,16 +121,20 @@ public class QuestionBankController {
     }
 
     @PutMapping("/{questionId}")
+    @Transactional
     public QuestionDetail update(@PathVariable("questionId") Long questionId,
                                  @Valid @RequestBody UpdateQuestionRequest request,
                                  Authentication authentication) {
+        subjectScope.requireQuestion(subjectScope.forActor(WebPrincipal.adminId(authentication)), questionId);
         return questionService.update(questionId, request, WebPrincipal.adminId(authentication));
     }
 
     /** Xoá mềm (archive) — không DELETE cứng vì task AI / mẫu eval còn FK RESTRICT. */
     @DeleteMapping("/{questionId}")
+    @Transactional
     public QuestionDetail archive(@PathVariable("questionId") Long questionId,
                                   Authentication authentication) {
+        subjectScope.requireQuestion(subjectScope.forActor(WebPrincipal.adminId(authentication)), questionId);
         return questionService.archive(questionId, WebPrincipal.adminId(authentication));
     }
 
@@ -125,21 +144,27 @@ public class QuestionBankController {
      * và update() cố ý chặn câu đã lưu trữ nên không thể tái dùng.
      */
     @PostMapping("/{questionId}/restore")
+    @Transactional
     public QuestionDetail restore(@PathVariable("questionId") Long questionId,
                                   Authentication authentication) {
+        subjectScope.requireQuestion(subjectScope.forActor(WebPrincipal.adminId(authentication)), questionId);
         return questionService.restore(questionId, WebPrincipal.adminId(authentication));
     }
 
     /** Đề xuất của lần kiểm định gần nhất — dữ liệu cho bảng duyệt. */
     @GetMapping("/{questionId}/ai-suggestions")
+    @Transactional
     public List<AiSuggestionView> suggestions(@PathVariable("questionId") Long questionId, Authentication authentication) {
+        subjectScope.requireQuestion(subjectScope.forActor(WebPrincipal.adminId(authentication)), questionId);
         return questionService.latestSuggestions(questionId, WebPrincipal.adminId(authentication));
     }
 
     /** Gửi kiểm định AI: 202 Accepted + taskId để Vue poll GET /web/admin/ai/jobs/{taskId}. */
     @PostMapping("/{questionId}/ai-check")
+    @Transactional(isolation = Isolation.READ_COMMITTED)
     public ResponseEntity<AiJobView> aiCheck(@PathVariable("questionId") Long questionId,
                                              Authentication authentication) {
+        subjectScope.requireQuestion(subjectScope.forActor(WebPrincipal.adminId(authentication)), questionId);
         AiJobView view = aiCheckService.submit(questionId, WebPrincipal.adminId(authentication));
         return ResponseEntity.status(HttpStatus.ACCEPTED).body(view);
     }
@@ -147,19 +172,26 @@ public class QuestionBankController {
     // ------------------------------------------------------------------ Nháp form (Redis)
 
     @GetMapping("/draft")
+    @Transactional
     public ResponseEntity<QuestionDraft> readDraft(@RequestParam(name = "questionId", required = false) Long questionId,
                                                    Authentication authentication) {
         Long adminId = WebPrincipal.adminId(authentication);
+        var access = subjectScope.forActor(adminId);
+        if (questionId != null) subjectScope.requireQuestion(access, questionId);
         return uiState.readDraft(adminId, draftKey(questionId))
+                .map(draft -> { subjectScope.requireDraft(access, questionId, draft.subjectId()); return draft; })
                 .map(ResponseEntity::ok)
                 .orElseGet(() -> ResponseEntity.noContent().build());
     }
 
     @PutMapping("/draft")
+    @Transactional
     public QuestionDraft saveDraft(@RequestParam(name = "questionId", required = false) Long questionId,
                                    @RequestBody QuestionDraft draft,
                                    Authentication authentication) {
         Long adminId = WebPrincipal.adminId(authentication);
+        var access = subjectScope.forActor(adminId);
+        subjectScope.requireDraft(access, questionId, draft.subjectId());
         QuestionDraft stamped = new QuestionDraft(draft.subjectId(), draft.topicId(), draft.title(), draft.stem(),
                 draft.optionA(), draft.optionB(), draft.optionC(), draft.optionD(), draft.correctLabel(),
                 draft.contentFormat(), draft.generalFeedback(), draft.difficulty(), Instant.now());
@@ -168,9 +200,13 @@ public class QuestionBankController {
     }
 
     @DeleteMapping("/draft")
+    @Transactional
     public ResponseEntity<Void> deleteDraft(@RequestParam(name = "questionId", required = false) Long questionId,
                                             Authentication authentication) {
-        uiState.deleteDraft(WebPrincipal.adminId(authentication), draftKey(questionId));
+        Long adminId = WebPrincipal.adminId(authentication);
+        var access = subjectScope.forActor(adminId);
+        if (questionId != null) subjectScope.requireQuestion(access, questionId);
+        uiState.deleteDraft(adminId, draftKey(questionId));
         return ResponseEntity.noContent().build();
     }
 

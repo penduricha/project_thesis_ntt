@@ -32,10 +32,20 @@ class _AppMenuBarState extends State<AppMenuBar> {
 
   // null = đang tải: hiện khung xám thay vì một cái tên sai rồi đổi.
   String? _adminName;
+  String? _boundIdentity;
+  late final int _boundTransition;
+  bool get _sameSession {
+    if (_boundIdentity == null && AuthStorage.isTransitionCurrent(_boundTransition)) {
+      _boundIdentity = AuthStorage.cachedSession?.identity;
+    }
+    return _boundIdentity != null && AuthStorage.cachedSession?.identity == _boundIdentity;
+  }
 
   @override
   void initState() {
     super.initState();
+    _boundIdentity = AuthStorage.cachedSession?.identity;
+    _boundTransition = AuthStorage.transitionGeneration;
     final presetName = widget.adminName;
     if (presetName != null) {
       _adminName = presetName;
@@ -49,7 +59,7 @@ class _AppMenuBarState extends State<AppMenuBar> {
   /// GET /api/mobile/admin/information/admin-name một lần rồi lưu lại cho các lần sau.
   Future<void> _loadAdminName() async {
     final name = await _resolveAdminName();
-    if (!mounted) return;
+    if (!mounted || !_sameSession) return;
     setState(() => _adminName = name);
   }
 
@@ -57,7 +67,7 @@ class _AppMenuBarState extends State<AppMenuBar> {
     try {
       final authStorage = AuthStorage();
       final session = AuthStorage.cachedSession ?? await authStorage.readSession();
-      if (session == null) return _fallbackName;
+      if (session == null || !_sameSession) return _fallbackName;
 
       final storedName = session.adminName;
       if (storedName != null && storedName.isNotEmpty) return storedName;
@@ -74,16 +84,19 @@ class _AppMenuBarState extends State<AppMenuBar> {
   /// Server trả { success, message, data: { adminName } }; adminId lấy từ access token nên không gửi kèm.
   /// Nếu access token hết hạn (401), tự làm mới bằng refresh token rồi gọi lại 1 lần.
   Future<String?> _fetchAdminName(String accessToken) async {
+    if (!_sameSession) return null;
     var response = await SpringConfigHeader()
         .getApiClientWithHeadersToken(accessToken)
         .get<Map<String, dynamic>>(_adminNamePath);
+    if (!_sameSession) return null;
     if (response.statusCode == 401) {
       final refreshed = await const SecureStorageEnrollmentAuth().refreshAccessToken();
-      if (refreshed == null || refreshed.isEmpty) return null;
+      if (!_sameSession || refreshed == null || refreshed.isEmpty) return null;
       response = await SpringConfigHeader()
           .getApiClientWithHeadersToken(refreshed)
           .get<Map<String, dynamic>>(_adminNamePath);
     }
+    if (!_sameSession) return null;
     final data = response.data?['data'];
     final name = data is Map ? data['adminName'] : null;
     if (response.statusCode != 200 || name is! String) return null;
@@ -274,15 +287,18 @@ class _AppMenuBarState extends State<AppMenuBar> {
   }
 
   // Đăng xuất là thao tác "phá hủy phiên" -> luôn hỏi xác nhận trước khi thực hiện.
-  // Popup tự gọi API đăng xuất và chỉ trả về true khi server xác nhận thành công.
+  // Popup trả generation khi server xác nhận và phiên cục bộ đã được xóa.
   Future<void> _onLogout(BuildContext context) async {
-    final loggedOut = await showDialog<bool>(
+    if (!_sameSession) return;
+    final expectedIdentity = _boundIdentity;
+    final generation = await showDialog<int>(
       context: context,
-      builder: (_) => const LogoutConfirmDialog(),
+      builder: (_) => LogoutConfirmDialog(expectedIdentity: expectedIdentity),
     );
 
     // Bấm Cancel, chạm ra ngoài hoặc đăng xuất thất bại -> giữ nguyên drawer đang mở
-    if (loggedOut != true || !context.mounted) return;
+    if (generation == null || !context.mounted ||
+        !AuthStorage.isTransitionCurrent(generation) || AuthStorage.cachedSession != null) return;
 
     // rootNavigator: true -> dùng Navigator GỐC của MaterialApp (không phải
     // Navigator lồng trong TabBarApp), nên xóa sạch stack gồm cả route '/home'

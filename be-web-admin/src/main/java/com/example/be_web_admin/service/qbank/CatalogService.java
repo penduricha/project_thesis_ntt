@@ -19,6 +19,10 @@ import org.springframework.transaction.support.TransactionSynchronization;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 import java.util.List;
+import java.util.ArrayList;
+import java.util.HashSet;
+import java.util.Locale;
+import java.util.Set;
 import java.util.Objects;
 import java.util.regex.Pattern;
 import java.time.Instant;
@@ -69,7 +73,7 @@ public class CatalogService {
         String code = code(request.subjectCode());
         String name = name(request.subjectName(), 200, "SUBJECT_NAME_INVALID");
         String description = description(request.description());
-        String firstTopic = name(request.firstTopic(), 150, "TOPIC_NAME_INVALID");
+        List<String> topicNames = createTopicNames(request);
         if (subjects.existsBySubjectCodeIgnoreCase(code)) throw duplicateCode();
         Subject subject = new Subject();
         subject.setSubjectCode(code);
@@ -78,11 +82,13 @@ public class CatalogService {
         subject.setIsActive(request.active());
         subject.setCreatedBy(adminId);
         subject = subjects.saveAndFlush(subject);
-        Topic topic = new Topic();
-        topic.setSubjectId(subject.getSubjectId());
-        topic.setTopicName(firstTopic);
-        topic.setSortOrder(0);
-        topics.saveAndFlush(topic);
+        for (int i = 0; i < topicNames.size(); i++) {
+            Topic topic = new Topic();
+            topic.setSubjectId(subject.getSubjectId());
+            topic.setTopicName(topicNames.get(i));
+            topic.setSortOrder(i);
+            topics.saveAndFlush(topic);
+        }
         entityManager.refresh(subject);
         evictAfterCommit(subject.getSubjectId());
         return toView(subject);
@@ -157,6 +163,34 @@ public class CatalogService {
             throw QBankException.badRequest(errorCode, "Tên không hợp lệ hoặc vượt quá " + max + " ký tự.");
         }
         return value;
+    }
+
+    private static List<String> createTopicNames(SubjectCreateRequest request) {
+        // New clients send topics; old clients continue to send firstTopic.
+        if (request.topics() == null && request.firstTopic() == null) {
+            throw QBankException.badRequest("TOPICS_REQUIRED", "Thiếu danh sách chương.");
+        }
+        if (request.topics() == null && request.firstTopic().isBlank()) {
+            throw QBankException.badRequest("TOPIC_NAME_INVALID", "Tên chương không được để trống.");
+        }
+        List<String> input = request.topics() != null ? request.topics() : List.of(request.firstTopic());
+        if (input.size() > 100) throw QBankException.badRequest("TOPICS_LIMIT", "Tối đa 100 chương.");
+        List<String> result = new ArrayList<>();
+        Set<String> seen = new HashSet<>();
+        for (String raw : input) {
+            // Matches browser trim for ordinary and Unicode space characters. Preserve interior spaces.
+            String value = raw == null ? "" : raw.replaceAll("^[\\p{javaWhitespace}\\p{Z}\\uFEFF]+|[\\p{javaWhitespace}\\p{Z}\\uFEFF]+$", "");
+            if (value.isEmpty()) continue;
+            if (value.length() > 150 || !NAME.matcher(value).matches()) {
+                throw QBankException.badRequest("TOPIC_NAME_INVALID", "Tên chương không hợp lệ hoặc vượt quá 150 ký tự.");
+            }
+            if (!seen.add(value.toLowerCase(Locale.ROOT))) {
+                throw QBankException.badRequest("TOPIC_NAME_DUPLICATED", "Tên chương bị trùng.");
+            }
+            result.add(value);
+        }
+        if (result.isEmpty()) throw QBankException.badRequest("TOPIC_NAME_REQUIRED", "Cần ít nhất một chương.");
+        return result;
     }
 
     private static String description(String raw) {

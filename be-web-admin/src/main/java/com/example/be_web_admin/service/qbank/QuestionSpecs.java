@@ -24,8 +24,18 @@ public final class QuestionSpecs {
                                                  QuestionStatusD status,
                                                  ValidationStatusD validationStatus,
                                                  String keyword) {
+        return filter(subjectId, topicId, status, validationStatus, keyword, null);
+    }
+
+    /** null scope means admin; an empty scope must never mean all subjects. */
+    public static Specification<Question> filter(Long subjectId, Long topicId, QuestionStatusD status,
+                                                 ValidationStatusD validationStatus, String keyword,
+                                                 List<Long> allowedSubjects) {
         return (root, query, cb) -> {
             List<Predicate> predicates = new ArrayList<>();
+            if (allowedSubjects != null) {
+                predicates.add(allowedSubjects.isEmpty() ? cb.disjunction() : root.get("subjectId").in(allowedSubjects));
+            }
             if (subjectId != null) {
                 predicates.add(cb.equal(root.get("subjectId"), subjectId));
             }

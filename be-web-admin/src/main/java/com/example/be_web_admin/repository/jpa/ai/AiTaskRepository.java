@@ -4,6 +4,8 @@ import com.example.be_web_admin.enums.ai.TaskStatusD;
 import com.example.be_web_admin.enums.ai.TaskTypeD;
 import com.example.be_web_admin.model.jpa.ai.AiTask;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.repository.query.Param;
 import org.springframework.data.rest.core.annotation.RepositoryRestResource;
 
 import java.time.Instant;
@@ -23,6 +25,10 @@ public interface AiTaskRepository extends JpaRepository<AiTask, String> {
     List<AiTask> findByQuestionIdOrderByCreatedAtDesc(Long questionId);
 
     long countByStatusIn(Collection<TaskStatusD> statuses);
+
+    @Query("select count(t) from AiTask t where t.status in :statuses and t.questionId in "
+            + "(select q.questionId from Question q where q.subjectId = :subjectId)")
+    long countRunningForSubject(@Param("subjectId") Long subjectId, @Param("statuses") Collection<TaskStatusD> statuses);
 
     /** Job quét task kẹt 'running' quá lâu (dùng ix_task_status_created). */
     List<AiTask> findByStatusAndStartedAtBefore(TaskStatusD status, Instant before);

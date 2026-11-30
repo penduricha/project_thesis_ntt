@@ -10,7 +10,6 @@ export function validateSubject(values, courses = [], excludeIndex = -1) {
   const code = String(values.id ?? '')
   const name = normalizeSubjectName(values.name)
   const description = String(values.dept ?? '')
-  const topic = normalizeSubjectName(values.t1)
   const errors = {}
   if (!code) errors.id = 'validation.courseIdEmpty'
   else if (!CODE.test(code)) errors.id = 'subject.codeInvalid'
@@ -18,9 +17,20 @@ export function validateSubject(values, courses = [], excludeIndex = -1) {
   if (!name) errors.name = 'validation.courseNameEmpty'
   else if (name.length > 200 || !NAME.test(name)) errors.name = 'subject.nameInvalid'
   if (description.length > 500 || CONTROL.test(description)) errors.dept = 'subject.descriptionInvalid'
-  if (!values.edit) {
-    if (!topic) errors.t1 = 'subject.topicRequired'
-    else if (topic.length > 150 || !NAME.test(topic)) errors.t1 = 'subject.topicInvalid'
-  }
   return errors
+}
+
+// Empty rows are omitted, but nonempty entries must be valid and distinct.
+export const cleanTopicName = value => String(value ?? '').trim()
+export function validateTopicList(values) {
+  const seen = new Set()
+  return values.map(raw => {
+    const value = cleanTopicName(raw)
+    if (!value) return null
+    if (value.length > 150 || !NAME.test(value)) return 'subject.topicInvalid'
+    const key = value.toLowerCase()
+    if (seen.has(key)) return 'topics.duplicate'
+    seen.add(key)
+    return null
+  })
 }

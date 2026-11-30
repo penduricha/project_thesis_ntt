@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../../../core/constants/app_colors.dart';
+import '../../../../core/storage/auth_storage.dart';
 import '../../../../core/localization/app_strings.dart';
 import '../../application/chat_controller.dart';
 import '../../data/api/chat_api_exception.dart';
@@ -25,6 +26,10 @@ class _GroupInfoScreenState extends State<GroupInfoScreen> {
   static const int _minMembers = 3;
 
   final ChatController _chat = ChatController.instance;
+  late final String? _boundIdentity;
+  bool get _sameSession => _boundIdentity != null &&
+      AuthStorage.cachedSession?.identity == _boundIdentity &&
+      _chat.sessionIdentity == _boundIdentity && _chat.isRunning;
 
   bool _loadingDetail = true;
   bool _busy = false;
@@ -35,11 +40,13 @@ class _GroupInfoScreenState extends State<GroupInfoScreen> {
   @override
   void initState() {
     super.initState();
+    _boundIdentity = AuthStorage.cachedSession?.identity;
     // Hoãn tới sau khung hình đầu: tải chi tiết sẽ gọi notifyListeners, không được gọi giữa lúc đang build.
     WidgetsBinding.instance.addPostFrameCallback((_) => _loadDetail());
   }
 
   Future<void> _loadDetail() async {
+    if (!_sameSession) return;
     try {
       await _chat.loadConversationDetail(_id);
     } on ChatApiException catch (e) {
@@ -47,11 +54,12 @@ class _GroupInfoScreenState extends State<GroupInfoScreen> {
     } catch (_) {
       if (mounted) _toast(AppStrings.of(context).text('groupLoadFailed'));
     } finally {
-      if (mounted) setState(() => _loadingDetail = false);
+      if (mounted && _sameSession) setState(() => _loadingDetail = false);
     }
   }
 
   void _toast(String message) {
+    if (!_sameSession) return;
     if (!mounted) return;
     ScaffoldMessenger.of(context)
       ..hideCurrentSnackBar()
@@ -86,12 +94,13 @@ class _GroupInfoScreenState extends State<GroupInfoScreen> {
   }
 
   Future<void> _kick(ChatMember member) async {
+    if (!_sameSession) return;
     final confirmed = await _confirm(
       title: AppStrings.of(context).text('removeMemberTitle'),
       message: AppStrings.of(context).format('removeMemberDesc', {'name': member.displayName}),
       actionLabel: AppStrings.of(context).text('removeMember'),
     );
-    if (!confirmed || !mounted) return;
+    if (!confirmed || !mounted || !_sameSession) return;
     setState(() {
       _busy = true;
       _kickingId = member.adminId;
@@ -106,7 +115,7 @@ class _GroupInfoScreenState extends State<GroupInfoScreen> {
     } catch (_) {
       if (mounted) _toast(AppStrings.of(context).text('removeMemberFailed'));
     } finally {
-      if (mounted) {
+      if (mounted && _sameSession) {
         setState(() {
           _busy = false;
           _kickingId = null;
@@ -116,12 +125,13 @@ class _GroupInfoScreenState extends State<GroupInfoScreen> {
   }
 
   Future<void> _dissolve(ChatConversation conversation) async {
+    if (!_sameSession) return;
     final confirmed = await _confirm(
       title: AppStrings.of(context).text('dissolveTitle'),
       message: AppStrings.of(context).format('dissolveDesc', {'name': conversation.displayName}),
       actionLabel: AppStrings.of(context).text('dissolve'),
     );
-    if (!confirmed || !mounted) return;
+    if (!confirmed || !mounted || !_sameSession) return;
     setState(() => _busy = true);
     // Lấy sẵn trước khi chờ mạng: sau khi giải tán màn này có thể không còn trong cây.
     final messenger = ScaffoldMessenger.of(context);
@@ -129,6 +139,7 @@ class _GroupInfoScreenState extends State<GroupInfoScreen> {
     final navigator = Navigator.of(context);
     try {
       await _chat.dissolveGroup(_id);
+      if (!mounted || !_sameSession) return;
       navigator.popUntil((route) => route.isFirst);
       messenger.showSnackBar(SnackBar(content: Text(doneMessage)));
     } on ChatApiException catch (e) {
@@ -136,7 +147,7 @@ class _GroupInfoScreenState extends State<GroupInfoScreen> {
     } catch (_) {
       if (mounted) _toast(AppStrings.of(context).text('dissolveFailed'));
     } finally {
-      if (mounted) setState(() => _busy = false);
+      if (mounted && _sameSession) setState(() => _busy = false);
     }
   }
 
@@ -145,6 +156,7 @@ class _GroupInfoScreenState extends State<GroupInfoScreen> {
     return ListenableBuilder(
       listenable: _chat,
       builder: (context, _) {
+        if (!_sameSession) return const SizedBox.shrink();
         final conversation = _chat.conversationById(_id);
         return Scaffold(
           backgroundColor: Theme.of(context).colorScheme.surface,

@@ -35,7 +35,7 @@ spring:
 
   data:
     redis:
-      host: ${IP_ADDRESS:127.0.0.1}
+      host: ${REDIS_HOST:${IP_ADDRESS:127.0.0.1}}
       port: ${REDIS_PORT:6379}
       username: ${REDIS_USERNAME:default}
       password: ${REDIS_PASSWORD:}
@@ -45,7 +45,7 @@ spring:
       timeout: 10s
 
   datasource:
-    url: jdbc:mariadb://${IP_ADDRESS:127.0.0.1}:${MARIADB_PORT:3306}/${MARIADB_DBS:ntt_demo_llm}
+    url: jdbc:mariadb://${MARIADB_HOST:${IP_ADDRESS:127.0.0.1}}:${MARIADB_PORT:3306}/${MARIADB_DBS:ntt_demo_llm}
     username: ${MARIADB_USERNAME:root}
     password: ${MARIADB_PASSWORD:}
     driver-class-name: org.mariadb.jdbc.Driver

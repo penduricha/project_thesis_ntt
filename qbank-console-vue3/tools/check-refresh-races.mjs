@@ -62,5 +62,24 @@ Object.defineProperty(globalThis, "navigator", { value: {}, configurable: true }
   await assert.rejects(a, /offline/)
   assert.equal(await b, false)
 }
+{
+  // A replacement session cannot inherit an older session's pending refresh.
+  const jwt = id => `head.${Buffer.from(JSON.stringify({ sub: '7', client: 'WEB', session_id: id })).toString('base64url')}.sig`
+  const a = jwt('A'), b = jwt('B')
+  data.clear(); data.set('accessToken', a); data.set('refreshToken', a)
+  const token = new TokenLogin(a, a)
+  let resolveA, calls = 0
+  const pendingA = new Promise(resolve => { resolveA = resolve })
+  silentRefresher.init({ tokenLogin: token, adminService: {
+    getDataToRenewTokens: () => ++calls === 1 ? pendingA : Promise.resolve(true),
+  } })
+  const oldFlight = silentRefresher.refreshNow(a, { throwOnUnavailable: true })
+  data.set('accessToken', b); data.set('refreshToken', b)
+  assert.equal(await silentRefresher.refreshNow(b, { throwOnUnavailable: true }), true)
+  assert.equal(calls, 2, 'new session starts its own refresh')
+  resolveA(true)
+  await assert.rejects(oldFlight, e => e.code === 'AUTH_SESSION_CHANGED')
+  assert.equal(data.get('accessToken'), b)
+}
 await server.close()
-console.log('Refresh race, malformed response, 401 and transient failures passed')
+console.log('Refresh race, session isolation, malformed response, 401 and transient failures passed')

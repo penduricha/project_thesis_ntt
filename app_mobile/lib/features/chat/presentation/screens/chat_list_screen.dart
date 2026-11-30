@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../../../core/constants/app_colors.dart';
+import '../../../../core/storage/auth_storage.dart';
 import '../../../../core/widgets/qbank_section_header.dart';
 import '../../../../core/localization/app_strings.dart';
 import '../../../../core/utils/chat_time.dart';
@@ -26,12 +27,26 @@ class _ChatListScreenState extends State<ChatListScreen> {
   static const Color _blueColor = AppColors.primaryBlue;
 
   final ChatController _chat = ChatController.instance;
+  String? _boundIdentity;
+  late final int _boundTransition;
+  void _bindRestoredSession() {
+    if (_boundIdentity == null && AuthStorage.isTransitionCurrent(_boundTransition)) {
+      _boundIdentity = AuthStorage.cachedSession?.identity;
+    }
+  }
+  bool get _sameSession {
+    _bindRestoredSession();
+    return _boundIdentity != null && AuthStorage.cachedSession?.identity == _boundIdentity &&
+        _chat.sessionIdentity == _boundIdentity && _chat.isRunning;
+  }
   final GlobalKey<ScaffoldState> _scaffoldKey = GlobalKey<ScaffoldState>();
   final TextEditingController _searchController = TextEditingController();
 
   @override
   void initState() {
     super.initState();
+    _boundIdentity = AuthStorage.cachedSession?.identity;
+    _boundTransition = AuthStorage.transitionGeneration;
     // Thường đã chạy từ khung tab; gọi lại an toàn (không làm gì nếu đã chạy).
     if (!_chat.isRunning) {
       _chat.start();
@@ -56,6 +71,7 @@ class _ChatListScreenState extends State<ChatListScreen> {
   }
 
   void _openConversation(ChatConversation conversation) {
+    if (!_sameSession) return;
     Navigator.push(
       context,
       MaterialPageRoute<void>(
@@ -65,6 +81,7 @@ class _ChatListScreenState extends State<ChatListScreen> {
   }
 
   void _openNewChat() {
+    if (!_sameSession) return;
     Navigator.push(
       context,
       MaterialPageRoute<void>(builder: (_) => const NewChatScreen()),
@@ -75,6 +92,17 @@ class _ChatListScreenState extends State<ChatListScreen> {
 
   @override
   Widget build(BuildContext context) {
+    return ListenableBuilder(
+      listenable: _chat,
+      builder: (context, _) {
+        _bindRestoredSession();
+        return _boundIdentity != null && AuthStorage.cachedSession?.identity != _boundIdentity
+            ? const SizedBox.shrink() : _buildScreen(context);
+      },
+    );
+  }
+
+  Widget _buildScreen(BuildContext context) {
     return PopScope(
       canPop: false,
       child: Scaffold(
@@ -157,7 +185,7 @@ class _ChatListScreenState extends State<ChatListScreen> {
         return _scrollableMessage(
           icon: Icons.cloud_off_outlined,
           text: error,
-          action: TextButton(onPressed: _chat.refreshAll, child: Text(AppStrings.of(context).text('retryAction'))),
+          action: TextButton(onPressed: () { if (_sameSession) _chat.refreshAll(); }, child: Text(AppStrings.of(context).text('retryAction'))),
         );
       }
     }
@@ -173,7 +201,7 @@ class _ChatListScreenState extends State<ChatListScreen> {
     }
 
     return RefreshIndicator(
-      onRefresh: _chat.refreshAll,
+      onRefresh: () async { if (_sameSession) await _chat.refreshAll(); },
       child: ListView.builder(
         keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
         physics: const AlwaysScrollableScrollPhysics(),
@@ -187,7 +215,7 @@ class _ChatListScreenState extends State<ChatListScreen> {
   /// Thông báo giữa màn hình nhưng vẫn kéo-để-làm-mới được.
   Widget _scrollableMessage({required IconData icon, required String text, Widget? action}) {
     return RefreshIndicator(
-      onRefresh: _chat.refreshAll,
+      onRefresh: () async { if (_sameSession) await _chat.refreshAll(); },
       child: LayoutBuilder(
         builder: (context, constraints) {
           return ListView(

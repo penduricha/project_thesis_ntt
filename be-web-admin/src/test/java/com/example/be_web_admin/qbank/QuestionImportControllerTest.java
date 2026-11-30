@@ -8,6 +8,7 @@ import com.example.be_web_admin.service.qbank.AiCheckService;
 import com.example.be_web_admin.service.qbank.QuestionImportService;
 import com.example.be_web_admin.service.qbank.QuestionService;
 import com.example.be_web_admin.service.qbank.UiStateStore;
+import com.example.be_web_admin.service.qbank.SubjectScope;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.http.MediaType;
@@ -33,7 +34,7 @@ class QuestionImportControllerTest {
     @BeforeEach
     void setup() {
         QuestionBankController controller = new QuestionBankController(questions,
-                new QuestionImportService(questions), mock(AiCheckService.class), mock(UiStateStore.class));
+                new QuestionImportService(questions), mock(AiCheckService.class), mock(UiStateStore.class), mock(SubjectScope.class));
         mvc = MockMvcBuilders.standaloneSetup(controller).setControllerAdvice(new QBankExceptionHandler()).build();
     }
 

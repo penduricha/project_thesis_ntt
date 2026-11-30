@@ -1,0 +1,10 @@
+# OPT-IN ONLY: enables general outbound connectivity for AI worker.
+# This bridge does NOT enforce destination/port restrictions: firewall or an
+# egress gateway MUST be installed and verified first. See NETWORK-SECURITY.md.
+services:
+  ai_worker:
+    networks:
+      - ai_egress
+networks:
+  ai_egress:
+    driver: bridge

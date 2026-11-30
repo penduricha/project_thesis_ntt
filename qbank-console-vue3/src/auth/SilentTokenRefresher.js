@@ -1,3 +1,4 @@
+import { sessionIdentity, assertSession } from './sessionIdentity.js'
 // src/services/auth/SilentTokenRefresher.js
 //
 // Làm mới access token NGẦM bằng refresh token, người dùng không thấy gì.
@@ -33,7 +34,7 @@ class SilentTokenRefresher {
     this.timer = null
     this.retryTimer = null
     this.retryCount = 0
-    this.inflight = null
+    this.inflight = new Map()
     this.started = false
   }
 
@@ -118,11 +119,21 @@ class SilentTokenRefresher {
    * @returns {Promise<boolean>} true = đã có access token mới dùng được
    */
   refreshNow(staleToken = null, { notifyExpired = true, throwOnUnavailable = false } = {}) {
-    if (!this.inflight) {
-      this.inflight = this.runExclusive(() => this.doRefresh(staleToken, notifyExpired))
-          .finally(() => { this.inflight = null })
+    const expected = sessionIdentity(this.tokenLogin?.getAccessTokenFromStorage() || this.tokenLogin?.getRefreshTokenFromStorage())
+    if (!this.inflight.has(expected)) {
+      // Calls from a replacement session must not join an older session's
+      // in-flight request (or inherit its failure). Web Locks still serialize
+      // token rotation across tabs when supported.
+      const flight = this.runExclusive(() => {
+        assertSession(expected, this.tokenLogin.getAccessTokenFromStorage() || this.tokenLogin.getRefreshTokenFromStorage())
+        return this.doRefresh(staleToken, notifyExpired)
+      }).finally(() => { this.inflight.delete(expected) })
+      this.inflight.set(expected, flight)
     }
-    return this.inflight.catch(error => {
+    return this.inflight.get(expected).then(result => {
+      if (result) assertSession(expected, this.tokenLogin.getAccessTokenFromStorage() || this.tokenLogin.getRefreshTokenFromStorage())
+      return result
+    }).catch(error => {
       if (throwOnUnavailable) throw error
       return false
     })
@@ -146,6 +157,7 @@ class SilentTokenRefresher {
   async doRefresh(staleToken, notifyExpired = true) {
     const storedAccess = this.tokenLogin.getAccessTokenFromStorage()
     const storedRefresh = this.tokenLogin.getRefreshTokenFromStorage()
+    const expected = sessionIdentity(storedAccess || storedRefresh)
 
     // Đồng bộ token trong bộ nhớ của tab này với storage (tab khác có thể đã đổi)
     this.tokenLogin.setAccessToken(storedAccess)
@@ -169,6 +181,8 @@ class SilentTokenRefresher {
       // token mới, nên "làm mới chủ động" thực ra không làm mới gì, chỉ đến khi token hết hạn mới đổi được.
       const ok = Boolean(await this.adminService.getDataToRenewTokens(this.tokenLogin))
       if (!ok) {
+        const current = sessionIdentity(this.tokenLogin.getAccessTokenFromStorage() || this.tokenLogin.getRefreshTokenFromStorage())
+        if (current && current !== expected) assertSession(expected, this.tokenLogin.getAccessTokenFromStorage() || this.tokenLogin.getRefreshTokenFromStorage())
         this.expire(notifyExpired) // server từ chối refresh token (hết hạn / bị thu hồi) -> phải đăng nhập lại
         return false
       }
@@ -176,7 +190,8 @@ class SilentTokenRefresher {
       return true
     } catch (error) {
       // Lỗi mạng / server tạm thời: giữ phiên, thử lại sau
-      if (error?.code !== 'AUTH_SESSION_CHANGED') {
+      if (error?.code !== 'AUTH_SESSION_CHANGED' &&
+          sessionIdentity(this.tokenLogin.getAccessTokenFromStorage() || this.tokenLogin.getRefreshTokenFromStorage()) === expected) {
         console.warn('Silent refresh failed; will retry.')
         if (this.started) {
           const delay = RETRY_DELAYS_MS[Math.min(this.retryCount++, RETRY_DELAYS_MS.length - 1)]
@@ -212,14 +227,18 @@ export const silentRefresher = new SilentTokenRefresher()
  *
  * KHÔNG bọc chính API login / refresh bằng hàm này (tránh lặp vô hạn).
  */
-export async function retryOn401(sendRequest, tokenLogin) {
+export async function retryOn401(sendRequest, tokenLogin, expected = sessionIdentity(tokenLogin.getAccessTokenFromStorage())) {
+  assertSession(expected, tokenLogin.getAccessTokenFromStorage())
   const staleToken = tokenLogin.getAccessTokenFromStorage()
   let response = await sendRequest()
+  assertSession(expected, tokenLogin.getAccessTokenFromStorage())
   if (response.status !== 401) return response
 
   const refreshed = await silentRefresher.refreshNow(staleToken, { throwOnUnavailable: true })
+  assertSession(expected, tokenLogin.getAccessTokenFromStorage())
   if (!refreshed) return response // phiên đã hết hoặc đang lỗi mạng: trả 401 gốc cho nơi gọi xử lý
 
   response = await sendRequest()
+  assertSession(expected, tokenLogin.getAccessTokenFromStorage())
   return response
 }

@@ -180,7 +180,10 @@ try {
     assert.equal(S.dlg.props.text, t('operation.deleteDescription'))
     const otherStatus = S.users[1].status
     S.users[1].status = 'disabled'
+    const oldDemoFlags = { isAuthenticated: auth.isAuthenticated, isDemo: auth.isDemo }
+    auth.isAuthenticated = true; auth.isDemo = true
     assert.equal(saveRole(S.users[0].adminId, 'Giảng viên', []), t('operation.lastAdmin'))
+    Object.assign(auth, oldDemoFlags)
     assert.equal(S.users[0].role, 'Quản trị viên')
     S.users[1].status = otherStatus
     const reviewApp = createSSRApp(ReviewView).use(i18n)
@@ -245,7 +248,7 @@ try {
   // Course actions keep the underlying names untouched while localising notifications and log entries.
   setLocale('en')
   const originalLength = COURSES.length
-  addCourse({ id: 'TEST', name: 'Original name', dept: '', topic: 'Original topic', active: true })
+  addCourse({ id: 'TEST', name: 'Original name', dept: '', topics: ['Original topic'], active: true })
   assert.equal(S.toast.msg, t('operation.courseSaved'))
   assert.equal(COURSES.at(-1).topics[0], 'Original topic')
   updateCourse(originalLength, { id: 'TEST', name: 'Changed name', dept: '', active: true })

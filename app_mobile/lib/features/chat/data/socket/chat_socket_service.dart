@@ -5,6 +5,8 @@ import 'dart:math';
 import 'package:flutter/foundation.dart';
 import 'package:web_socket_channel/web_socket_channel.dart';
 
+import '../../../../core/storage/auth_storage.dart';
+
 import '../../../config/network/network_configuration.dart';
 import '../api/chat_api_exception.dart';
 import '../api/chat_api_service.dart';
@@ -61,6 +63,7 @@ class ChatSocketService {
   VoidCallback? onUnauthorized;
 
   bool _running = false;
+  String? _sessionIdentity;
   bool _paused = false;
   int _generation = 0;
   int _attempt = 0;
@@ -77,6 +80,8 @@ class ChatSocketService {
   /// Bắt đầu giữ kết nối (gọi một lần sau đăng nhập).
   void start() {
     if (_running) return;
+    _sessionIdentity = AuthStorage.cachedSession?.identity;
+    if (_sessionIdentity == null) return;
     _running = true;
     _paused = false;
     _attempt = 0;
@@ -109,6 +114,7 @@ class ChatSocketService {
   /// Dừng hẳn (đăng xuất): đóng mã 1000, không nối lại.
   Future<void> stop() async {
     _running = false;
+    _sessionIdentity = null;
     _paused = false;
     _dropConnection();
     _setStatus(ChatSocketStatus.stopped);
@@ -117,7 +123,7 @@ class ChatSocketService {
   // ------------------------------------------------------------------ kết nối
 
   Future<void> _connect() async {
-    if (!_running || _paused) return;
+    if (_abandonStaleSession() || !_running || _paused) return;
     // Đóng cả kênh cũ nếu còn (ví dụ reconnectNow() lúc đang nối dở), không chỉ hủy bộ hẹn giờ: nếu không, kênh cũ
     // đã mở nhưng chưa nhận "ready" sẽ bị bỏ rơi và nằm mở cho tới khi server dọn.
     _dropConnection();
@@ -146,19 +152,30 @@ class ChatSocketService {
       // Giữ trạng thái "connecting" cho tới khi nhận khung "ready" của server.
     } on ChatApiException catch (e) {
       if (!_isCurrent(generation)) return;
-      debugPrint('Chat WS: xin vé thất bại: $e');
+      debugPrint('Chat WS: xin vé thất bại.');
       if (e.isUnauthorized) onUnauthorized?.call();
       _scheduleReconnect();
-    } catch (e, stack) {
+    } catch (_) {
       // Bắt tay bị từ chối (401, 429, 503), mất mạng, hay lỗi lúc mở.
       if (channel != null) _closeQuietly(channel);
       if (!_isCurrent(generation)) return;
-      debugPrint('Chat WS: không nối được: $e\n$stack');
+      // The exception can contain the WebSocket URL (and its one-time ticket).
+      debugPrint('Chat WS: không nối được.');
       _scheduleReconnect();
     }
   }
 
-  bool _isCurrent(int generation) => _running && !_paused && generation == _generation;
+  bool _isCurrent(int generation) => _running && !_paused && generation == _generation &&
+      _sessionIdentity != null && _sessionIdentity == AuthStorage.cachedSession?.identity;
+
+  bool _abandonStaleSession() {
+    if (!_running || _sessionIdentity == AuthStorage.cachedSession?.identity) return false;
+    _running = false;
+    _sessionIdentity = null;
+    _dropConnection();
+    _setStatus(ChatSocketStatus.stopped);
+    return true;
+  }
 
   Uri _uri(String ticket) {
     // base = http(s)://host:port/api/mobile -> ws(s)://host:port/api/mobile/chat/ws
@@ -168,7 +185,7 @@ class ChatSocketService {
   }
 
   void _onData(int generation, dynamic data) {
-    if (generation != _generation) return;
+    if (_abandonStaleSession() || !_isCurrent(generation)) return;
     // Bất kỳ khung nào cũng chứng tỏ kênh còn sống.
     _pongTimer?.cancel();
     _pongTimer = null;
@@ -182,7 +199,7 @@ class ChatSocketService {
         _startPing(generation, Duration(seconds: max(5, pingIntervalSec)));
         _stableTimer?.cancel();
         _stableTimer = Timer(_stableAfter, () {
-          if (generation == _generation) _attempt = 0;
+          if (_isCurrent(generation)) _attempt = 0;
         });
         _events.add(event);
       case ChatPongEvent():
@@ -193,7 +210,7 @@ class ChatSocketService {
   }
 
   void _onClosed(int generation) {
-    if (generation != _generation) return;
+    if (_abandonStaleSession() || !_isCurrent(generation)) return;
     final code = _channel?.closeCode;
     _dropConnection();
     if (code == 4001) {
@@ -211,7 +228,7 @@ class ChatSocketService {
   void _startPing(int generation, Duration interval) {
     _pingTimer?.cancel();
     _pingTimer = Timer.periodic(interval, (_) {
-      if (generation != _generation) return;
+      if (_abandonStaleSession() || !_isCurrent(generation)) return;
       try {
         _channel?.sink.add(jsonEncode({
           'type': 'ping',
@@ -222,7 +239,7 @@ class ChatSocketService {
         return;
       }
       _pongTimer ??= Timer(_pongTimeout, () {
-        if (generation != _generation) return;
+        if (!_isCurrent(generation)) return;
         debugPrint('Chat WS: quá $_pongTimeout không thấy phản hồi, nối lại.');
         _dropConnection();
         _scheduleReconnect();
@@ -231,7 +248,7 @@ class ChatSocketService {
   }
 
   void _scheduleReconnect() {
-    if (!_running || _paused) return;
+    if (!_isCurrent(_generation)) return;
     _cancelTimers();
     _attempt++;
     final base = min(_maxBackoffSeconds, 1 << min(_attempt - 1, 5)); // 1,2,4,8,16,30

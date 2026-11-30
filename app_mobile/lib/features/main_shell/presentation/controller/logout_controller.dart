@@ -11,11 +11,14 @@ class LogoutController extends ChangeNotifier {
   LogoutController({
     LogoutService? logoutService,
     AuthStorage? authStorage,
+    ChatController? chat,
   })  : _logoutService = logoutService ?? LogoutService(),
-        _authStorage = authStorage ?? AuthStorage();
+        _authStorage = authStorage ?? AuthStorage(),
+        _chat = chat ?? ChatController.instance;
 
   final LogoutService _logoutService;
   final AuthStorage _authStorage;
+  final ChatController _chat;
 
   bool _isLoading = false;
   bool _isDisposed = false;
@@ -23,9 +26,11 @@ class LogoutController extends ChangeNotifier {
   /// true khi đang xử lý API: giao diện dùng để hiện spinner và khóa các nút.
   bool get isLoading => _isLoading;
 
-  Future<LogoutResult> logout() async {
+  Future<LogoutResult> logout({String? expectedIdentity}) async {
+    if (expectedIdentity != AuthStorage.cachedSession?.identity) return const LogoutSuperseded();
+    final generation = AuthStorage.beginLogout();
     _setLoading(true);
-    final result = await _performLogout();
+    final result = await _performLogout(generation, expectedIdentity);
 
     // Thất bại: mở khóa để người dùng thử lại.
     // Thành công: giữ nguyên spinner cho tới khi hộp thoại đóng, tránh chữ
@@ -35,40 +40,29 @@ class LogoutController extends ChangeNotifier {
   }
 
   /// Không bao giờ ném lỗi: mọi sự cố ngoài ý muốn đều đổi thành [LogoutFailure].
-  Future<LogoutResult> _performLogout() async {
+  Future<LogoutResult> _performLogout(int generation, String? expectedIdentity) async {
     try {
-      final session =
-          AuthStorage.cachedSession ?? await _authStorage.readSession();
-
-      // Có phiên thì phải được server xác nhận hủy thành công.
-      // Không có phiên (máy chưa lưu token) thì không còn gì để hủy ở server.
+      final session = AuthStorage.cachedSession ?? await _authStorage.readSession();
+      if (!AuthStorage.isTransitionCurrent(generation) || session?.identity != expectedIdentity) {
+        return const LogoutSuperseded();
+      }
       if (session != null) {
         final result = await _logoutService.logout(
           accessToken: session.accessToken,
           refreshToken: session.refreshToken,
         );
+        if (!AuthStorage.isTransitionCurrent(generation)) return const LogoutSuperseded();
         if (result is! LogoutSuccess) return result;
       }
-
-      await _clearLocalSession();
-      return const LogoutSuccess();
+      final cleared = await _authStorage.clearForLogout(generation, session?.identity);
+      if (!cleared) return const LogoutSuperseded();
+      await _chat.stopForSession(session?.identity);
+      if (!AuthStorage.isTransitionCurrent(generation) || AuthStorage.cachedSession != null) {
+        return const LogoutSuperseded();
+      }
+      return LogoutSuccess(generation: generation);
     } catch (_) {
       return const LogoutFailure();
-    }
-  }
-
-  /// Server đã hủy token nên lỗi xóa ở máy không chặn việc đăng xuất.
-  Future<void> _clearLocalSession() async {
-    try {
-      await _authStorage.clearSession();
-    } catch (error) {
-      debugPrint('Cannot clear local session: $error');
-    }
-    // Ngắt chat của phiên cũ (đóng WebSocket, xóa dữ liệu trong bộ nhớ) để tài khoản sau không thấy tin của tài khoản trước.
-    try {
-      await ChatController.instance.stop();
-    } catch (error) {
-      debugPrint('Cannot stop chat: $error');
     }
   }
 

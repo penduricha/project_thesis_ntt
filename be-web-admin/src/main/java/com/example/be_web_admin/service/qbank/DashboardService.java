@@ -59,6 +59,22 @@ public class DashboardService {
         return fresh;
     }
 
+    /** Compute only assigned subjects; never reuse the global/shared dashboard cache. */
+    @Transactional(readOnly = true)
+    public DashboardSummary assignedSummary(List<Long> subjectIds) {
+        long active = 0, archived = 0, updated = 0, pending = 0, running = 0, subjectCount = 0;
+        Map<String, Long> byValidation = new LinkedHashMap<>();
+        for (Long id : subjectIds) {
+            DashboardSummary item = compute(id);
+            active += item.totalActive(); archived += item.totalArchived();
+            updated += item.updatedLast7Days(); pending += item.pendingSuggestions();
+            running += item.runningTasks(); subjectCount += item.subjectCount();
+            item.byValidation().forEach((key, count) -> byValidation.merge(key, count, Long::sum));
+        }
+        return new DashboardSummary("assigned", active, archived, byValidation, updated, pending,
+                running, subjectCount, Instant.now(), false);
+    }
+
     public List<ActivityItem> activity(Long adminId, Integer limit) {
         int size = limit == null ? DEFAULT_ACTIVITY_LIMIT : Math.min(Math.max(1, limit), 50);
         return uiState.readActivity(adminId, size);
@@ -80,8 +96,10 @@ public class DashboardService {
             byValidation.put(row.getStatus().dbValue(), row.getTotal());
         }
 
-        long updatedLast7Days = questions.countByStatusAndUpdatedAtGreaterThanEqual(
-                QuestionStatusD.ACTIVE, Instant.now().minus(7, ChronoUnit.DAYS));
+        Instant since = Instant.now().minus(7, ChronoUnit.DAYS);
+        long updatedLast7Days = subjectId == null
+                ? questions.countByStatusAndUpdatedAtGreaterThanEqual(QuestionStatusD.ACTIVE, since)
+                : questions.countBySubjectIdAndStatusAndUpdatedAtGreaterThanEqual(subjectId, QuestionStatusD.ACTIVE, since);
         long pending = subjectId == null
                 ? suggestions.countByDecision(SuggestionDecisionD.PENDING)
                 : suggestions.countByDecisionForSubject(subjectId, SuggestionDecisionD.PENDING);
@@ -93,8 +111,8 @@ public class DashboardService {
                 byValidation,
                 updatedLast7Days,
                 pending,
-                tasks.countByStatusIn(RUNNING),
-                subjects.countByIsActiveTrue(),
+                subjectId == null ? tasks.countByStatusIn(RUNNING) : tasks.countRunningForSubject(subjectId, RUNNING),
+                subjectId == null ? subjects.countByIsActiveTrue() : (subjects.existsBySubjectIdAndIsActiveTrue(subjectId) ? 1 : 0),
                 Instant.now(),
                 false);
     }

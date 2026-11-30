@@ -20,6 +20,16 @@ public interface AdminRepository extends JpaRepository<Admin,Long> {
     @Query("select a from Admin a where a.adminId = :id")
     Admin findForTotpUpdate(@Param("id") Long id);
 
+    /** Shared lock held by scoped operations until commit; grant/revoke takes a write lock. */
+    @Lock(LockModeType.PESSIMISTIC_READ)
+    @Query("select a from Admin a where a.adminId = :id")
+    Admin findForScopeAccess(@Param("id") Long id);
+
+    /** Serialize assignment grants/revocations for one account. */
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("select a from Admin a where a.adminId = :id")
+    Admin findForAssignmentUpdate(@Param("id") Long id);
+
     @Transactional
     @Modifying
     @Query("update Admin a set a.lastLoginAt = :at where a.adminId = :id")
