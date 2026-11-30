@@ -31,6 +31,7 @@ export default {
   "crud.archivePartial": "Archivadas {done}/{total} preguntas. Comprueba las restantes.",
   "crud.restoreUncertain": "El resultado de restauración es incompleto o desconocido. Comprueba la lista.",
   "crud.catalogUnsupported": "Esta acción aún no tiene API real. No se guardaron cambios.",
+  "admin.realUnavailable": "La gestión real de cuentas no está conectada. En este modo no están disponibles las cuentas de ejemplo ni la creación, el cambio de rol, el restablecimiento de contraseña o la desactivación.",
   "crud.suggestionsFailed": "No se pudieron cargar las sugerencias de IA. Inténtalo de nuevo.",
   "crud.suggestionApplied": "Se aplicó una sugerencia; las de la revisión anterior requieren una nueva comprobación.",
   "crud.suggestionsUnknown": "La tarea terminó pero no se pudieron cargar las sugerencias; no se puede marcar como limpia.",

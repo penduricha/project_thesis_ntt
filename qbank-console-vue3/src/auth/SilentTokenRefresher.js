@@ -1,3 +1,4 @@
+import { sessionIdentity, assertSession } from './sessionIdentity.js'
 // src/services/auth/SilentTokenRefresher.js
 //
 // Làm mới access token NGẦM bằng refresh token, người dùng không thấy gì.
@@ -118,11 +119,18 @@ class SilentTokenRefresher {
    * @returns {Promise<boolean>} true = đã có access token mới dùng được
    */
   refreshNow(staleToken = null, { notifyExpired = true, throwOnUnavailable = false } = {}) {
+    const expected = sessionIdentity(this.tokenLogin?.getAccessTokenFromStorage() || this.tokenLogin?.getRefreshTokenFromStorage())
     if (!this.inflight) {
-      this.inflight = this.runExclusive(() => this.doRefresh(staleToken, notifyExpired))
+      this.inflight = this.runExclusive(() => {
+        assertSession(expected, this.tokenLogin.getAccessTokenFromStorage() || this.tokenLogin.getRefreshTokenFromStorage())
+        return this.doRefresh(staleToken, notifyExpired)
+      })
           .finally(() => { this.inflight = null })
     }
-    return this.inflight.catch(error => {
+    return this.inflight.then(result => {
+      if (result) assertSession(expected, this.tokenLogin.getAccessTokenFromStorage() || this.tokenLogin.getRefreshTokenFromStorage())
+      return result
+    }).catch(error => {
       if (throwOnUnavailable) throw error
       return false
     })
@@ -212,14 +220,18 @@ export const silentRefresher = new SilentTokenRefresher()
  *
  * KHÔNG bọc chính API login / refresh bằng hàm này (tránh lặp vô hạn).
  */
-export async function retryOn401(sendRequest, tokenLogin) {
+export async function retryOn401(sendRequest, tokenLogin, expected = sessionIdentity(tokenLogin.getAccessTokenFromStorage())) {
+  assertSession(expected, tokenLogin.getAccessTokenFromStorage())
   const staleToken = tokenLogin.getAccessTokenFromStorage()
   let response = await sendRequest()
+  assertSession(expected, tokenLogin.getAccessTokenFromStorage())
   if (response.status !== 401) return response
 
   const refreshed = await silentRefresher.refreshNow(staleToken, { throwOnUnavailable: true })
+  assertSession(expected, tokenLogin.getAccessTokenFromStorage())
   if (!refreshed) return response // phiên đã hết hoặc đang lỗi mạng: trả 401 gốc cho nơi gọi xử lý
 
   response = await sendRequest()
+  assertSession(expected, tokenLogin.getAccessTokenFromStorage())
   return response
 }

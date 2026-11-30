@@ -34,6 +34,7 @@ export default {
   "crud.archivePartial": "{done}/{total}問をアーカイブしました。残りは一覧で確認してください。",
   "crud.restoreUncertain": "復元結果が不完全または不明です。一覧を確認してください。",
   "crud.catalogUnsupported": "この操作には実APIがありません。変更は保存されていません。",
+  "admin.realUnavailable": "実際のアカウント管理には未接続です。このモードではサンプルアカウントの表示、作成、権限変更、パスワード再設定、無効化は利用できません。",
   "crud.suggestionsFailed": "AI提案を読み込めませんでした。再試行してください。",
   "crud.suggestionApplied": "1件を適用しました。旧版の提案は再検証が必要です。",
   "crud.suggestionsUnknown": "AI処理は完了しましたが提案を取得できず、問題を正常と判定できません。",

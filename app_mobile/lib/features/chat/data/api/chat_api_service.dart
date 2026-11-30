@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:dio/dio.dart';
 
 import '../../../authenticator/data/service/enrollment_service.dart'
@@ -177,12 +179,17 @@ class ChatApiService {
         message: 'Chưa đăng nhập.',
       );
     }
+    final identity = _sessionIdentity(token);
+    await _assertSameSession(identity);
     var response = await _send(method, path, token, body, query);
+    await _assertSameSession(identity);
     if (response.statusCode == 401) {
       // Access token chỉ sống 5 phút: làm mới rồi gửi lại ĐÚNG MỘT LẦN.
-      final fresh = await _tokenAfterUnauthorized(token);
+      final fresh = await _tokenAfterUnauthorized(token, identity);
       if (fresh != null && fresh.isNotEmpty) {
+        await _assertSameSession(identity);
         response = await _send(method, path, fresh, body, query);
+        await _assertSameSession(identity);
       }
     }
     return response;
@@ -190,17 +197,41 @@ class ChatApiService {
 
   /// Nếu máy đã có token mới hơn token vừa bị từ chối (lần làm mới trước đó đã lưu) thì dùng luôn, KHÔNG làm mới
   /// thêm lần nữa: làm mới liên tiếp rất dễ bị server từ chối.
-  Future<String?> _tokenAfterUnauthorized(String sentToken) async {
+  Future<String?> _tokenAfterUnauthorized(String sentToken, String identity) async {
     final current = await _readToken();
+    if (current == null || _sessionIdentity(current) != identity) throw _sessionChanged();
     if (current != null && current.isNotEmpty && current != sentToken) {
       return current;
     }
     try {
-      return await _auth.refreshAccessToken();
+      final fresh = await _auth.refreshAccessToken();
+      if (fresh != null && _sessionIdentity(fresh) != identity) throw _sessionChanged();
+      return fresh;
     } on AuthenticationUnavailable catch (failure) {
       throw ChatApiException(statusCode: failure.network ? null : 503,
           code: 'AUTH_UNAVAILABLE', message: 'Authentication temporarily unavailable.');
     }
+  }
+
+  // JWT claims are used only to correlate rotations of a client session, never as
+  // authorization; the server verifies the token. Legacy tokens compare exactly.
+  String _sessionIdentity(String token) {
+    try {
+      final parts = token.split('.');
+      final payload = jsonDecode(utf8.decode(base64Url.decode(base64Url.normalize(parts[1]))));
+      if (payload is Map && payload['sub'] != null && payload['client'] != null && payload['session_id'] != null) {
+        return jsonEncode([payload['sub'], payload['client'], payload['session_id']]);
+      }
+    } catch (_) { /* fail closed for opaque/legacy tokens */ }
+    return 'token:$token';
+  }
+
+  ChatApiException _sessionChanged() => const ChatApiException(
+    statusCode: 409, code: 'AUTH_SESSION_CHANGED', message: 'Session changed.');
+
+  Future<void> _assertSameSession(String expected) async {
+    final current = await _readToken();
+    if (current == null || _sessionIdentity(current) != expected) throw _sessionChanged();
   }
 
   /// Đọc access token. Kho lưu trữ bảo mật có thể ném lỗi (trên web: "OperationError" khi dữ liệu đã mã hóa trong

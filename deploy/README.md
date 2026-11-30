@@ -1,3 +1,5 @@
+> **Cảnh báo (cập nhật hardening mạng):** Compose mặc định chỉ dùng cho dev, không phải cấu hình production. DB/Redis/AI worker không còn publish port; NGINX HTTP mặc định chỉ bind loopback và Redis bắt buộc mật khẩu. Debug cục bộ cần overlay riêng. Tài khoản DB root mặc định vẫn là fallback tương thích, không dùng production. Xem [NETWORK-SECURITY.md](NETWORK-SECURITY.md) trước khi làm theo các hướng dẫn/cổng bên dưới; các đoạn cũ trong file này có thể chưa phản ánh thay đổi.
+
 # Triển khai — NGINX + Docker Compose
 
 Hạ tầng cho đồ án tốt nghiệp: **mọi thứ đi qua NGINX**, mỗi giao diện một cổng

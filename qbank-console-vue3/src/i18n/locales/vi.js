@@ -42,6 +42,7 @@ export default {
   "crud.archivePartial": "Đã lưu trữ {done}/{total} câu. Kiểm tra lại danh sách cho các câu còn lại.",
   "crud.restoreUncertain": "Không xác định đầy đủ kết quả khôi phục. Kiểm tra lại danh sách trước khi thử lại.",
   "crud.catalogUnsupported": "Chức năng này chưa có API thật. Không có thay đổi nào được lưu.",
+  "admin.realUnavailable": "Quản lý tài khoản thật chưa được kết nối. Các tài khoản mẫu và thao tác tạo, đổi quyền, đặt lại mật khẩu hoặc khóa tài khoản không khả dụng ở chế độ này.",
   "crud.suggestionsFailed": "Không tải được đề xuất AI. Hãy thử lại.",
   "crud.suggestionApplied": "Đã áp một đề xuất; các đề xuất trên bản cũ cần kiểm định lại.",
   "crud.suggestionsUnknown": "Tác vụ AI đã hoàn tất nhưng không tải được đề xuất; chưa thể kết luận câu sạch.",

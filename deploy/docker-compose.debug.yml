@@ -1,0 +1,12 @@
+# Chỉ dùng khi debug trên máy tin cậy; không dùng ở production.
+# docker compose -f deploy/docker-compose.yml -f deploy/docker-compose.debug.yml up -d
+services:
+  mariadb:
+    ports:
+      - "127.0.0.1:${MARIADB_HOST_PORT:-3308}:3306"
+  redis:
+    ports:
+      - "127.0.0.1:${REDIS_HOST_PORT:-6381}:6379"
+  ai_worker:
+    ports:
+      - "127.0.0.1:${AI_WORKER_HOST_PORT:-8086}:8082"

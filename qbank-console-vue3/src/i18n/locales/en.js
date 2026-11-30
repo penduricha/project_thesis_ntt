@@ -34,6 +34,7 @@ export default {
   "crud.archivePartial": "Archived {done}/{total} questions. Check the list for the remainder.",
   "crud.restoreUncertain": "The restore result is incomplete or unknown. Check the list before retrying.",
   "crud.catalogUnsupported": "This action has no real API yet. No changes were saved.",
+  "admin.realUnavailable": "Real account management is not connected. Sample accounts and account creation, role changes, password resets and account disabling are unavailable in this mode.",
   "crud.suggestionsFailed": "Could not load AI suggestions. Try again.",
   "crud.suggestionApplied": "One suggestion was applied; suggestions for the old revision require a new check.",
   "crud.suggestionsUnknown": "The AI task finished but suggestions could not be loaded; the question cannot be marked clean.",

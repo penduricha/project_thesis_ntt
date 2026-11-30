@@ -1,5 +1,6 @@
 import {TokenLogin} from "./TokenLogin.js";
 import SpringConfigHeader from "./http.js";
+import {sessionIdentity, assertSession} from './sessionIdentity.js';
 import {retryOn401, silentRefresher} from "./SilentTokenRefresher.js";
 
 // Khớp các controller Spring Boot: EnrollSessionControllerWeb + EnrollmentController.
@@ -178,7 +179,9 @@ export class EnrollmentService {
 
         // Nối lại sau khi đứt thường rơi vào lúc access token (5 phút) vừa hết hạn: làm mới ngầm trước,
         // rồi nếu vẫn 401 thì làm mới + gửi lại đúng một lần. Mỗi lần gửi đọc token mới nhất trong storage.
+        const expected = sessionIdentity(accessToken);
         await silentRefresher.ensureFresh();
+        assertSession(expected, tokenLogin.getAccessTokenFromStorage());
         const response = await retryOn401(() => fetch(`${baseUrl}${ENDPOINTS.EVENTS}`, {
             method: 'GET',
             headers: {
@@ -187,7 +190,7 @@ export class EnrollmentService {
             },
             cache: 'no-store',
             signal,
-        }), tokenLogin);
+        }), tokenLogin, expected);
         if (!response.ok || !response.body) {
             return {opened: false, status: response.status};
         }
@@ -200,6 +203,7 @@ export class EnrollmentService {
         try {
             for (;;) {
                 const {done, value} = await reader.read();
+                assertSession(expected, tokenLogin.getAccessTokenFromStorage());
                 if (done) break;
 
                 buffer += decoder.decode(value, {stream: true}).replace(/\r\n/g, '\n');

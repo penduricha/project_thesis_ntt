@@ -3,6 +3,7 @@
 import axios from 'axios'
 import { API_BASE, REQUEST_TIMEOUT_MS } from '../config.js'
 import { silentRefresher } from './SilentTokenRefresher.js'
+import { sessionIdentity, assertSession } from './sessionIdentity.js'
 import { markOk, markError } from '../netStatus.js'
 
 export default class SpringConfigHeader {
@@ -54,7 +55,10 @@ export default class SpringConfigHeader {
     const client = this.#createClient()
 
     client.interceptors.request.use(async (config) => {
+      const expected = config.__authSession || sessionIdentity(tokenLogin.getAccessTokenFromStorage())
+      config.__authSession = expected
       await silentRefresher.ensureFresh()
+      assertSession(expected, tokenLogin.getAccessTokenFromStorage())
       const token = tokenLogin.getAccessTokenFromStorage()
       if (token) {
         config.headers.set('Authorization', `Bearer ${token}`)
@@ -62,7 +66,10 @@ export default class SpringConfigHeader {
       return config
     })
 
-    client.interceptors.response.use(undefined, async (error) => {
+    client.interceptors.response.use(response => {
+      assertSession(response.config.__authSession, tokenLogin.getAccessTokenFromStorage())
+      return response
+    }, async (error) => {
       const config = error.config
       if (error.response?.status !== 401
         || !config
@@ -70,11 +77,13 @@ export default class SpringConfigHeader {
         || !silentRefresher.isReady()) {
         return Promise.reject(error)
       }
+      assertSession(config.__authSession, tokenLogin.getAccessTokenFromStorage())
       config.__authRetried = true
 
       const sentToken = String(config.headers?.get?.('Authorization') ?? '')
         .replace(/^Bearer\s+/i, '') || null
       const refreshed = await silentRefresher.refreshNow(sentToken, { throwOnUnavailable: true })
+      assertSession(config.__authSession, tokenLogin.getAccessTokenFromStorage())
       if (!refreshed) {
         return Promise.reject(error)
       }

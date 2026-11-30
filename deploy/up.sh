@@ -35,10 +35,14 @@ ok "Đã có deploy/.env"
 missing=()
 # MARIADB_ROOT_PASSWORD đã bỏ: cấu hình mới chỉ dùng MARIADB_PASSWORD cho
 # user root (xem ghi chú trong docker-compose.yml).
-for k in MARIADB_PASSWORD JWT_SECRET TOTP_MASTER_KEY_V2 AI_INTERNAL_TOKEN APP_SEED_DEFAULT_PASSWORD; do
+for k in MARIADB_PASSWORD REDIS_PASSWORD JWT_SECRET TOTP_MASTER_KEY_V2 AI_INTERNAL_TOKEN; do
     v="$(grep -E "^${k}=" .env | head -1 | cut -d= -f2- || true)"
     [[ -z "${v// }" ]] && missing+=("$k")
 done
+
+if [[ "$(grep -E '^APP_SEED_ENABLED=' .env | head -1 | cut -d= -f2- || true)" == "true" ]] && [[ -z "$(grep -E '^APP_SEED_DEFAULT_PASSWORD=' .env | head -1 | cut -d= -f2- || true)" ]]; then
+    missing+=(APP_SEED_DEFAULT_PASSWORD)
+fi
 
 if [[ ${#missing[@]} -gt 0 ]]; then
     echo

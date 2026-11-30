@@ -34,6 +34,7 @@ export default {
   "crud.archivePartial": "已归档 {done}/{total} 题。请检查其余题目。",
   "crud.restoreUncertain": "恢复结果不完整或未知，请检查列表。",
   "crud.catalogUnsupported": "此操作尚无真实 API，未保存任何更改。",
+  "admin.realUnavailable": "真实账户管理尚未接入。在此模式下，示例账户以及创建账户、更改角色、重置密码和停用账户功能不可用。",
   "crud.suggestionsFailed": "无法加载 AI 建议，请重试。",
   "crud.suggestionApplied": "已应用一条建议；旧版本的建议需要重新检查。",
   "crud.suggestionsUnknown": "AI 任务已完成，但无法加载建议，不能判定题目无误。",

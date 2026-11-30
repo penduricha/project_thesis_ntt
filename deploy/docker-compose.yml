@@ -92,9 +92,9 @@ services:
       #
       # Bên trong container vẫn là 80 (NGINX chỉ nghe 80), nên không phải
       # sửa listen trong cấu hình.
-      - "${QBANK_HOST_PORT:-5176}:80"
-      - "${ADMIN_HOST_PORT:-8085}:80"
-      - "${MOODLE_HOST_PORT:-8001}:80"
+      - "${NGINX_BIND_ADDRESS:-127.0.0.1}:${QBANK_HOST_PORT:-5176}:80"
+      - "${NGINX_BIND_ADDRESS:-127.0.0.1}:${ADMIN_HOST_PORT:-8085}:80"
+      - "${NGINX_BIND_ADDRESS:-127.0.0.1}:${MOODLE_HOST_PORT:-8001}:80"
       # Bỏ comment khi có HTTPS (xem deploy/README.md phần "Bật HTTPS").
       # - "443:443"
     networks:
@@ -115,35 +115,13 @@ services:
     image: mariadb:11.4
     container_name: ntt_mariadb
     restart: unless-stopped
-    ports:
-      # 3308 trên host -> 3306 trong container.
-      # Đổi cổng host để KHÔNG đụng MariaDB cài trên máy (mặc định 3306) —
-      # nếu trùng, docker sẽ báo "port is already allocated".
-      #
-      # Khác với Redis/backend (chỉ nội bộ), cổng này ĐƯỢC mở ra ngoài có chủ
-      # đích: để dùng DBeaver/HeidiSQL/MySQL Workbench kết nối vào kiểm tra dữ
-      # liệu khi demo. Đây là công cụ của người phát triển, không phải API.
-      # Nếu máy nằm trong mạng chung thì nên bỏ (comment) 2 dòng dưới.
-      - "${MARIADB_HOST_PORT:-3308}:3306"
     networks:
       - data
     environment:
-      MARIADB_ROOT_PASSWORD: ${MARIADB_PASSWORD:?Bắt buộc — xem deploy/.env.example}
-      # MARIADB_ROOT_HOST=% : image chính thức chỉ tạo 'root'@'localhost' theo
-      # mặc định, tức là CHỈ kết nối được từ trong container. Đặt '%' thì nó
-      # tạo thêm 'root'@'%' với toàn quyền (đã kiểm tra trong
-      # docker-entrypoint.sh, nhánh "Creates root users for non-localhost").
-      # Cần thiết vì be_web_admin và ai_worker kết nối bằng user root từ
-      # container khác — không phải localhost.
-      #
-      # LƯU Ý: đây là cấu hình cho ĐỒ ÁN chạy nội bộ. Dùng root cho ứng dụng
-      # là điều KHÔNG nên làm ở production thật (mất nguyên tắc least
-      # privilege). Ở đây chấp nhận được vì: mạng "data" là internal (không có
-      # đường ra Internet), và cổng 3308 chỉ mở cho công cụ kiểm tra dữ liệu.
-      MARIADB_ROOT_HOST: '%'
-      # KHÔNG đặt MARIADB_USER/MARIADB_PASSWORD: đã có root@'%' với toàn quyền,
-      # tạo thêm user thường chỉ dư thừa. Script tạo CSDL trong mysql-init/
-      # cũng đã cấp quyền cho root@'%' rồi.
+      MARIADB_ROOT_PASSWORD: ${MARIADB_ROOT_PASSWORD:-${MARIADB_PASSWORD:?Bắt buộc — xem deploy/.env.example}}
+      # Fallback % chỉ để tương thích dev cũ, KHÔNG dùng production.
+      # Provision user riêng; localhost chỉ ảnh hưởng lần khởi tạo volume mới.
+      MARIADB_ROOT_HOST: ${MARIADB_ROOT_HOST:-%}
     volumes:
       - mariadb_data:/var/lib/mysql
       # Script tạo thêm CSDL cho ai-worker và Moodle. Chạy tự động lần đầu.
@@ -170,28 +148,17 @@ services:
     image: redis:7-alpine
     container_name: ntt_redis
     restart: unless-stopped
-    ports:
-      # 6381 trên host -> 6379 trong container.
-      # Mở ra ngoài để kiểm tra bằng redis-cli / RedisInsight khi demo.
-      # Nhớ: Redis này có mật khẩu (xem REDIS_PASSWORD bên dưới).
-      - "${REDIS_HOST_PORT:-6381}:6379"
     networks:
       - data
-    # Mật khẩu Redis: bỏ trống trong .env thì KHÔNG đặt mật khẩu (chỉ dùng
-    # trong mạng nội bộ nên chấp nhận được cho đồ án). Có mật khẩu thì
-    # redis-server bắt buộc phải khởi động bằng --requirepass.
+    # Bắt buộc mật khẩu. ACL riêng cho từng service là bước cần làm trước production.
     command: >
-      sh -c 'if [ -n "$$REDIS_PASSWORD" ]; then
-               exec redis-server --appendonly yes --requirepass "$$REDIS_PASSWORD";
-             else
-               exec redis-server --appendonly yes;
-             fi'
+      sh -c 'exec redis-server --appendonly yes --requirepass "$$REDIS_PASSWORD"'
     environment:
-      REDIS_PASSWORD: ${REDIS_PASSWORD:-}
+      REDIS_PASSWORD: ${REDIS_PASSWORD:?Cần mật khẩu Redis mạnh}
     volumes:
       - redis_data:/data
     healthcheck:
-      test: ["CMD-SHELL", "redis-cli ${REDIS_PASSWORD:+-a $REDIS_PASSWORD} ping | grep -q PONG"]
+      test: ["CMD-SHELL", 'REDISCLI_AUTH="$$REDIS_PASSWORD" redis-cli ping | grep -q PONG']
       interval: 10s
       timeout: 3s
       retries: 5
@@ -212,18 +179,19 @@ services:
     environment:
       # --- Kết nối CSDL/Redis: dùng TÊN SERVICE của Docker, không phải 127.0.0.1.
       # Trong container, 127.0.0.1 là chính container đó, không phải máy chủ.
-      IP_ADDRESS: mariadb
+      MARIADB_HOST: mariadb
+      REDIS_HOST: redis
       # Cổng NỘI BỘ của service mariadb — luôn 3306, không phải 3308.
       # 3308 chỉ là cổng publish ra host; trong mạng Docker các container gọi
       # nhau bằng cổng thật của service.
       MARIADB_PORT: "3306"
       MARIADB_DBS: ${MARIADB_DBS:-ntt_university}
-      # Dùng root cho ứng dụng: xem ghi chú "least privilege" ở service mariadb.
-      MARIADB_USERNAME: ${MARIADB_USERNAME:-root}
-      MARIADB_PASSWORD: ${MARIADB_PASSWORD}
+      # Backward compatible dev fallback dùng root; production phải provision user riêng.
+      MARIADB_USERNAME: ${BE_MARIADB_USERNAME:-${MARIADB_USERNAME:-root}}
+      MARIADB_PASSWORD: ${BE_MARIADB_PASSWORD:-${MARIADB_PASSWORD}}
       REDIS_PORT: "6379"          # cũng là cổng nội bộ, không phải 6381
       REDIS_USERNAME: default
-      REDIS_PASSWORD: ${REDIS_PASSWORD:-}
+      REDIS_PASSWORD: ${REDIS_PASSWORD:?Cần mật khẩu Redis mạnh}
       # Redis DB 1 = cache của Spring điều phối. ai_worker dùng DB 2.
       # Tách db để hai ứng dụng không ghi đè key của nhau (cùng một Redis
       # nhưng namespace riêng — Redis hỗ trợ 16 db đánh số 0..15).
@@ -233,8 +201,8 @@ services:
       TOTP_MASTER_KEY_V2: ${TOTP_MASTER_KEY_V2:?Bắt buộc — openssl rand -base64 32}
       TOTP_LEGACY_MASTER_SECRET: ${TOTP_LEGACY_MASTER_SECRET:-}
       # --- Seed dữ liệu mẫu: chỉ bật lần đầu, sau đó tắt ---
-      APP_SEED_ENABLED: ${APP_SEED_ENABLED:-true}
-      APP_SEED_DEFAULT_PASSWORD: ${APP_SEED_DEFAULT_PASSWORD:?Bắt buộc khi seed}
+      APP_SEED_ENABLED: ${APP_SEED_ENABLED:-false}
+      APP_SEED_DEFAULT_PASSWORD: ${APP_SEED_DEFAULT_PASSWORD:-}
       JPA_DDL_AUTO: ${JPA_DDL_AUTO:-update}
       # --- CORS: giờ chỉ cần origin công khai của NGINX ---
       # Trước đây phải liệt kê 6 origin (5173/5174/5375 trên localhost và
@@ -242,6 +210,7 @@ services:
       # Phải KÈM CỔNG: trình duyệt gửi Origin: http://qbank.local:5176.
       # Ghi thiếu ":5176" là CORS chặn sạch API, chỉ hiện 403 khó đoán.
       APP_CORS_ALLOWED_ORIGINS: ${APP_CORS_ALLOWED_ORIGINS:-http://qbank.local:5176,http://admin.local:8085,http://localhost:5176,http://127.0.0.1:5176,http://localhost:8085,http://127.0.0.1:8085}
+      CHAT_WS_ALLOWED_ORIGINS: ${CHAT_WS_ALLOWED_ORIGINS:-http://localhost:5176,http://127.0.0.1:5176,http://localhost:8085,http://127.0.0.1:8085,http://qbank.local:5176,http://admin.local:8085}
       # --- AI worker: gọi bằng tên service, cổng nội bộ ---
       AI_WORKER_BASE_URL: http://ai_worker:8082/api
       AI_INTERNAL_TOKEN: ${AI_INTERNAL_TOKEN:?Bắt buộc — dùng chung với ai_worker}
@@ -302,17 +271,18 @@ services:
       - data            # nginx KHÔNG nói chuyện được với nó
     environment:
       SPRING_BOOT_PORT: "8082"
-      IP_ADDRESS: mariadb
+      MARIADB_HOST: mariadb
+      REDIS_HOST: redis
       MARIADB_PORT: "3306"
       # CSDL RIÊNG cho worker (bảng demo_eval_run / demo_eval_item).
       # Tách khỏi ntt_university để thử nghiệm dữ liệu AI không ảnh hưởng
       # ngân hàng câu hỏi thật. Đổi tên được qua AI_MARIADB_DBS trong .env.
       MARIADB_DBS: ${AI_MARIADB_DBS:-ai_worker}
-      MARIADB_USERNAME: ${MARIADB_USERNAME:-root}
-      MARIADB_PASSWORD: ${MARIADB_PASSWORD}
+      MARIADB_USERNAME: ${AI_MARIADB_USERNAME:-${MARIADB_USERNAME:-root}}
+      MARIADB_PASSWORD: ${AI_MARIADB_PASSWORD:-${MARIADB_PASSWORD}}
       REDIS_PORT: "6379"
       REDIS_USERNAME: default
-      REDIS_PASSWORD: ${REDIS_PASSWORD:-}
+      REDIS_PASSWORD: ${REDIS_PASSWORD:?Cần mật khẩu Redis mạnh}
       # Redis DB 2 = của ai-worker (be-web-admin dùng DB 1).
       REDIS_DBS: ${REDIS_DB_AI:-2}
       JWT_SECRET: ${JWT_SECRET}
@@ -330,13 +300,6 @@ services:
       # (/api/node-colab.html, /api/demo-eval.html) để cấu hình node Colab
       # và xem kết quả eval — mở thẳng qua cổng 8086.
       AI_CORS_ALLOWED_ORIGINS: ${AI_CORS_ALLOWED_ORIGINS:-http://localhost:8086,http://127.0.0.1:8086,http://qbank.local:5176,http://localhost:5176,http://admin.local:8085}
-    ports:
-      # 8086 -> 8082 (container). Chỉ để kiểm tra độc lập bằng curl/browser.
-      # NGUY HIỂM: ai_worker dùng internal-token, KHÔNG xác thực người dùng.
-      # Mở cổng này là bất kỳ ai trên máy/mạng đều gọi được toàn bộ API AI.
-      # Nếu chỉ chạy demo một mình trên máy thì chấp nhận được; nếu máy nằm
-      # trong mạng chung thì PHẢI bỏ 2 dòng dưới.
-      - "8086:8082"
     depends_on:
       mariadb:
         condition: service_healthy

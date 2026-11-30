@@ -18,6 +18,19 @@ function readNumber(key, fallback) {
 
 function buildBase() {
   const direct = String(ENV.VITE_API_BASE_URL ?? '').trim()
+  if (ENV.PROD) {
+    // Production mặc định same-origin; localhost của trình duyệt không phải server.
+    if (!direct) return '/api/web'
+    if (direct.startsWith('/') && !direct.startsWith('//') && !direct.includes('\\')) {
+      return direct.replace(/\/+$/, '')
+    }
+    let url
+    try { url = new URL(direct) } catch { throw new Error('VITE_API_BASE_URL không hợp lệ') }
+    if (url.protocol !== 'https:' || url.username || url.password || url.search || url.hash) {
+      throw new Error('VITE_API_BASE_URL production phải dùng HTTPS và không chứa credentials/query')
+    }
+    return direct.replace(/\/+$/, '')
+  }
   if (direct) return direct.replace(/\/+$/, '')
   const proto = readString('VITE_SPRING_PROTOCOL', 'http')
   const host = readString('VITE_SPRING_HOST', 'localhost')

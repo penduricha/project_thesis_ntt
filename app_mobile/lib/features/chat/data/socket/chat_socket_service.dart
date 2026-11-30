@@ -146,14 +146,15 @@ class ChatSocketService {
       // Giữ trạng thái "connecting" cho tới khi nhận khung "ready" của server.
     } on ChatApiException catch (e) {
       if (!_isCurrent(generation)) return;
-      debugPrint('Chat WS: xin vé thất bại: $e');
+      debugPrint('Chat WS: xin vé thất bại.');
       if (e.isUnauthorized) onUnauthorized?.call();
       _scheduleReconnect();
-    } catch (e, stack) {
+    } catch (_) {
       // Bắt tay bị từ chối (401, 429, 503), mất mạng, hay lỗi lúc mở.
       if (channel != null) _closeQuietly(channel);
       if (!_isCurrent(generation)) return;
-      debugPrint('Chat WS: không nối được: $e\n$stack');
+      // The exception can contain the WebSocket URL (and its one-time ticket).
+      debugPrint('Chat WS: không nối được.');
       _scheduleReconnect();
     }
   }

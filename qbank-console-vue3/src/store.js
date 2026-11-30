@@ -8,6 +8,7 @@ import { auth } from './auth/authStore.js'
 import { qbankApi, apiErrorMessage } from './api/qbankApi.js'
 import { subjectToCourse, detailToQuestion, questionToCreate, questionToUpdate, suggestionsToUi, suggestionReplacement } from './api/mappers.js'
 import { TokenLogin } from './auth/TokenLogin.js'
+import { sessionIdentity } from './auth/sessionIdentity.js'
 import { EnrollmentRepository } from './auth/EnrollmentRepository.js'
 import { rememberEnrollment, readEnrollments, forgetEnrollment } from './auth/enrollmentRecovery.js'
 import { t as tr } from './i18n/index.js'
@@ -103,6 +104,10 @@ function invalidateQuestionReads() {
 export function resetQuestionSession() {
   sessionController.abort(); sessionController = new AbortController()
   sessionGeneration++
+  stopTfaWatch()
+  tfaStatusGeneration++
+  Object.assign(S, { tfa: { st: 'NOT_ENABLED', until: 0 }, tfaSec: '', tfaGeneration: null,
+    tfaRecoveryGeneration: null, tfaPeriod: 30, tfaKeyExpiresAt: 0, tfaBusy: false })
   uncertainSubjects.clear()
   invalidateQuestionReads()
   dashboardGeneration++; suggestionGeneration++
@@ -457,6 +462,7 @@ export async function removeQuestions(ids) {
 export const nowStr = () => { const d = new Date(); return String(d.getDate()).padStart(2, '0') + '/' + String(d.getMonth() + 1).padStart(2, '0') + ' ' + d.toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' }) }
 export const openDialog = (kind, props = {}) => {
   if (auth.isAuthenticated && !auth.isDemo && ['topics', 'import'].includes(kind)) return toast(tr('crud.catalogUnsupported'), 'wa')
+  if ((!auth.isAuthenticated || !auth.isDemo) && ['user-new', 'user-detail', 'user-confirm', 'pw'].includes(kind)) return toast(tr('admin.realUnavailable'), 'wa')
   S.dlg.n++; S.dlg.kind = kind; S.dlg.props = props
 }
 export const closeDialog = () => { S.dlg.kind = null; S.dlg.props = {} }
@@ -775,14 +781,17 @@ export const userBy = id => S.users.find(u => u.adminId === id)
 export const userUsed = u => S.q.some(q => (q.by || '').startsWith(u.name))
 export const adminCount = () => S.users.filter(x => x.role === 'Quản trị viên' && x.status !== 'disabled').length
 export function createUser(d) {
+  if (!auth.isAuthenticated || !auth.isDemo) return { ok: false, message: tr('admin.realUnavailable') }
   S.users.push({ adminId: d.id, idCard: d.cc, name: d.n, role: d.r, totp: 'NOT_ENABLED', status: 'pending', passwordChangedAt: null, subjects: d.subs })
   log('Tạo tài khoản ' + d.n + ' (' + d.r + ')', 'ok'); openDialog('pw', { adminId: d.id, pw: tmpPwd(), title: 'Đã tạo tài khoản' })
 }
 export function resetPassword(id) {
+  if (!auth.isAuthenticated || !auth.isDemo) return { ok: false, message: tr('admin.realUnavailable') }
   const u = userBy(id); u.passwordChangedAt = null; log('Cấp lại mật khẩu cho ' + u.name, 'wa')
   openDialog('pw', { adminId: id, pw: tmpPwd(), title: 'Mật khẩu tạm mới' })
 }
 export function saveRole(id, r, subs) {
+  if (!auth.isAuthenticated || !auth.isDemo) return tr('admin.realUnavailable')
   const u = userBy(id); if (!u || S.role !== 'admin') return ''
   if (u.role === 'Quản trị viên' && r !== u.role && adminCount() < 2) return tr('operation.lastAdmin')
   const s = r === 'Giảng viên' ? subs : [], chg = r !== u.role || s.join() !== (u.subjects || []).join()
@@ -791,6 +800,7 @@ export function saveRole(id, r, subs) {
   return ''
 }
 export function removeUser(id) {
+  if (!auth.isAuthenticated || !auth.isDemo) return { ok: false, message: tr('admin.realUnavailable') }
   const u = userBy(id), used = userUsed(u)
   if (used) u.status = 'disabled'; else S.users.splice(S.users.indexOf(u), 1)
   log((used ? 'Vô hiệu hóa tài khoản ' : 'Xóa tài khoản ') + u.name, 'wa'); toast(used ? 'Đã vô hiệu hóa tài khoản' : 'Đã xóa tài khoản', 'ok')
@@ -805,9 +815,11 @@ export function removeUser(id) {
      DELETE /2fa/enrollment/pending  -> hủy chờ
      GET  /2fa/events (SSE)          -> server báo ngay khi mobile xác nhận
    Poll 3s chỉ là lưới an toàn cho trường hợp SSE bị proxy chặn. */
-let tt, stopSse = null
+let tt, stopSse = null, tfaStatusGeneration = 0
 const enrollmentRepo = new EnrollmentRepository()
 const currentTokens = () => new TokenLogin()
+const tfaStamp = () => ({ generation: sessionStamp(), identity: sessionIdentity(localStorage.getItem('accessToken')) })
+const tfaCurrent = stamp => sessionCurrent(stamp.generation) && stamp.identity && stamp.identity === sessionIdentity(localStorage.getItem('accessToken'))
 const focusTfa = () => nextTick(() => setTimeout(() => { const h = document.getElementById('tfa-t'); if (h) { h.tabIndex = -1; h.focus({ preventScroll: true }) } }, 60))
 function stopTfaWatch() { clearInterval(tt); tt = null; if (stopSse) { stopSse(); stopSse = null } }
 function updateTfaRecovery() { S.tfaRecoveryGeneration = readEnrollments(auth.adminId)[0] ?? null }
@@ -815,9 +827,10 @@ function updateTfaRecovery() { S.tfaRecoveryGeneration = readEnrollments(auth.ad
 /** Đọc trạng thái 2FA hiện tại (mở trang Cài đặt, hoặc khi SSE báo đổi). */
 export async function loadTfaStatus() {
   if (!useRealApi()) return
+  const stamp = tfaStamp(), sequence = ++tfaStatusGeneration
   updateTfaRecovery()
   const res = await enrollmentRepo.getTwoFaStatus(currentTokens())
-  if (!res.success) return
+  if (!tfaCurrent(stamp) || sequence !== tfaStatusGeneration || !res.success) return
   S.tfa = { st: res.status, until: res.status === 'PENDING' ? Date.now() + (res.pendingExpiresInSeconds || 0) * 1000 : 0, credentialId: res.credentialId ?? null }
   S.now = Date.now()
   if (res.status === 'PENDING') watchTfaReal()
@@ -833,22 +846,26 @@ function watchTfaReal() {
     await loadTfaStatus()
   }, 3000)
   if (!stopSse) {
+    const stamp = tfaStamp()
     stopSse = enrollmentRepo.watchTwoFaStatus(currentTokens(), {
-      onChange: () => { loadTfaStatus() },
+      onChange: () => { if (tfaCurrent(stamp)) loadTfaStatus() },
     })
   }
 }
 
 export async function tfaOpen() {
   if (!useRealApi()) {
+    if (!auth.isAuthenticated || !auth.isDemo) return
     S.tfaSec = Array.from({ length: 16 }, () => 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567'[Math.random() * 32 | 0]).join('')
     return openDialog('tfa')
   }
+  const stamp = tfaStamp()
   S.tfaBusy = true
   try {
     const res = await enrollmentRepo.startEnrollment(currentTokens(), 30)
+    if (!tfaCurrent(stamp)) return
     if (!res.success) {
-      if (res.status === 409) { await loadTfaStatus(); toast(res.message, 'wa') }
+      if (res.status === 409) { await loadTfaStatus(); if (tfaCurrent(stamp)) toast(res.message, 'wa') }
       else toast(res.message, 'er')
       return
     }
@@ -858,7 +875,7 @@ export async function tfaOpen() {
     S.tfaKeyExpiresAt = Date.now() + (res.data.expiresInSeconds || 300) * 1000
     openDialog('tfa')
   } finally {
-    S.tfaBusy = false
+    if (tfaCurrent(stamp)) S.tfaBusy = false
   }
 }
 
@@ -866,7 +883,7 @@ export async function tfaOpen() {
 export async function tfaStart() {
   if (useRealApi()) {
     const generation = S.tfaGeneration
-    const adminId = auth.adminId
+    const adminId = auth.adminId, stamp = tfaStamp()
     // Save only the generation, before a request that may commit without a response.
     if (!rememberEnrollment(adminId, generation)) {
       toast(tr('enrollment.recoveryStorageError'), 'er')
@@ -876,7 +893,7 @@ export async function tfaStart() {
     S.tfaBusy = true
     try {
       const res = await enrollmentRepo.activateEnrollment(currentTokens(), S.tfaPeriod || 30, generation)
-      if (String(auth.adminId) !== String(adminId)) return false
+      if (!tfaCurrent(stamp) || String(auth.adminId) !== String(adminId)) return false
       if (!res.success) {
         toast(res.message, 'er')
         // Never implicitly create a new generation from a stale modal.
@@ -895,9 +912,10 @@ export async function tfaStart() {
       focusTfa()
       return true
     } finally {
-      S.tfaBusy = false
+      if (tfaCurrent(stamp)) S.tfaBusy = false
     }
   }
+  if (!auth.isAuthenticated || !auth.isDemo) return false
   S.tfa = { st: 'PENDING', until: Date.now() + 300000 }; S.now = Date.now(); clearInterval(tt)
   tt = setInterval(() => {
     S.now = Date.now(); if (S.tfa.st !== 'PENDING') return clearInterval(tt)
@@ -916,16 +934,18 @@ export function tfaAskReconcile() {
 
 export async function tfaReconcile(adminId, generation) {
   if (!useRealApi() || String(adminId) !== String(auth.adminId)) return
+  const stamp = tfaStamp()
   S.tfaBusy = true
   try {
     const result = await enrollmentRepo.reconcileEnrollment(currentTokens(), generation)
-    if (String(adminId) !== String(auth.adminId)) return
+    if (!tfaCurrent(stamp) || String(adminId) !== String(auth.adminId)) return
     if (!result.success) { toast(tr('enrollment.reconcileFailed'), 'er'); return }
     forgetEnrollment(adminId, generation)
     updateTfaRecovery()
     await loadTfaStatus()
+    if (!tfaCurrent(stamp)) return
     toast(tr(result.outcome === 'COMMITTED' ? 'enrollment.reconcileCommitted' : 'enrollment.reconcileCancelled'), 'wa')
-  } finally { S.tfaBusy = false }
+  } finally { if (tfaCurrent(stamp)) S.tfaBusy = false }
 }
 
 export function tfaAsk() {
@@ -937,22 +957,26 @@ export function tfaAsk() {
 export async function tfaReset(credentialId) {
   stopTfaWatch()
   if (useRealApi()) {
+    const stamp = tfaStamp()
     const ok = await enrollmentRepo.cancelPendingEnrollment(currentTokens(), credentialId)
+    if (!tfaCurrent(stamp)) return
     if (ok) {
       S.tfaSec = ''
       logKey('twoFactor.logCancelled', {}, 'wa')
     }
     // The request might race a new enrollment or time out: do not invent a status.
     await loadTfaStatus()
+    if (!tfaCurrent(stamp)) return
     toast(ok ? tr('twoFactor.cancelled') : tr('twoFactor.cancelUnconfirmed'), ok ? 'ok' : 'wa')
     focusTfa()
     return
   }
+  if (!auth.isAuthenticated || !auth.isDemo) return
   S.tfa = { st: 'NOT_ENABLED', until: 0 }; logKey('twoFactor.logCancelled', {}, 'wa'); toast(tr('twoFactor.cancelled'), 'ok'); focusTfa()
 }
 
 /** Chỉ dùng ở chế độ demo: mô phỏng ứng dụng di động đã xác nhận. */
-export function tfaDone() { stopTfaWatch(); S.tfa = { st: 'ENABLED', until: 0 }; logKey('twoFactor.logEnabled', {}, 'ok'); toast(tr('twoFactor.enabled'), 'ok'); focusTfa() }
+export function tfaDone() { if (!auth.isAuthenticated || !auth.isDemo) return; stopTfaWatch(); S.tfa = { st: 'ENABLED', until: 0 }; logKey('twoFactor.logEnabled', {}, 'ok'); toast(tr('twoFactor.enabled'), 'ok'); focusTfa() }
 
 /* Đóng modal/hủy trang khi còn khóa chờ ở Redis: dọn để không để rác 5 phút.
    (pagehide dùng keepalive giống ModalActivate2FA của fe_web_admin) */

@@ -64,6 +64,13 @@ public class SecurityConfig {
                                 "/web/admin/auth/login/auto/refresh-token",
                                 "/mobile/admin/auth/login/auto/access-token",
                                 "/mobile/admin/auth/login/auto/refresh-token").permitAll()
+                        // Temporary fail-closed barrier: subject assignment enforcement is not yet
+                        // implemented across list, aggregate, draft and AI paths. Do not grant a
+                        // lecturer broad access until the assignment service and migrations exist.
+                        .requestMatchers("/web/admin/questions", "/web/admin/questions/**",
+                                "/web/admin/ai", "/web/admin/ai/**",
+                                "/web/admin/catalog", "/web/admin/catalog/**",
+                                "/web/admin/dashboard", "/web/admin/dashboard/**").hasRole("ADMIN")
                         .anyRequest().authenticated()
                 )
                 .exceptionHandling(handling -> handling.authenticationEntryPoint((request, response, ex) -> {
