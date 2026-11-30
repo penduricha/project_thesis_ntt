@@ -54,8 +54,26 @@ export default class SpringConfigHeader {
   getAuthorizedAPIClient(tokenLogin) {
     const client = this.#createClient()
 
+    // Axios runs async request interceptors in a later microtask. Capture the
+    // initiating session synchronously, before even a zero-delay account switch.
+    const capture = (config = {}) => ({
+      ...config,
+      __authSession: Object.hasOwn(config, '__authSession')
+        ? config.__authSession : sessionIdentity(tokenLogin.getAccessTokenFromStorage()),
+    })
+    for (const method of ['get', 'delete', 'head', 'options']) {
+      const original = client[method].bind(client)
+      client[method] = (url, config) => original(url, capture(config))
+    }
+    for (const method of ['post', 'put', 'patch']) {
+      const original = client[method].bind(client)
+      client[method] = (url, data, config) => original(url, data, capture(config))
+    }
+    const originalRequest = client.request.bind(client)
+    client.request = (config) => originalRequest(capture(config))
+
     client.interceptors.request.use(async (config) => {
-      const expected = config.__authSession || sessionIdentity(tokenLogin.getAccessTokenFromStorage())
+      const expected = Object.hasOwn(config, '__authSession') ? config.__authSession : null
       config.__authSession = expected
       await silentRefresher.ensureFresh()
       assertSession(expected, tokenLogin.getAccessTokenFromStorage())

@@ -11,16 +11,21 @@ import '../../../application/chat_controller.dart';
 class ChatStatusBanner extends StatelessWidget {
   const ChatStatusBanner({super.key});
 
-  Future<void> _relogin(BuildContext context) async {
+  Future<void> _relogin(BuildContext context, String? displayedIdentity) async {
     final navigator = Navigator.of(context, rootNavigator: true);
     final chat = ChatController.instance;
-    chat.acknowledgeAuthLost();
-    await chat.stop();
+    final identity = chat.sessionIdentity;
+    if (!chat.authLost || identity != displayedIdentity || identity != AuthStorage.cachedSession?.identity) return;
+    final generation = AuthStorage.beginLogout();
     try {
-      await AuthStorage().clearSession();
+      if (!await AuthStorage().clearForLogout(generation, identity)) return;
+      await chat.stopForSession(identity);
     } catch (_) {
-      // Không xóa được ở máy thì vẫn đưa về màn đăng nhập.
+      // Fail closed: do not navigate on uncertain storage cleanup.
+      return;
     }
+    if (!context.mounted || !AuthStorage.isTransitionCurrent(generation) ||
+        AuthStorage.cachedSession != null) return;
     navigator.pushNamedAndRemoveUntil('/login', (route) => false);
   }
 
@@ -31,6 +36,7 @@ class ChatStatusBanner extends StatelessWidget {
       listenable: chat,
       builder: (context, _) {
         if (chat.authLost) {
+          final displayedIdentity = chat.sessionIdentity;
           return Material(
             color: Theme.of(context).colorScheme.errorContainer,
             child: Padding(
@@ -46,7 +52,7 @@ class ChatStatusBanner extends StatelessWidget {
                     ),
                   ),
                   TextButton(
-                    onPressed: () => _relogin(context),
+                    onPressed: () => _relogin(context, displayedIdentity),
                     child: Text(AppStrings.of(context).text('relogin')),
                   ),
                 ],

@@ -23,4 +23,23 @@ void main() {
     expect(await storage.clearSessionIfCurrent('old-r'), isFalse);
     expect((await storage.readSession())?.refreshToken, 'new-r');
   });
+  test('superseded login cannot replace the newer session', () async {
+    final storage = AuthStorage();
+    final first = AuthStorage.beginLogin();
+    final second = AuthStorage.beginLogin();
+    expect(await storage.saveLoginIfCurrent(second,
+        const AuthSession(adminId: 2, accessToken: 'b', refreshToken: 'rb')), isTrue);
+    expect(await storage.saveLoginIfCurrent(first,
+        const AuthSession(adminId: 1, accessToken: 'a', refreshToken: 'ra')), isFalse);
+    expect((await storage.readSession())?.adminId, 2);
+  });
+
+  test('logout intent invalidates an in-flight login', () async {
+    final storage = AuthStorage();
+    final generation = AuthStorage.beginLogin();
+    AuthStorage.invalidatePendingLogins();
+    expect(await storage.saveLoginIfCurrent(generation,
+        const AuthSession(adminId: 1, accessToken: 'a', refreshToken: 'r')), isFalse);
+  });
+
 }

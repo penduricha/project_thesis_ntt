@@ -59,6 +59,7 @@ let lockTimer = null
 // Cờ sống/chết của component: request đăng nhập có thể trả về SAU khi người dùng rời route
 // (timeout 20s). Không được gán state cho component đã unmount (Vue sẽ cảnh báo + rò rỉ).
 let alive = true
+let loginAttempt = null
 
 // --- Mã xác thực: 6 ô nhưng chỉ một nguồn dữ liệu (mảng ký tự) -> không bao giờ lệch `totp` ---
 const otpChars = ref(Array(OTP_LENGTH).fill(''))
@@ -197,9 +198,14 @@ function showWrongCredentials() {
   showPassword.value = false
   shake(boxAdminId.value); shake(boxPassword.value)
 }
-function withTimeout(promise, ms) {
+function withTimeout(promise, ms, controller) {
   let timer
-  const timeout = new Promise((_, reject) => { timer = setTimeout(() => reject(new Error('Login request timeout')), ms) })
+  const timeout = new Promise((_, reject) => {
+    timer = setTimeout(() => {
+      controller.abort()
+      reject(new Error('Login request timeout'))
+    }, ms)
+  })
   return Promise.race([promise, timeout]).finally(() => clearTimeout(timer))
 }
 
@@ -270,11 +276,14 @@ async function handleLoginEvent() {
   if (!validateForm()) return
 
   isSubmitting.value = true
+  const controller = new AbortController()
+  loginAttempt = controller
   let fieldToFocus = null
   try {
     const result = await withTimeout(
-      login(adminId.value, password.value, otpValue.value.trim() || null),
+      login(adminId.value, password.value, otpValue.value.trim() || null, { signal: controller.signal }),
       LOGIN_TIMEOUT_MS,
+      controller,
     )
     if (!alive) return
     switch (result.getStatus()) {
@@ -303,11 +312,13 @@ async function handleLoginEvent() {
       default:
         validateLogin.value = MESSAGE.SERVER_ERROR
     }
-  } catch (e) {
+  } catch {
     if (!alive) return
-    console.error('Login error:', e)
+    // Transport errors can include the submitted password/OTP in request data.
+    console.error('Login request failed.')
     validateLogin.value = MESSAGE.SERVER_ERROR
   } finally {
+    if (loginAttempt === controller) loginAttempt = null
     if (alive) isSubmitting.value = false
   }
   if (alive && fieldToFocus) focusField(fieldToFocus)
@@ -328,6 +339,7 @@ onMounted(() => {
 })
 onBeforeUnmount(() => {
   alive = false
+  loginAttempt?.abort()
   document.removeEventListener('visibilitychange', onLockVisibilityChange)
   stopLockTimer()
 })

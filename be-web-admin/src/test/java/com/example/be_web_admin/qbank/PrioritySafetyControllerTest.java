@@ -16,11 +16,16 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
 class PrioritySafetyControllerTest {
+    private SubjectScope adminScope() {
+        SubjectScope scope = mock(SubjectScope.class);
+        when(scope.forActor(anyLong())).thenReturn(new SubjectScope.Access(true, List.of()));
+        return scope;
+    }
     @Test
     void draftFailureReturns503RatherThanSuccessOrNoContent() throws Exception {
         UiStateStore state = mock(UiStateStore.class);
         QuestionBankController controller = new QuestionBankController(mock(QuestionService.class),
-                mock(QuestionImportService.class), mock(AiCheckService.class), state);
+                mock(QuestionImportService.class), mock(AiCheckService.class), state, adminScope());
         MockMvc mvc = MockMvcBuilders.standaloneSetup(controller).setControllerAdvice(new QBankExceptionHandler()).build();
         var principal = UsernamePasswordAuthenticationToken.authenticated(13L, "", List.of());
         doThrow(QBankException.serviceUnavailable("DRAFT_UNAVAILABLE", "unavailable"))
@@ -38,7 +43,7 @@ class PrioritySafetyControllerTest {
     void suggestionRequestUsesAuthenticatedIdentity() throws Exception {
         QuestionService questions = mock(QuestionService.class);
         QuestionBankController controller = new QuestionBankController(questions,
-                mock(QuestionImportService.class), mock(AiCheckService.class), mock(UiStateStore.class));
+                mock(QuestionImportService.class), mock(AiCheckService.class), mock(UiStateStore.class), adminScope());
         MockMvc mvc = MockMvcBuilders.standaloneSetup(controller).setControllerAdvice(new QBankExceptionHandler()).build();
         when(questions.latestSuggestions(10L, 13L)).thenReturn(List.of());
         mvc.perform(get("/web/admin/questions/10/ai-suggestions")

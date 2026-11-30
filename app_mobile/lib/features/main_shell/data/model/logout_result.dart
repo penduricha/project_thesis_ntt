@@ -6,7 +6,15 @@ sealed class LogoutResult {
 
 /// Server xác nhận đã hủy token và phiên mobile (hoặc máy chưa có phiên nào để hủy).
 final class LogoutSuccess extends LogoutResult {
-  const LogoutSuccess();
+  const LogoutSuccess({this.generation});
+
+  /// Set by the controller; service responses have no local transition token.
+  final int? generation;
+}
+
+/// A newer login/logout superseded this request; do not navigate or clear it.
+final class LogoutSuperseded extends LogoutResult {
+  const LogoutSuperseded();
 }
 
 /// Server từ chối (HTTP 4xx), ví dụ không xóa được token hoặc phiên.

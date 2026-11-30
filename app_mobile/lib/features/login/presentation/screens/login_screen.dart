@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../../../../core/constants/app_colors.dart';
+import '../../../../core/storage/auth_storage.dart';
 import '../../../../core/localization/app_strings.dart';
 import '../../../../core/localization/mobile_server_messages.dart';
 import '../../../settings/presentation/settings_screen.dart';
@@ -102,21 +103,29 @@ class _LoginScreenState extends State<LoginScreen> {
     if (adminId == null) return; // không xảy ra: ô nhập chỉ cho phép chữ số
 
     // 2) Đủ dữ liệu -> gọi API (spinner + khóa form do controller điều khiển)
-    final result = await _controller.login(
+    final pending = _controller.login(
       adminId: adminId,
       password: _passwordController.text,
     );
-    if (!mounted) return;
+    final generation = AuthStorage.transitionGeneration;
+    final result = await pending;
+    if (!mounted || !AuthStorage.isTransitionCurrent(generation)) return;
 
-    await _handleLoginResult(result, adminId);
+    await _handleLoginResult(result, adminId, generation);
   }
 
-  Future<void> _handleLoginResult(LoginResult result, int adminId) async {
+  Future<void> _handleLoginResult(LoginResult result, int adminId, int generation) async {
+    if (!AuthStorage.isTransitionCurrent(generation)) return;
     switch (result) {
     // Trường hợp 1: thành công -> vào khung Tab (Authenticator | Chat),
     // xóa LoginScreen khỏi lịch sử. Token đã được controller lưu.
       case LoginSuccess():
+        if (result.generation == null || !AuthStorage.isTransitionCurrent(result.generation!) ||
+            AuthStorage.cachedSession?.identity != result.session.identity) return;
         Navigator.pushNamedAndRemoveUntil(context, '/home', (route) => false);
+
+      case LoginSuperseded():
+        return;
 
     // Trường hợp 2: sai Admin Id hoặc mật khẩu.
       case LoginRejected(:final message):
@@ -149,14 +158,16 @@ class _LoginScreenState extends State<LoginScreen> {
         final code = await _promptTotpCode(MobileServerMessages.lookup(
           reason == LoginTotpFailureReason.required ? 'totpRequired' : 'totpInvalid',
         )!);
-        if (!mounted || code == null) return;
-        final retryResult = await _controller.login(
+        if (!mounted || code == null || !AuthStorage.isTransitionCurrent(generation)) return;
+        final pendingRetry = _controller.login(
           adminId: adminId,
           password: _passwordController.text,
           totpCode: code,
         );
-        if (!mounted) return;
-        await _handleLoginResult(retryResult, adminId);
+        final retryGeneration = AuthStorage.transitionGeneration;
+        final retryResult = await pendingRetry;
+        if (!mounted || !AuthStorage.isTransitionCurrent(retryGeneration)) return;
+        await _handleLoginResult(retryResult, adminId, retryGeneration);
 
     // Trường hợp 3: tài khoản đã đăng nhập ở thiết bị khác.
       case LoginBlockedByOtherDevice blocked:

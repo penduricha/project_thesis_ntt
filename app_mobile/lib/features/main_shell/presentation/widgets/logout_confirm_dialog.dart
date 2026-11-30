@@ -12,12 +12,14 @@ import '../../../../core/constants/app_colors.dart';
 const Color _logoutColor = AppColors.primaryRed;
 
 /// Popup xác nhận đăng xuất. Tự gọi API khi bấm "Log out" và chỉ đóng với
-/// kết quả `true` khi server xác nhận thành công; bấm Cancel trả về `false`.
+/// generation khi server xác nhận thành công; bấm Cancel trả về null.
 ///
 /// Đang gọi API: chữ "Log out" -> spinner, nút Cancel bị khóa, không đóng được
 /// bằng nút Back hay chạm ra ngoài. Xong (kể cả thất bại) thì mọi thứ trở lại ban đầu.
 class LogoutConfirmDialog extends StatefulWidget {
-  const LogoutConfirmDialog({super.key});
+  const LogoutConfirmDialog({super.key, required this.expectedIdentity});
+
+  final String? expectedIdentity;
 
   @override
   State<LogoutConfirmDialog> createState() => _LogoutConfirmDialogState();
@@ -35,12 +37,14 @@ class _LogoutConfirmDialogState extends State<LogoutConfirmDialog> {
   Future<void> _onConfirm() async {
     if (_controller.isLoading) return;
 
-    final result = await _controller.logout();
+    final result = await _controller.logout(expectedIdentity: widget.expectedIdentity);
     if (!mounted) return;
 
     switch (result) {
       case LogoutSuccess():
-        Navigator.pop(context, true); // báo cho menu: được phép về trang đăng nhập
+        Navigator.pop(context, result.generation); // báo cho menu: được phép về trang đăng nhập
+      case LogoutSuperseded():
+        Navigator.pop(context);
       case LogoutRejected():
         await _showError(
           icon: Icons.error_outline_rounded,
@@ -131,7 +135,7 @@ class _LogoutConfirmDialogState extends State<LogoutConfirmDialog> {
                       Expanded(
                         child: OutlinedButton(
                           onPressed:
-                          isLoading ? null : () => Navigator.pop(context, false),
+                          isLoading ? null : () => Navigator.pop(context),
                           style: OutlinedButton.styleFrom(
                             minimumSize: const Size(0, 48),
                             foregroundColor: Theme.of(context).colorScheme.onSurface,

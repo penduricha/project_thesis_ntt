@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 
@@ -17,6 +18,23 @@ class AuthSession {
 
   /// Tên hiển thị của admin (server trả khi đăng nhập). Có thể null với phiên cũ.
   final String? adminName;
+
+  /// Client-side correlation only, not JWT verification. Refresh preserves session_id.
+  /// Opaque/legacy tokens use exact access-token equality (conservative on rotation).
+  String get identity {
+    try {
+      final parts = accessToken.split('.');
+      if (parts.length == 3) {
+        final claims = jsonDecode(utf8.decode(base64Url.decode(base64Url.normalize(parts[1]))));
+        if (claims is Map && claims['sub']?.toString() == adminId.toString() &&
+            claims['client'] == 'MOBILE' && claims['session_id'] is String &&
+            (claims['session_id'] as String).isNotEmpty) {
+          return jsonEncode([claims['sub'].toString(), claims['client'], claims['session_id']]);
+        }
+      }
+    } catch (_) { /* opaque or malformed token */ }
+    return 'token:$accessToken';
+  }
 
   /// Bản sao với cặp token mới, giữ nguyên adminId và adminName (dùng khi refresh token).
   AuthSession withTokens({
@@ -63,6 +81,13 @@ class AuthStorage {
   // Bản sao trong bộ nhớ, dùng chung toàn app để lấy adminId ngay (đồng bộ),
   // không cần await. Được nạp khi lưu phiên mới hoặc khi gọi readSession().
   static AuthSession? _cachedSession;
+  // A later login/logout intent invalidates any earlier in-flight login result.
+  static int _loginGeneration = 0;
+  static int beginLogin() => ++_loginGeneration;
+  static void invalidatePendingLogins() { _loginGeneration++; }
+  static int beginLogout() => ++_loginGeneration;
+  static bool isTransitionCurrent(int generation) => generation == _loginGeneration;
+  static int get transitionGeneration => _loginGeneration;
 
   /// Phiên hiện tại trong bộ nhớ (null nếu chưa đăng nhập / chưa nạp).
   static AuthSession? get cachedSession => _cachedSession;
@@ -86,7 +111,26 @@ class AuthStorage {
     return result.future;
   }
 
-  Future<void> saveSession(AuthSession session) => _serialized(() => _saveSession(session));
+  Future<void> saveSession(AuthSession session) {
+    invalidatePendingLogins();
+    return _serialized(() => _saveSession(session));
+  }
+
+  /// Save only the newest login attempt. If a later intent arrives during
+  /// secure-storage I/O, restore the previous session before releasing the queue.
+  Future<bool> saveLoginIfCurrent(int generation, AuthSession session) => _serialized(() async {
+    if (generation != _loginGeneration) return false;
+    final previous = await _readSession();
+    if (generation != _loginGeneration) return false;
+    await _saveSession(session);
+    if (generation == _loginGeneration) return true;
+    if (previous == null) {
+      await _clearSession();
+    } else {
+      await _saveSession(previous);
+    }
+    return false;
+  });
 
   /// Commit a refresh only if the same refresh token is still current.
   Future<bool> saveSessionIfCurrent(String expectedRefresh, AuthSession session) => _serialized(() async {
@@ -99,6 +143,16 @@ class AuthStorage {
     if (await _storage.read(key: _refreshTokenKey) != expectedRefresh) return false;
     await _clearSession();
     return true;
+  });
+
+  /// Clear only the session and logout intent observed before the server call.
+  /// A new login may start during I/O; it is queued and must never be erased.
+  Future<bool> clearForLogout(int generation, String? expectedIdentity) => _serialized(() async {
+    if (!isTransitionCurrent(generation)) return false;
+    final current = await _readSession();
+    if (!isTransitionCurrent(generation) || current?.identity != expectedIdentity) return false;
+    if (current != null) await _clearSession();
+    return isTransitionCurrent(generation);
   });
 
   Future<void> _saveSession(AuthSession session) async {
@@ -123,13 +177,16 @@ class AuthStorage {
 
   /// Dùng cho auto login khi mở app. Trả về null nếu thiếu bất kỳ giá trị nào.
   /// Đồng thời nạp phiên vào bộ nhớ để [cachedAdminId] dùng được.
-  Future<AuthSession?> readSession() => _serialized(() async {
+  Future<AuthSession?> readSession() => _serialized(_readSession);
+
+  Future<AuthSession?> _readSession() async {
     final adminId = int.tryParse(await _storage.read(key: _adminIdKey) ?? '');
     final accessToken = await _storage.read(key: _accessTokenKey);
     final refreshToken = await _storage.read(key: _refreshTokenKey);
     final adminName = await _storage.read(key: _adminNameKey);
 
     if (adminId == null || accessToken == null || refreshToken == null) {
+      _cachedSession = null;
       return null;
     }
 
@@ -141,7 +198,7 @@ class AuthStorage {
     );
     _cachedSession = session;
     return session;
-  });
+  }
 
   /// Lấy adminId: ưu tiên bản trong bộ nhớ, không có thì đọc từ máy.
   Future<int?> readAdminId() async {
@@ -150,7 +207,10 @@ class AuthStorage {
   }
 
   /// Gọi khi đăng xuất (hoặc khi refresh token hết hạn): xóa adminId, tên và 2 token.
-  Future<void> clearSession() => _serialized(_clearSession);
+  Future<void> clearSession() {
+    invalidatePendingLogins();
+    return _serialized(_clearSession);
+  }
 
   Future<void> _clearSession() async {
     // Xóa bản trong bộ nhớ trước: dù xóa ở máy có lỗi thì cũng không bao giờ

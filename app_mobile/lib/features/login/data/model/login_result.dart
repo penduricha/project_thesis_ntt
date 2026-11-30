@@ -8,9 +8,15 @@ sealed class LoginResult {
 
 /// Trường hợp 1: đăng nhập thành công, server trả adminId và cặp token.
 final class LoginSuccess extends LoginResult {
-  const LoginSuccess(this.session);
+  const LoginSuccess(this.session, {this.generation});
 
   final AuthSession session;
+  final int? generation;
+}
+
+/// A newer session transition superseded this login attempt.
+final class LoginSuperseded extends LoginResult {
+  const LoginSuperseded();
 }
 
 /// Trường hợp 2: sai Admin Id hoặc mật khẩu (hoặc server từ chối vì lý do khác).

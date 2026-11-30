@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 
 import '../../../../core/constants/app_colors.dart';
+import '../../../../core/storage/auth_storage.dart';
 import '../../../../core/localization/app_strings.dart';
 import '../../application/chat_controller.dart';
 import '../../data/api/chat_api_exception.dart';
@@ -30,6 +31,10 @@ class _NewChatScreenState extends State<NewChatScreen> {
   static const int _maxGroupName = 100;
 
   final ChatController _chat = ChatController.instance;
+  late final String? _boundIdentity;
+  bool get _sameSession => _boundIdentity != null &&
+      AuthStorage.cachedSession?.identity == _boundIdentity &&
+      _chat.sessionIdentity == _boundIdentity && _chat.isRunning;
   final TextEditingController _search = TextEditingController();
 
   Timer? _debounceTimer;
@@ -45,6 +50,7 @@ class _NewChatScreenState extends State<NewChatScreen> {
   @override
   void initState() {
     super.initState();
+    _boundIdentity = AuthStorage.cachedSession?.identity;
     // Từ khóa trống = liệt kê admin khác, không bắt người dùng gõ trước. Hoãn tới sau khung hình đầu vì _runSearch gọi
     // setState (không gọi giữa lúc đang dựng).
     WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -60,6 +66,7 @@ class _NewChatScreenState extends State<NewChatScreen> {
   }
 
   void _onQueryChanged(String value) {
+    if (!_sameSession) return;
     _debounceTimer?.cancel();
     final query = value.trim();
     // Xóa hết chữ thì quay về danh sách đầy đủ (cũng qua debounce để không gọi liên tục khi gõ/xóa nhanh).
@@ -67,6 +74,7 @@ class _NewChatScreenState extends State<NewChatScreen> {
   }
 
   Future<void> _runSearch(String query) async {
+    if (!_sameSession) return;
     final token = ++_searchToken;
     setState(() {
       _searching = true;
@@ -74,19 +82,19 @@ class _NewChatScreenState extends State<NewChatScreen> {
     });
     try {
       final found = await _chat.searchAdmins(query);
-      if (!mounted || token != _searchToken) return; // đã có lần tìm mới hơn
+      if (!mounted || !_sameSession || token != _searchToken) return; // đã có lần tìm mới hơn
       setState(() {
         _results = found;
         _searching = false;
       });
     } on ChatApiException catch (e) {
-      if (!mounted || token != _searchToken) return;
+      if (!mounted || !_sameSession || token != _searchToken) return;
       setState(() {
         _searching = false;
         _searchError = e.userMessage;
       });
     } catch (_) {
-      if (!mounted || token != _searchToken) return;
+      if (!mounted || !_sameSession || token != _searchToken) return;
       setState(() {
         _searching = false;
         _searchError = AppStrings.of(context).text('searchFailed');
@@ -95,6 +103,7 @@ class _NewChatScreenState extends State<NewChatScreen> {
   }
 
   void _toggle(ChatAdminBrief admin) {
+    if (!_sameSession) return;
     setState(() {
       if (_selected.containsKey(admin.adminId)) {
         _selected.remove(admin.adminId);
@@ -105,6 +114,7 @@ class _NewChatScreenState extends State<NewChatScreen> {
   }
 
   void _toast(String message) {
+    if (!_sameSession) return;
     if (!mounted) return;
     ScaffoldMessenger.of(context)
       ..hideCurrentSnackBar()
@@ -112,6 +122,7 @@ class _NewChatScreenState extends State<NewChatScreen> {
   }
 
   Future<void> _submit() async {
+    if (!_sameSession) return;
     if (_submitting || _selected.isEmpty) return;
     if (_selected.length == 1) {
       await _openDirect(_selected.values.first);
@@ -121,42 +132,45 @@ class _NewChatScreenState extends State<NewChatScreen> {
   }
 
   Future<void> _openDirect(ChatAdminBrief peer) async {
+    if (!_sameSession) return;
     setState(() => _submitting = true);
     try {
       final conversation = await _chat.openDirect(peer.adminId);
-      if (!mounted) return;
+      if (!mounted || !_sameSession) return;
       _goToConversation(conversation.id);
     } on ChatApiException catch (e) {
       _toast(e.userMessage);
     } catch (_) {
       if (mounted) _toast(AppStrings.of(context).text('openFailed'));
     } finally {
-      if (mounted) setState(() => _submitting = false);
+      if (mounted && _sameSession) setState(() => _submitting = false);
     }
   }
 
   Future<void> _createGroup() async {
+    if (!_sameSession) return;
     // Tổng cả người tạo phải từ _minGroupMembers; nút đã bị tắt nếu chưa đủ, kiểm tra lại cho chắc.
     if (_selected.length + 1 < _minGroupMembers) return;
     final name = await _askGroupName();
-    if (name == null || !mounted) return;
+    if (name == null || !mounted || !_sameSession) return;
 
     setState(() => _submitting = true);
     try {
       final conversation = await _chat.createGroup(name, _selected.keys.toList());
-      if (!mounted) return;
+      if (!mounted || !_sameSession) return;
       _goToConversation(conversation.id);
     } on ChatApiException catch (e) {
       _toast(e.userMessage);
     } catch (_) {
       if (mounted) _toast(AppStrings.of(context).text('createGroupFailed'));
     } finally {
-      if (mounted) setState(() => _submitting = false);
+      if (mounted && _sameSession) setState(() => _submitting = false);
     }
   }
 
   /// Thay màn này bằng màn chat để nút Back từ chat về thẳng danh sách.
   void _goToConversation(int conversationId) {
+    if (!_sameSession) return;
     Navigator.pushReplacement(
       context,
       MaterialPageRoute<void>(
@@ -209,6 +223,13 @@ class _NewChatScreenState extends State<NewChatScreen> {
 
   @override
   Widget build(BuildContext context) {
+    return ListenableBuilder(
+      listenable: _chat,
+      builder: (context, _) => _sameSession ? _buildScreen(context) : const SizedBox.shrink(),
+    );
+  }
+
+  Widget _buildScreen(BuildContext context) {
     return Scaffold(
       backgroundColor: Theme.of(context).colorScheme.surface,
       appBar: AppBar(

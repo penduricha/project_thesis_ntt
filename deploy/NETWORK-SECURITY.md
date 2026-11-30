@@ -7,9 +7,9 @@
 - `MARIADB_HOST` và `REDIS_HOST` độc lập trong cả ba project Spring. Nếu hai biến mới chưa được cấu hình, `IP_ADDRESS` cũ vẫn được dùng; worker vẫn có mặc định `127.0.0.1`. Compose gán lần lượt `mariadb` và `redis`.
 - Compose cơ sở không publish port MariaDB, Redis, AI worker hay Spring. HTTP NGINX dev mặc định bind `127.0.0.1`. Phải đặt mật khẩu Redis; `.env.example` không chứa mật khẩu mẫu, seed mặc định tắt. Tên miền `qbank.local` và `admin.local` cần được ánh xạ về host trong môi trường dev; NGINX chọn hostname chứ không phân biệt server block theo host port. Không truy cập bằng `localhost`/IP và kỳ vọng tự chọn qbank/admin.
 - Nếu cần debug từ **chính host**: `docker compose -f deploy/docker-compose.yml -f deploy/docker-compose.debug.yml up -d`. Overlay bind các cổng DB/Redis/worker vào loopback; kiểm tra firewall và phiên bản Docker, không dùng overlay trong production.
-- `CHAT_WS_ALLOWED_ORIGINS` cấu hình danh sách origin WebSocket, ví dụ `https://qbank.example.org`. `APP_CORS_ALLOWED_ORIGINS` cấu hình CORS HTTP riêng. Chỉ dùng origin cụ thể; CORS/Origin không thay authorization.
-- Log truy cập NGINX không ghi query string, Referer hay X-Forwarded-For từ client. NGINX ghi đè XFF bằng `$remote_addr`, xóa `Forwarded`; WS chỉ có một `Connection: upgrade`. Login web/mobile có location rate-limit. CSP của QBank đang ở chế độ **Report-Only**, không ngăn XSS.
-- Vue production mặc định dùng `/api/web`; URL tuyệt đối chỉ được HTTPS và không chứa userinfo/query/fragment. Tác dụng khi ứng dụng khởi tạo, không phải kiểm tra ở bước compile.
+- `CHAT_WS_ALLOWED_ORIGINS` cấu hình danh sách origin WebSocket, ví dụ `https://qbank.example.org`. `APP_CORS_ALLOWED_ORIGINS` cấu hình CORS HTTP riêng của backend web: chỉ nhận origin chính xác, mục có `*` bị bỏ; danh sách rỗng không mở lại localhost. Chú ý cấu hình WS và CORS của AI worker vẫn dùng origin patterns: người vận hành phải cấu hình các origin cụ thể, không dùng wildcard. CORS/Origin không thay authorization. Thay đổi CORS backend web chưa được chạy JUnit/Spring thật.
+- Log truy cập NGINX không ghi query string, Referer hay X-Forwarded-For từ client. NGINX ghi đè XFF bằng `$remote_addr`, xóa `Forwarded` cho proxy QBank/admin và PHP-FPM Moodle; WS Spring chỉ có một `Connection: upgrade`. Login web/mobile có location rate-limit. CSP của QBank đang ở chế độ **Report-Only**, không ngăn XSS.
+- Vue production mặc định dùng `/api/web`; URL tuyệt đối chỉ được HTTPS và không chứa userinfo/query/fragment. Production từ chối khởi động khi `VITE_DEMO_MODE=true`; dùng dev server nếu cần chế độ demo. Các kiểm tra này thực hiện khi ứng dụng khởi tạo, không phải xác minh ở bước compile.
 
 ## Proxy và địa chỉ người dùng
 
@@ -45,7 +45,12 @@ Chỉ khi đã cấu hình kiểm soát nói trên mới thêm `-f deploy/docker
 
 ## Xác minh và hạn chế
 
-- `python3 deploy/tests/test_nginx_proxy.py /path/to/nginx` chạy NGINX thật với upstream giả trên loopback: `nginx -t`, header, XFF giả, WebSocket handshake 101, rate limit mobile, access log không có ticket. Đây không phải test Spring/Redis/TLS/production. Nếu dùng binary NGINX không có gzip module, đặt `NGINX_TEST_WITHOUT_GZIP=1`; test sẽ bỏ cấu hình gzip trong bản copy tạm.
+- `python3 deploy/tests/test_nginx_proxy.py /path/to/nginx` chạy NGINX thật với upstream HTTP và FastCGI giả trên loopback: `nginx -t`, header, XFF/Forwarded giả cho QBank và Moodle, FastCGI loại HTTP_PROXY, chặn file giả `.env.png`/CLI/Gruntfile, WebSocket handshake 101 Spring, rate limit mobile, access log không có ticket. Regex chặn trong Moodle và QBank đã được đặt trước regex phục vụ file tĩnh. Đây không phải test Moodle/PHP-FPM, Spring/Redis/TLS/production. Nếu dùng binary NGINX không có gzip module, đặt `NGINX_TEST_WITHOUT_GZIP=1`; test sẽ bỏ cấu hình gzip trong bản copy tạm.
 - `node qbank-console-vue3/tools/check-network-config.mjs`; các test login, enrollment và build Vue có thể chạy bằng npm.
 - Cần Docker Compose + JDK/Flutter/MariaDB/Redis thật để test đăng nhập, 2FA, chat và AI end-to-end; kiểm thử mất DB/Redis, reconnection, certificate sai, các đường mạng/firewall và config merge trước triển khai.
 - Refresh token Vue vẫn nằm `localStorage`; XSS có thể đọc token. Chuyển sang cookie `HttpOnly; Secure; SameSite`/BFF cần thiết kế lại backend và chống CSRF, rotation, logout và test mất response, không chỉ đổi cờ. Các prototype auth/recovery/DB–Redis trước đó chưa được chứng minh hoàn chỉnh.
+
+## Moodle chat sau khi hợp nhất feature
+
+- Code plugin `local_nttchat` từ feature đã được giữ nguyên. Compose hiện **không** khởi chạy `local/nttchat/cli/ws_server.php` và vhost Moodle chưa proxy `/nttchat-ws`; không khẳng định WebSocket Moodle hoạt động trong stack này. Plugin mô tả cơ chế polling dự phòng, nhưng chưa kiểm thử Moodle runtime.
+- Trước khi bật WS Moodle cần thiết kế service và mạng riêng, origin cụ thể, WSS, xác thực, Redis và proxy tin cậy; tránh publish cổng WS/Redis ra ngoài và không giả định Redis DB index là ranh giới bảo mật. Cấu hình ví dụ trong README plugin dùng host-local loopback, không thể copy nguyên xi vào Compose. Chưa triển khai hoặc sửa cấu hình thực tế.

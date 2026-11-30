@@ -61,6 +61,8 @@ public interface QuestionRepository extends JpaRepository<Question, Long>, JpaSp
 
     long countByStatusAndUpdatedAtGreaterThanEqual(QuestionStatusD status, Instant since);
 
+    long countBySubjectIdAndStatusAndUpdatedAtGreaterThanEqual(Long subjectId, QuestionStatusD status, Instant since);
+
     @Query("select q.validationStatus as status, count(q) as total from Question q group by q.validationStatus")
     List<ValidationStatusCount> countGroupByValidationStatus();
 

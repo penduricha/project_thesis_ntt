@@ -17,4 +17,6 @@ for (const url of ['http://example.org/api/web', '//evil.example/api', 'https://
   assert.throws(() => base({ PROD: true, VITE_API_BASE_URL: url }), undefined, url)
 }
 assert.equal(base({ PROD: false }), 'http://localhost:8080/api/web')
-console.log('Production same-origin/HTTPS network config checks passed')
+assert.equal(base({ PROD: false, VITE_DEMO_MODE: 'true' }), 'http://localhost:8080/api/web')
+assert.throws(() => base({ PROD: true, VITE_DEMO_MODE: ' TRUE ' }), /Demo mode/)
+console.log('Production same-origin/HTTPS and demo-mode configuration checks passed')

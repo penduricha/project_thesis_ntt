@@ -28,7 +28,7 @@ class LatestSuggestionsAccessTest {
         IssueTypeRepository types = mock(IssueTypeRepository.class);
         QuestionService service = new QuestionService(admins, questions, mock(QuestionRevisionRepository.class),
                 mock(SubjectRepository.class), mock(TopicRepository.class), tasks, suggestions, types,
-                mock(QuestionSnapshotFactory.class), mock(UiStateStore.class));
+                mock(QuestionSnapshotFactory.class), mock(UiStateStore.class), mock(SubjectScope.class));
         AiTask task = new AiTask(); task.setTaskId("task"); task.setCreatedBy(1L);
         when(questions.findById(10L)).thenReturn(Optional.of(new Question()));
         when(tasks.findTopByQuestionIdAndTaskTypeOrderByCreatedAtDesc(10L, TaskTypeD.QUESTION_CHECK)).thenReturn(Optional.of(task));

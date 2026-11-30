@@ -15,6 +15,12 @@ const { parse, compileScript, compileTemplate } = await import('@vue/compiler-sf
 const { routerKey } = await import('vue-router')
 const axios = (await import('axios')).default
 const server = await createServer({ server: { middlewareMode: true }, appType: 'custom', logLevel: 'error' })
+const originalSetTimeout = globalThis.setTimeout
+let fireLoginTimeout
+globalThis.setTimeout = (fn, ms, ...args) => {
+  if (ms === 20000) fireLoginTimeout = () => fn(...args)
+  return originalSetTimeout(fn, ms, ...args)
+}
 let app
 try {
   const { DEMO_MODE } = await server.ssrLoadModule('/src/config.js')
@@ -30,7 +36,7 @@ try {
   let resolveRequest
   axios.defaults.adapter = config => {
     calls.push({ url: config.url, data: JSON.parse(config.data) })
-    return new Promise(resolve => { resolveRequest = () => resolve({ data: { success: false, message: 'invalid' }, status: 200, statusText: 'OK', headers: {}, config }) })
+    return new Promise(resolve => { resolveRequest = (data = { success: false, message: 'invalid' }) => resolve({ data, status: 200, statusText: 'OK', headers: {}, config }) })
   }
   app = vue.createApp(LoginView)
   app.config.globalProperties.$t = key => key
@@ -88,8 +94,31 @@ try {
   assert.equal(calls[2].url, calls[1].url)
   assert.deepEqual(calls[2].data, calls[1].data)
   resolveRequest()
-  console.log('Login Enter, click, OTP, validation and duplicate-submit checks passed')
+  await new Promise(resolve => setTimeout(resolve, 0))
+  await vue.nextTick()
+  setValue(password, 'password')
+  document.querySelector('.lsubmit').click()
+  await new Promise(resolve => setTimeout(resolve, 0))
+  assert.equal(calls.length, 4)
+  fireLoginTimeout()
+  await new Promise(resolve => setTimeout(resolve, 0))
+  resolveRequest({ success: true, data: { accessToken: 'late-access', refreshToken: 'late-refresh' } })
+  await new Promise(resolve => setTimeout(resolve, 0))
+  assert.equal(localStorage.getItem('accessToken'), null, 'timed-out request cannot install a late session')
+  assert.equal(localStorage.getItem('refreshToken'), null)
+  await vue.nextTick()
+  setValue(password, 'password')
+  document.querySelector('.lsubmit').click()
+  await new Promise(resolve => setTimeout(resolve, 0))
+  assert.equal(calls.length, 5)
+  app.unmount(); app = null
+  resolveRequest({ success: true, data: { accessToken: 'late-access', refreshToken: 'late-refresh' } })
+  await new Promise(resolve => setTimeout(resolve, 0))
+  assert.equal(localStorage.getItem('accessToken'), null, 'unmounted screen cannot install a late session')
+  assert.equal(localStorage.getItem('refreshToken'), null)
+  console.log('Login Enter, click, OTP, duplicate-submit, timeout and unmount cancellation checks passed')
 } finally {
+  globalThis.setTimeout = originalSetTimeout
   app?.unmount()
   await server.close()
   dom.window.close()

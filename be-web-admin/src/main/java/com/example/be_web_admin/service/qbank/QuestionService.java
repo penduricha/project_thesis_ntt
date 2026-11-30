@@ -79,6 +79,7 @@ public class QuestionService {
     private final IssueTypeRepository issueTypes;
     private final QuestionSnapshotFactory snapshots;
     private final UiStateStore uiState;
+    private final SubjectScope subjectScope;
 
     public QuestionService(AdminRepository admins,
                            QuestionRepository questions,
@@ -89,7 +90,8 @@ public class QuestionService {
                            AiSuggestionRepository suggestions,
                            IssueTypeRepository issueTypes,
                            QuestionSnapshotFactory snapshots,
-                           UiStateStore uiState) {
+                           UiStateStore uiState,
+                           SubjectScope subjectScope) {
         this.admins = admins;
         this.questions = questions;
         this.revisions = revisions;
@@ -100,6 +102,7 @@ public class QuestionService {
         this.issueTypes = issueTypes;
         this.snapshots = snapshots;
         this.uiState = uiState;
+        this.subjectScope = subjectScope;
     }
 
     // ============================================================== ĐỌC
@@ -125,6 +128,13 @@ public class QuestionService {
                                                int page,
                                                int size,
                                                boolean includeOptions) {
+        return listScoped(subjectId, topicId, status, validationStatus, keyword, page, size, includeOptions, null);
+    }
+
+    @Transactional(readOnly = true)
+    public PageResponse<QuestionListItem> listScoped(Long subjectId, Long topicId, String status,
+                                                      String validationStatus, String keyword, int page, int size,
+                                                      boolean includeOptions, List<Long> allowedSubjects) {
         QuestionStatusD statusFilter = parseQuestionStatus(status);
         ValidationStatusD validationFilter = parseValidationStatus(validationStatus);
 
@@ -134,7 +144,7 @@ public class QuestionService {
                 Sort.by(Sort.Direction.DESC, "updatedAt"));
 
         Page<Question> result = questions.findAll(
-                QuestionSpecs.filter(subjectId, topicId, statusFilter, validationFilter, keyword), pageable);
+                QuestionSpecs.filter(subjectId, topicId, statusFilter, validationFilter, keyword, allowedSubjects), pageable);
 
         Map<Long, Subject> subjectMap = loadSubjects(result.getContent());
         Map<Long, Topic> topicMap = loadTopics(result.getContent());
@@ -207,6 +217,7 @@ public class QuestionService {
 
     @Transactional
     public QuestionDetail create(CreateQuestionRequest request, Long adminId) {
+        subjectScope.forActor(adminId).requireSubject(request.subjectId());
         Subject subject = subjects.findForQuestionCreate(request.subjectId())
                 .orElseThrow(() -> QBankException.notFound("SUBJECT_NOT_FOUND",
                         "Không tìm thấy môn học " + request.subjectId()));

@@ -69,6 +69,29 @@ class ChatController extends ChangeNotifier {
   // ------------------------------------------------------------------ trạng thái
 
   bool _running = false;
+  int _generation = 0;
+  String? _sessionIdentity;
+  Future<void> _lifecycleQueue = Future<void>.value();
+  String? get sessionIdentity => _sessionIdentity;
+  bool _current(int generation) => _running && generation == _generation &&
+      _sessionIdentity != null && AuthStorage.cachedSession?.identity == _sessionIdentity;
+  bool get _active => _current(_generation);
+
+  Future<void> _serializeLifecycle(Future<void> Function() action) {
+    final result = Completer<void>();
+    _lifecycleQueue = _lifecycleQueue.then((_) async {
+      try { await action(); result.complete(); }
+      catch (error, stack) { result.completeError(error, stack); }
+    });
+    return result.future;
+  }
+
+  static const _sessionChanged = ChatApiException(
+      statusCode: 409, code: 'AUTH_SESSION_CHANGED', message: 'Session changed.');
+  void _requireCurrent(int generation) {
+    if (!_current(generation)) throw _sessionChanged;
+  }
+
   int? _myId;
   String _myName = '';
 
@@ -118,55 +141,58 @@ class ChatController extends ChangeNotifier {
 
   // ------------------------------------------------------------------ đọc trạng thái
 
-  bool get isRunning => _running;
+  bool get isRunning => _active;
 
   /// adminId của người đang đăng nhập (null khi chưa start).
-  int? get myId => _myId;
+  int? get myId => _active ? _myId : null;
 
   /// Mọi cuộc đang giữ, mới hoạt động nhất đứng đầu. Gồm cả cuộc 1-1 chưa có tin (cuộc vừa mở, chưa nhắn).
-  List<ChatConversation> get conversations => UnmodifiableListView<ChatConversation>(_conversations);
+  List<ChatConversation> get conversations => UnmodifiableListView<ChatConversation>(_active ? _conversations : const <ChatConversation>[]);
 
   /// Danh sách hiển thị ở tab Chat: nhóm luôn hiện, cuộc 1-1 chỉ hiện khi đã có ít nhất một tin.
   List<ChatConversation> get visibleConversations => [
-    for (final c in _conversations)
+    for (final c in conversations)
       if (c.isGroup || c.lastMessage != null) c,
   ];
 
-  bool get listLoading => _listLoading;
-  bool get listLoaded => _listLoaded;
-  String? get listError => _listApiError?.userMessage ?? _listError;
+  bool get listLoading => _active && _listLoading;
+  bool get listLoaded => _active && _listLoaded;
+  String? get listError => _active ? (_listApiError?.userMessage ?? _listError) : null;
 
   /// true sau khi mất kết nối quá 3 giây (không nhấp nháy với đứt ngắn).
-  bool get showReconnecting => _showReconnecting;
+  bool get showReconnecting => _active && _showReconnecting;
 
   /// true khi access token bị từ chối dù đã thử làm mới: cần đăng nhập lại.
-  bool get authLost => _authLost;
+  bool get authLost => _active && _authLost;
 
   Stream<ChatNotice> get notices => _notices.stream;
 
-  int get totalUnread => _conversations.fold<int>(0, (sum, c) => sum + c.unreadCount);
+  int get totalUnread => conversations.fold<int>(0, (sum, c) => sum + c.unreadCount);
 
   ChatConversation? conversationById(int id) {
+    if (!_active) return null;
     final index = _indexOf(id);
     return index < 0 ? null : _conversations[index];
   }
 
   /// Tin của một cuộc, cũ nhất đứng đầu: tin server theo id, rồi tin đang gửi / gửi lỗi ở cuối.
   List<ChatMessage> messagesOf(int conversationId) =>
-      UnmodifiableListView<ChatMessage>(_messages[conversationId] ?? const <ChatMessage>[]);
+      UnmodifiableListView<ChatMessage>(_active ? (_messages[conversationId] ?? const <ChatMessage>[]) : const <ChatMessage>[]);
 
-  bool hasMore(int conversationId) => _hasMore[conversationId] ?? false;
-  bool isLoadingOlder(int conversationId) => _loadingOlder.contains(conversationId);
-  bool isLoadingLatest(int conversationId) => _loadingLatest.contains(conversationId);
-  bool isDeleting(int messageId) => _deleting.contains(messageId);
+  bool hasMore(int conversationId) => _active && (_hasMore[conversationId] ?? false);
+  bool isLoadingOlder(int conversationId) => _active && _loadingOlder.contains(conversationId);
+  bool isLoadingLatest(int conversationId) => _active && _loadingLatest.contains(conversationId);
+  bool isDeleting(int messageId) => _active && _deleting.contains(messageId);
 
   /// Lần tải cửa sổ tin mới nhất của cuộc này vừa thất bại (màn hình hiện nút thử lại).
-  bool loadFailed(int conversationId) => _loadFailed.contains(conversationId);
+  bool loadFailed(int conversationId) => _active && _loadFailed.contains(conversationId);
 
   // ------------------------------------------------------------------ vòng đời
 
   /// Gọi sau khi đăng nhập thành công hoặc khi mở app mà đã có phiên. Gọi lại nhiều lần an toàn.
-  Future<void> start() async {
+  Future<void> start() => _serializeLifecycle(_start);
+
+  Future<void> _start() async {
     AuthSession? session;
     try {
       session = AuthStorage.cachedSession ?? await AuthStorage().readSession();
@@ -178,20 +204,25 @@ class ChatController extends ChangeNotifier {
       notifyListeners();
       return;
     }
-    if (session == null) return;
-    if (_running && _myId == session.adminId) return;
-    if (_running) await stop(); // đổi tài khoản trên cùng máy: bỏ sạch trạng thái của người trước
+    if (session == null || AuthStorage.cachedSession?.identity != session.identity) return;
+    if (_running && _sessionIdentity == session.identity) return;
+    if (_running || _sessionIdentity != null) await _stop();
+    if (AuthStorage.cachedSession?.identity != session.identity) return;
 
     _running = true;
+    _sessionIdentity = session.identity;
+    final generation = ++_generation;
     _myId = session.adminId;
     _myName = (session.adminName ?? '').trim().isEmpty ? 'Tôi' : session.adminName!.trim();
     _authLost = false;
     _appResumed = true;
 
-    _eventSubscription = _socket.events.listen(_enqueue);
+    _eventSubscription = _socket.events.listen((event) {
+      if (_current(generation)) _enqueue(event, generation);
+    });
     _socket.status.addListener(_onSocketStatus);
-    _socket.onSessionRevoked = _onSessionRevoked;
-    _socket.onUnauthorized = _onUnauthorized;
+    _socket.onSessionRevoked = () { if (_current(generation)) _onSessionRevoked(); };
+    _socket.onUnauthorized = () { if (_current(generation)) _onUnauthorized(); };
     _lifecycle = AppLifecycleListener(onPause: _onAppPaused, onResume: _onAppResumed);
 
     _socket.start();
@@ -202,8 +233,16 @@ class ChatController extends ChangeNotifier {
   }
 
   /// Gọi khi đăng xuất: đóng WebSocket (mã 1000) và xóa sạch trạng thái trong bộ nhớ.
-  Future<void> stop() async {
+  Future<void> stop() => _serializeLifecycle(_stop);
+
+  /// A delayed logout must not stop a newer chat session.
+  Future<void> stopForSession(String? identity) => _serializeLifecycle(() async {
+    if (_sessionIdentity == identity) await _stop();
+  });
+
+  Future<void> _stop() async {
     _running = false;
+    _generation++;
     await _eventSubscription?.cancel();
     _eventSubscription = null;
     _socket.status.removeListener(_onSocketStatus);
@@ -223,6 +262,7 @@ class ChatController extends ChangeNotifier {
     _markReadPending.clear();
     _eventQueue = Future<void>.value();
 
+    _sessionIdentity = null;
     _myId = null;
     _myName = '';
     _conversations = const <ChatConversation>[];
@@ -248,11 +288,13 @@ class ChatController extends ChangeNotifier {
   }
 
   void _onAppPaused() {
+    if (!_active) return;
     _appResumed = false;
     _socket.pause();
   }
 
   void _onAppResumed() {
+    if (!_active) return;
     _appResumed = true;
     _socket.resume(); // nối ngay; nhận "ready" xong sẽ kéo bù
     final open = _openId;
@@ -260,6 +302,7 @@ class ChatController extends ChangeNotifier {
   }
 
   void _onSocketStatus() {
+    if (!_active) return;
     final status = _socket.status.value;
     if (status == ChatSocketStatus.connected) {
       _bannerTimer?.cancel();
@@ -280,7 +323,9 @@ class ChatController extends ChangeNotifier {
     // Chưa nối được WebSocket: vẫn hỏi REST định kỳ để chat dùng được (chậm vài giây) thay vì đứng yên.
     _startPolling();
     // Chỉ hiện dải "Đang kết nối lại..." khi mất quá 3 giây.
+    final generation = _generation;
     _bannerTimer ??= Timer(_reconnectBannerDelay, () {
+      if (!_current(generation)) return;
       _bannerTimer = null;
       if (_running && _socket.status.value != ChatSocketStatus.connected) {
         _showReconnecting = true;
@@ -301,7 +346,8 @@ class ChatController extends ChangeNotifier {
   /// Một lượt hỏi REST khi WebSocket đang đứt: tải lại danh sách và cửa sổ tin của cuộc đang mở, không hiện vòng
   /// quay hay thông báo lỗi (lỗi mạng sẽ tự thử lại ở lượt sau). Không chạy chồng nhau.
   Future<void> _pollOnce() async {
-    if (_polling || !_running || !_appResumed || _authLost) return;
+    final generation = _generation;
+    if (_polling || !_current(generation) || !_appResumed || _authLost) return;
     if (_socket.status.value == ChatSocketStatus.connected) {
       _stopPolling();
       return;
@@ -309,22 +355,25 @@ class ChatController extends ChangeNotifier {
     _polling = true;
     try {
       await refreshConversations();
+      if (!_current(generation)) return;
       final open = _openId;
       if (_running && open != null && _indexOf(open) >= 0) {
         await _loadLatest(open, reconcile: true, silent: true);
       }
     } finally {
-      _polling = false;
+      if (_current(generation)) _polling = false;
     }
   }
 
   void _onSessionRevoked() {
+    if (!_active) return;
     // Server thu hồi phiên (đăng xuất nơi khác, tài khoản bị khóa): báo người dùng đăng nhập lại.
     _authLost = true;
     notifyListeners();
   }
 
   void _onUnauthorized() {
+    if (!_active) return;
     _authLost = true;
     notifyListeners();
   }
@@ -336,8 +385,11 @@ class ChatController extends ChangeNotifier {
 
   /// Người dùng kéo để làm mới hoặc bấm thử lại: nối lại WebSocket (nếu đang đứt) và tải lại danh sách.
   Future<void> refreshAll() async {
+    final generation = _generation;
+    if (!_current(generation)) return;
     _socket.reconnectNow();
     await refreshConversations();
+    if (!_current(generation)) return;
     final open = _openId;
     if (open != null && _indexOf(open) >= 0) await _loadLatest(open, reconcile: true);
   }
@@ -346,7 +398,8 @@ class ChatController extends ChangeNotifier {
 
   /// Endpoint 3. Thay danh sách bằng kết quả server: thêm cuộc mới, xóa cuộc không còn, cập nhật tin cuối và số chưa đọc.
   Future<void> refreshConversations() async {
-    if (!_running) return;
+    final generation = _generation;
+    if (!_current(generation)) return;
     if (!_listLoaded) {
       _listLoading = true;
       notifyListeners();
@@ -355,17 +408,19 @@ class ChatController extends ChangeNotifier {
     _listRefreshesInFlight++;
     try {
       final fresh = await _api.listConversations();
-      if (!_running) return;
+      if (!_current(generation)) return;
       _applyConversationList(fresh);
       _listError = null;
       _listApiError = null;
       _authLost = false;
     } on ChatApiException catch (e) {
+      if (!_current(generation)) return;
       debugPrint('Chat: tải danh sách lỗi: $e');
       _noteApiError(e);
       _listError = null;
       _listApiError = e;
     } catch (e, stack) {
+      if (!_current(generation)) return;
       // Lỗi ngoài dự kiến (không phải lỗi HTTP/mạng đã được gói): ghi log, và khi chạy debug hiện luôn nguyên nhân
       // trên màn hình để dễ tìm. Bản release chỉ hiện câu chung.
       debugPrint('Chat: tải danh sách lỗi ngoài dự kiến: $e\n$stack');
@@ -374,12 +429,12 @@ class ChatController extends ChangeNotifier {
           ? 'Không tải được danh sách. Kéo để thử lại.\n[$e]'
           : 'Không tải được danh sách. Kéo để thử lại.';
     } finally {
-      _listRefreshesInFlight--;
-      if (_listRefreshesInFlight <= 0) {
-        _listRefreshesInFlight = 0;
-        _addedDuringRefresh.clear();
-      }
-      if (_running) {
+      if (_current(generation)) {
+        _listRefreshesInFlight--;
+        if (_listRefreshesInFlight <= 0) {
+          _listRefreshesInFlight = 0;
+          _addedDuringRefresh.clear();
+        }
         _listLoading = false;
         _listLoaded = true;
         notifyListeners();
@@ -466,7 +521,9 @@ class ChatController extends ChangeNotifier {
 
   void _scheduleListRefresh() {
     _listRefreshTimer?.cancel();
+    final generation = _generation;
     _listRefreshTimer = Timer(_listRefreshDebounce, () {
+      if (!_current(generation)) return;
       _listRefreshTimer = null;
       unawaited(refreshConversations());
     });
@@ -476,6 +533,8 @@ class ChatController extends ChangeNotifier {
 
   /// Màn chi tiết gọi khi mở. Luôn tải lại cửa sổ tin mới nhất (không dùng bản cũ trong bộ nhớ).
   Future<void> openConversation(int conversationId) async {
+    final generation = _generation;
+    if (!_current(generation)) return;
     _openId = conversationId;
     _atBottom = true;
     // Bản cũ chỉ còn tin chưa gửi xong (đang gửi / lỗi); tin server sẽ được tải lại.
@@ -490,8 +549,11 @@ class ChatController extends ChangeNotifier {
     if (_indexOf(conversationId) < 0) {
       // Mở bằng id mà máy chưa có (vd từ thông báo hoặc cuộc 1-1 mới): lấy chi tiết.
       try {
-        _upsertConversation(await _api.getConversation(conversationId));
+        final conversation = await _api.getConversation(conversationId);
+        if (!_current(generation)) return;
+        _upsertConversation(conversation);
       } on ChatApiException catch (e) {
+        if (!_current(generation)) return;
         _noteApiError(e);
         if (e.isNotFound) {
           _emit(ChatNotice(ChatNoticeKind.conversationGone, 'Cuộc trò chuyện không còn.',
@@ -499,16 +561,19 @@ class ChatController extends ChangeNotifier {
         }
         return;
       } catch (_) {
+        if (!_current(generation)) return;
         _loadFailed.add(conversationId);
         notifyListeners();
         return;
       }
     }
+    if (!_current(generation)) return;
     await _loadLatest(conversationId, reconcile: false);
   }
 
   /// Màn chi tiết gọi khi đóng: bỏ tin server trong bộ nhớ, chỉ giữ tin chưa gửi xong.
   void closeConversation(int conversationId) {
+    if (!_active) return;
     if (_openId == conversationId) _openId = null;
     final held = _messages[conversationId];
     if (held != null) {
@@ -526,6 +591,7 @@ class ChatController extends ChangeNotifier {
 
   /// Màn chi tiết báo vị trí cuộn: ở cuối danh sách hay không (điều kiện để tự đánh dấu đã đọc).
   void setViewing(int conversationId, {required bool atBottom}) {
+    if (!_active) return;
     if (_openId != conversationId) return;
     final changed = _atBottom != atBottom;
     _atBottom = atBottom;
@@ -535,13 +601,15 @@ class ChatController extends ChangeNotifier {
   /// Tải lại cửa sổ tin mới nhất. [reconcile] true (sau khi nối lại) thì đối chiếu với tin đang giữ theo mục 11.
   /// [silent] true (lượt hỏi định kỳ khi WebSocket đứt): không bật cờ đang tải, không đánh dấu lỗi, không phát thông báo.
   Future<void> _loadLatest(int conversationId, {required bool reconcile, bool silent = false}) async {
+    final generation = _generation;
+    if (!_current(generation)) return;
     if (!silent) {
       _loadingLatest.add(conversationId);
       notifyListeners();
     }
     try {
       final page = await _api.listMessages(conversationId, limit: _pageSize);
-      if (!_running) return;
+      if (!_current(generation)) return;
 
       // Trang REST là mới nhất trước; đảo thành cũ nhất trước.
       final window = <ChatMessage>[
@@ -601,6 +669,7 @@ class ChatController extends ChangeNotifier {
       _loadFailed.remove(conversationId);
       if (_openId == conversationId) _maybeMarkRead(conversationId);
     } on ChatApiException catch (e) {
+      if (!_current(generation)) return;
       _noteApiError(e);
       if (!silent) _loadFailed.add(conversationId);
       if (e.isNotFound) {
@@ -609,22 +678,28 @@ class ChatController extends ChangeNotifier {
         _emit(ChatNotice(ChatNoticeKind.error, e.userMessage, conversationId: conversationId));
       }
     } catch (_) {
+      if (!_current(generation)) return;
       // Phản hồi không đọc được: coi như lần tải thất bại (màn hình hiện nút thử lại), không để lỗi lọt ra ngoài.
       if (!silent) _loadFailed.add(conversationId);
     } finally {
-      if (!silent) _loadingLatest.remove(conversationId);
-      if (_running) notifyListeners();
+      if (_current(generation)) {
+        if (!silent) _loadingLatest.remove(conversationId);
+        notifyListeners();
+      }
     }
   }
 
   /// Thử tải lại cửa sổ tin mới nhất của cuộc đang mở (nút "Thử lại" khi lần tải đầu thất bại).
   Future<void> reloadLatest(int conversationId) async {
+    if (!_active) return;
     _socket.reconnectNow();
     await _loadLatest(conversationId, reconcile: false);
   }
 
   /// Tải trang tin cũ hơn (cuộn gần cụt danh sách). Chỉ một lời gọi chạy cùng lúc cho mỗi cuộc.
   Future<void> loadOlder(int conversationId) async {
+    final generation = _generation;
+    if (!_current(generation)) return;
     if (_loadingOlder.contains(conversationId) || !hasMore(conversationId)) return;
     final held = _messages[conversationId];
     if (held == null) return;
@@ -641,7 +716,7 @@ class ChatController extends ChangeNotifier {
     notifyListeners();
     try {
       final page = await _api.listMessages(conversationId, before: before, limit: _pageSize);
-      if (!_running) return;
+      if (!_current(generation)) return;
       final current = _messages[conversationId] ?? const <ChatMessage>[];
       final have = <int>{
         for (final m in current)
@@ -654,6 +729,7 @@ class ChatController extends ChangeNotifier {
       _messages[conversationId] = [...older, ...current];
       _hasMore[conversationId] = page.hasMore;
     } on ChatApiException catch (e) {
+      if (!_current(generation)) return;
       _noteApiError(e);
       if (e.isNotFound) {
         _handleConversationNotFound(conversationId);
@@ -661,10 +737,13 @@ class ChatController extends ChangeNotifier {
         _emit(ChatNotice(ChatNoticeKind.error, e.userMessage, conversationId: conversationId));
       }
     } catch (_) {
+      if (!_current(generation)) return;
       _emit(ChatNotice(ChatNoticeKind.error, 'Không tải được tin cũ hơn.', conversationId: conversationId));
     } finally {
-      _loadingOlder.remove(conversationId);
-      if (_running) notifyListeners();
+      if (_current(generation)) {
+        _loadingOlder.remove(conversationId);
+        notifyListeners();
+      }
     }
   }
 
@@ -674,7 +753,7 @@ class ChatController extends ChangeNotifier {
   Future<bool> sendText(int conversationId, String text) async {
     final content = text.trim();
     final me = _myId;
-    if (content.isEmpty || me == null || !_running) return false;
+    if (content.isEmpty || me == null || !_active) return false;
 
     final pending = ChatMessage.pending(
       conversationId: conversationId,
@@ -691,6 +770,7 @@ class ChatController extends ChangeNotifier {
 
   /// Gửi lại một tin lỗi với CÙNG clientMsgId (server không tạo tin trùng nếu lần trước thực ra đã lưu).
   Future<void> retrySend(int conversationId, String clientMsgId) async {
+    if (!_active) return;
     final list = _messages[conversationId];
     if (list == null) return;
     ChatMessage? target;
@@ -707,6 +787,7 @@ class ChatController extends ChangeNotifier {
 
   /// Bỏ một tin chưa từng tới server (gửi lỗi, không gửi lại được). Đây không phải "xóa chỉ phía mình".
   void discardFailed(int conversationId, String clientMsgId) {
+    if (!_active) return;
     final list = _messages[conversationId];
     if (list == null) return;
     _messages[conversationId] = [
@@ -717,6 +798,8 @@ class ChatController extends ChangeNotifier {
   }
 
   Future<void> _transmit(ChatMessage pending, {bool autoRetried = false}) async {
+    final generation = _generation;
+    if (!_current(generation)) return;
     final conversationId = pending.conversationId;
     try {
       final sent = await _api.sendMessage(
@@ -724,16 +807,16 @@ class ChatController extends ChangeNotifier {
         clientMsgId: pending.clientMsgId,
         content: pending.content,
       );
-      if (!_running) return;
+      if (!_current(generation)) return;
       _authLost = false;
       _applyServerMessage(sent, fromSend: true);
     } on ChatApiException catch (e) {
-      if (!_running) return;
+      if (!_current(generation)) return;
       _noteApiError(e);
       if (e.isRateLimited && !autoRetried) {
         // Chờ theo Retry-After rồi tự thử lại đúng một lần.
         await Future<void>.delayed(Duration(seconds: (e.retryAfterSeconds ?? 3).clamp(1, 15).toInt()));
-        if (!_running) return;
+        if (!_current(generation)) return;
         await _transmit(pending, autoRetried: true);
         return;
       }
@@ -746,7 +829,7 @@ class ChatController extends ChangeNotifier {
         _emit(ChatNotice(ChatNoticeKind.error, e.userMessage, conversationId: conversationId));
       }
     } catch (_) {
-      if (!_running) return;
+      if (!_current(generation)) return;
       _setPendingStatus(conversationId, pending.clientMsgId, ChatMessageStatus.failed);
     }
   }
@@ -770,14 +853,17 @@ class ChatController extends ChangeNotifier {
   /// Xóa tin cho mọi người. KHÔNG lạc quan: bubble làm mờ trong lúc chờ, chỉ gỡ khi server trả 204 hoặc 404.
   /// Trả true khi tin đã được gỡ.
   Future<bool> deleteMessage(int conversationId, int messageId) async {
+    final generation = _generation;
+    if (!_current(generation)) return false;
     if (!_deleting.add(messageId)) return false;
     notifyListeners();
     try {
       await _api.deleteMessage(conversationId, messageId);
-      if (!_running) return true;
+      if (!_current(generation)) return false;
       _removeMessageLocally(conversationId, messageId);
       return true;
     } on ChatApiException catch (e) {
+      if (!_current(generation)) return false;
       _noteApiError(e);
       if (e.isNotFound) {
         _handleConversationNotFound(conversationId);
@@ -790,8 +876,10 @@ class ChatController extends ChangeNotifier {
       }
       return false;
     } finally {
-      _deleting.remove(messageId);
-      if (_running) notifyListeners();
+      if (_current(generation)) {
+        _deleting.remove(messageId);
+        notifyListeners();
+      }
     }
   }
 
@@ -824,16 +912,20 @@ class ChatController extends ChangeNotifier {
   }
 
   Future<void> _flushMarkRead() async {
+    final generation = _generation;
+    if (!_current(generation)) return;
     _markReadTimer = null;
     final ids = _markReadPending.toList();
     _markReadPending.clear();
     for (final conversationId in ids) {
-      if (!_running || _openId != conversationId || !_atBottom || !_appResumed) continue;
+      if (!_current(generation)) return;
+      if (_openId != conversationId || !_atBottom || !_appResumed) continue;
       final lastId = _latestServerId(conversationId);
       if (lastId == null) continue;
       try {
         await _api.markRead(conversationId, lastId);
       } on ChatApiException catch (e) {
+        if (!_current(generation)) return;
         _noteApiError(e);
         if (e.isNotFound) _handleConversationNotFound(conversationId);
       } catch (_) {
@@ -854,11 +946,20 @@ class ChatController extends ChangeNotifier {
   // ------------------------------------------------------------------ nhóm và chat 1-1
 
   /// Tìm admin để bắt đầu chat. Ném [ChatApiException] khi lỗi.
-  Future<List<ChatAdminBrief>> searchAdmins(String query) => _api.searchAdmins(query);
+  Future<List<ChatAdminBrief>> searchAdmins(String query) async {
+    final generation = _generation;
+    _requireCurrent(generation);
+    final result = await _api.searchAdmins(query);
+    _requireCurrent(generation);
+    return result;
+  }
 
   /// Mở (hoặc tạo) chat 1-1. Ném [ChatApiException] khi lỗi.
   Future<ChatConversation> openDirect(int peerId) async {
+    final generation = _generation;
+    _requireCurrent(generation);
     final conversation = await _api.openDirect(peerId);
+    _requireCurrent(generation);
     _upsertConversation(conversation);
     notifyListeners();
     return conversation;
@@ -866,7 +967,10 @@ class ChatController extends ChangeNotifier {
 
   /// Tạo nhóm: [memberIds] không gồm chính mình. Ném [ChatApiException] khi lỗi.
   Future<ChatConversation> createGroup(String name, List<int> memberIds) async {
+    final generation = _generation;
+    _requireCurrent(generation);
     final conversation = await _api.createGroup(name, memberIds);
+    _requireCurrent(generation);
     _upsertConversation(conversation);
     notifyListeners();
     return conversation;
@@ -874,12 +978,16 @@ class ChatController extends ChangeNotifier {
 
   /// Tải chi tiết (danh sách thành viên) của một cuộc.
   Future<ChatConversation?> loadConversationDetail(int conversationId) async {
+    final generation = _generation;
+    _requireCurrent(generation);
     try {
       final conversation = await _api.getConversation(conversationId);
+      _requireCurrent(generation);
       _upsertConversation(conversation);
       notifyListeners();
       return conversation;
     } on ChatApiException catch (e) {
+      _requireCurrent(generation);
       _noteApiError(e);
       if (e.isNotFound) _handleConversationNotFound(conversationId);
       rethrow;
@@ -888,11 +996,15 @@ class ChatController extends ChangeNotifier {
 
   /// Kick một thành viên (chủ nhóm). Ném [ChatApiException] khi lỗi.
   Future<void> kickMember(int conversationId, int adminId) async {
+    final generation = _generation;
+    _requireCurrent(generation);
     try {
       final updated = await _api.kickMember(conversationId, adminId);
+      _requireCurrent(generation);
       _upsertConversation(updated);
       notifyListeners();
     } on ChatApiException catch (e) {
+      _requireCurrent(generation);
       _noteApiError(e);
       if (e.isNotFound) _handleConversationNotFound(conversationId);
       rethrow;
@@ -901,16 +1013,20 @@ class ChatController extends ChangeNotifier {
 
   /// Giải tán nhóm (chủ nhóm). Ném [ChatApiException] khi lỗi.
   Future<void> dissolveGroup(int conversationId) async {
+    final generation = _generation;
+    _requireCurrent(generation);
     _selfDissolving.add(conversationId);
     try {
       await _api.dissolveGroup(conversationId);
     } on ChatApiException catch (e) {
+      _requireCurrent(generation);
       _noteApiError(e);
       if (e.isNotFound) _handleConversationNotFound(conversationId);
       rethrow;
     } finally {
-      _selfDissolving.remove(conversationId);
+      if (_current(generation)) _selfDissolving.remove(conversationId);
     }
+    _requireCurrent(generation);
     _removeConversation(conversationId);
     notifyListeners();
   }
@@ -937,14 +1053,17 @@ class ChatController extends ChangeNotifier {
   // ------------------------------------------------------------------ sự kiện WebSocket
 
   /// Xử lý tuần tự từng sự kiện (mỗi sự kiện có thể cần gọi REST) để không chạy chồng chéo.
-  void _enqueue(ChatEvent event) {
-    _eventQueue = _eventQueue.then((_) => _handleEvent(event)).catchError((Object error) {
+  void _enqueue(ChatEvent event, int generation) {
+    _eventQueue = _eventQueue.then((_) async {
+      if (!_current(generation)) return;
+      await _handleEvent(event);
+    }).catchError((Object error) {
       debugPrint('Chat: lỗi khi xử lý sự kiện: $error');
     });
   }
 
   Future<void> _handleEvent(ChatEvent event) async {
-    if (!_running) return;
+    if (!_active) return;
     switch (event) {
       case ChatReadyEvent():
         await _resync();
@@ -970,15 +1089,20 @@ class ChatController extends ChangeNotifier {
 
   /// Kéo bù sau mỗi lần nối: danh sách cuộc, rồi cửa sổ tin mới nhất của cuộc đang mở.
   Future<void> _resync() async {
+    final generation = _generation;
+    if (!_current(generation)) return;
     await refreshConversations();
+    if (!_current(generation)) return;
     final open = _openId;
     if (open != null && _indexOf(open) >= 0) {
       await _loadLatest(open, reconcile: true);
     }
-    _recentlyDeleted.clear();
+    if (_current(generation)) _recentlyDeleted.clear();
   }
 
   Future<void> _onMessageNew(ChatMessage message) async {
+    final generation = _generation;
+    if (!_current(generation)) return;
     final messageId = message.id;
     if (messageId == null || _recentlyDeleted.contains(messageId)) return;
     final conversationId = message.conversationId;
@@ -987,9 +1111,12 @@ class ChatController extends ChangeNotifier {
       // Cuộc chưa có trên máy (vd cuộc 1-1 mà người kia nhắn lần đầu): lấy chi tiết. Chi tiết đã gồm tin cuối và số
       // chưa đọc do server tính, nên không cộng thêm.
       try {
-        _upsertConversation(await _api.getConversation(conversationId));
+        final conversation = await _api.getConversation(conversationId);
+        if (!_current(generation)) return;
+        _upsertConversation(conversation);
         notifyListeners();
       } on ChatApiException catch (e) {
+        if (!_current(generation)) return;
         _noteApiError(e);
       }
       return;

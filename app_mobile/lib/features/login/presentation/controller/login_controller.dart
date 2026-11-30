@@ -25,6 +25,7 @@ class LoginController extends ChangeNotifier {
 
   bool _isLoading = false;
   bool _isDisposed = false;
+  int _localAttempt = 0;
 
   /// true khi đang xử lý API: màn hình dùng để hiện spinner và khóa form.
   bool get isLoading => _isLoading;
@@ -34,6 +35,8 @@ class LoginController extends ChangeNotifier {
     required String password,
     String? totpCode,
   }) async {
+    final generation = AuthStorage.beginLogin();
+    final attempt = ++_localAttempt;
     _setLoading(true);
     try {
       final manualTotp = totpCode?.trim();
@@ -48,18 +51,23 @@ class LoginController extends ChangeNotifier {
         totpCode: resolvedTotp,
       );
 
+      if (!AuthStorage.isTransitionCurrent(generation)) return const LoginSuperseded();
       final result = await _loginService.login(admin);
+      if (!AuthStorage.isTransitionCurrent(generation)) return const LoginSuperseded();
 
       // Trường hợp 1: lưu adminId + cặp token để làm auto login và dùng adminId toàn app.
       if (result is LoginSuccess) {
-        await _authStorage.saveSession(result.session);
+        if (!await _authStorage.saveLoginIfCurrent(generation, result.session)) {
+          return const LoginSuperseded();
+        }
+        return LoginSuccess(result.session, generation: generation);
       }
       return result;
     } catch (_) {
       return const LoginFailure('Something went wrong.\nPlease try again.');
     } finally {
       // Dù thành công hay thất bại đều mở khóa form.
-      _setLoading(false);
+      if (attempt == _localAttempt) _setLoading(false);
     }
   }
 

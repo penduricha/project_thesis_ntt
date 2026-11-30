@@ -6,6 +6,8 @@ import com.example.be_web_admin.dto.qbank.QuestionDetail;
 import com.example.be_web_admin.dto.qbank.SuggestionDecisionRequest;
 import com.example.be_web_admin.service.qbank.AiCheckService;
 import com.example.be_web_admin.service.qbank.SuggestionReviewService;
+import com.example.be_web_admin.service.qbank.SubjectScope;
+import org.springframework.transaction.annotation.Transactional;
 import jakarta.validation.Valid;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.Authentication;
@@ -34,11 +36,13 @@ public class AiJobController {
 
     private final AiCheckService aiCheckService;
     private final SuggestionReviewService suggestionReviewService;
+    private final SubjectScope subjectScope;
 
     public AiJobController(AiCheckService aiCheckService,
-                           SuggestionReviewService suggestionReviewService) {
+                           SuggestionReviewService suggestionReviewService, SubjectScope subjectScope) {
         this.aiCheckService = aiCheckService;
         this.suggestionReviewService = suggestionReviewService;
+        this.subjectScope = subjectScope;
     }
 
     /**
@@ -46,13 +50,17 @@ public class AiJobController {
      * khai adminId thì việc kiểm chủ sở hữu ở service vô nghĩa.
      */
     @GetMapping("/jobs/{taskId}")
+    @Transactional
     public AiJobView job(@PathVariable("taskId") String taskId, Authentication authentication) {
+        subjectScope.requireTask(subjectScope.forActor(WebPrincipal.adminId(authentication)), taskId);
         return aiCheckService.job(taskId, WebPrincipal.adminId(authentication));
     }
 
     @GetMapping("/jobs/{taskId}/suggestions")
+    @Transactional
     public List<AiSuggestionView> suggestions(@PathVariable("taskId") String taskId,
                                               Authentication authentication) {
+        subjectScope.requireTask(subjectScope.forActor(WebPrincipal.adminId(authentication)), taskId);
         return aiCheckService.suggestions(taskId, WebPrincipal.adminId(authentication));
     }
 
@@ -61,9 +69,11 @@ public class AiJobController {
      * (kèm version mới) để giao diện không phải tải lại trang.
      */
     @PostMapping("/suggestions/{suggestionId}/decision")
+    @Transactional(noRollbackFor = SuggestionReviewService.StaleSuggestionException.class)
     public QuestionDetail decide(@PathVariable("suggestionId") Long suggestionId,
                                  @Valid @RequestBody SuggestionDecisionRequest request,
                                  Authentication authentication) {
+        subjectScope.requireSuggestion(subjectScope.forActor(WebPrincipal.adminId(authentication)), suggestionId);
         return suggestionReviewService.decide(suggestionId, request, WebPrincipal.adminId(authentication));
     }
 }

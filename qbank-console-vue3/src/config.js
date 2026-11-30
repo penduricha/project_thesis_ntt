@@ -41,6 +41,7 @@ function buildBase() {
 
 export const API_BASE = buildBase()
 export const REQUEST_TIMEOUT_MS = readNumber('VITE_REQUEST_TIMEOUT_MS', 15000)
-// Demo mode: CHỈ để xem UI khi chưa có Spring Boot/MariaDB/Redis. Production phải để false.
-// Khi true, đăng nhập bỏ qua backend và dùng dữ liệu mẫu (xem auth/authStore.js).
-export const DEMO_MODE = String(ENV.VITE_DEMO_MODE ?? '').toLowerCase() === 'true'
+// Demo mode skips backend authentication and is never valid in a production build.
+const demoRequested = String(ENV.VITE_DEMO_MODE ?? '').trim().toLowerCase() === 'true'
+if (ENV.PROD && demoRequested) throw new Error('Demo mode must not be enabled in a production build')
+export const DEMO_MODE = demoRequested

@@ -97,27 +97,42 @@ class SecureStorageEnrollmentAuth implements EnrollmentAuth {
 
   // Một lần làm mới tại một thời điểm: server xoay vòng refresh token (token cũ bị xóa ngay),
   // hai lần làm mới song song bằng cùng một refresh token thì lần sau chắc chắn bị từ chối.
-  static Future<String?>? _refreshing;
+  static final Map<String?, Future<String?>> _refreshing = {};
 
   @override
   Future<String?> accessToken() async {
+    final expected = AuthStorage.cachedSession?.identity;
     final token = await _storage.read(key: tokenKey);
+    if (expected != null && AuthStorage.cachedSession?.identity != expected) {
+      throw const AuthenticationUnavailable();
+    }
     if (token == null || token.isEmpty) return token;
     if (!_expiresSoon(token)) return token;
-    // Không dùng lại token cũ nếu phiên đã bị từ chối hoặc bị xóa trong lúc refresh.
-    return refreshAccessToken();
+    return _refreshFor(expected);
   }
 
   @override
-  Future<String?> refreshAccessToken() {
-    return _refreshing ??= _refresh().whenComplete(() => _refreshing = null);
+  Future<String?> refreshAccessToken() => _refreshFor(AuthStorage.cachedSession?.identity);
+
+  Future<String?> _refreshFor(String? expected) {
+    final pending = _refreshing[expected];
+    if (pending != null) return pending;
+    late final Future<String?> next;
+    next = _refresh(expected).whenComplete(() {
+      if (identical(_refreshing[expected], next)) _refreshing.remove(expected);
+    });
+    _refreshing[expected] = next;
+    return next;
   }
 
-  Future<String?> _refresh() async {
+  Future<String?> _refresh(String? expected) async {
     try {
       final authStorage = AuthStorage(storage: _storage);
       final session = await authStorage.readSession();
       if (session == null) return null;
+      if (expected != null && (session.identity != expected || AuthStorage.cachedSession?.identity != expected)) {
+        throw const AuthenticationUnavailable();
+      }
 
       final dio = Dio(
         BaseOptions(

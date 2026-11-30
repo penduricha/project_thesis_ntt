@@ -3,6 +3,7 @@ import { ref, computed, watch, nextTick, onMounted, onBeforeUnmount } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { NAV, EXTRA, SUB, ICO } from './data/mock.js'
 import ModalHost from './components/ModalHost.vue'
+import Ico from './components/Ico.vue'
 import { COURSES, S, act, busy, list, toast, notYet, loadQuestions, resetQuestionSession, runAI, removeQuestions, editQuestion, openDialog, askDeleteCourse, toastHold, toastRelease } from './store.js'
 import { auth, logout } from './auth/authStore.js'
 import { REQUEST_STATUS } from './auth/AdminRepository.js'
@@ -213,7 +214,7 @@ async function retryConnection() {
         <template v-for="([k, g], i) in menu" :key="k">
           <p v-if="i && g !== menu[i - 1][1]" class="nav-group">{{ $t('nav.group.' + groupKey(k)) }}</p>
           <button type="button" class="nv" :class="{ on: k === page || (k === 'courses' && page === 'course') }" @click="go(k)">
-            <svg viewBox="0 0 24 24" aria-hidden="true" v-html="ICO[k]"></svg><span>{{ $t('nav.' + navKey(k)) }}</span>
+            <Ico :d="ICO[k]" /><span>{{ $t('nav.' + navKey(k)) }}</span>
             <em v-if="badge(k)" :aria-label="badge(k) + $t('common.newCount')">{{ badge(k) }}</em>
           </button>
         </template>

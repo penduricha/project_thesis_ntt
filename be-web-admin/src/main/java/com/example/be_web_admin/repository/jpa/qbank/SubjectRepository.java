@@ -29,4 +29,6 @@ public interface SubjectRepository extends JpaRepository<Subject, Long> {
     boolean existsBySubjectCodeIgnoreCaseAndSubjectIdNot(String subjectCode, Long subjectId);
 
     long countByIsActiveTrue();
+
+    boolean existsBySubjectIdAndIsActiveTrue(Long subjectId);
 }

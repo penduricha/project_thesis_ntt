@@ -4,6 +4,7 @@ import com.example.be_web_admin.controller.web.AiJobController;
 import com.example.be_web_admin.controller.web.CatalogController;
 import com.example.be_web_admin.controller.web.DashboardController;
 import com.example.be_web_admin.controller.web.QuestionBankController;
+import com.example.be_web_admin.controller.web.SubjectAssignmentController;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.dao.OptimisticLockingFailureException;
@@ -35,7 +36,8 @@ import java.util.Map;
         QuestionBankController.class,
         DashboardController.class,
         AiJobController.class,
-        CatalogController.class})
+        CatalogController.class,
+        SubjectAssignmentController.class})
 public class QBankExceptionHandler {
 
     @ExceptionHandler(QBankException.class)
