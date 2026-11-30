@@ -88,8 +88,10 @@ php public/local/nttchat/cli/ws_server.php --verbose
 ```
 
 Kiểm tra nhanh: `curl http://127.0.0.1:8081/health` trả về `{"ok":true,"redis":true,...}`. Mở trang chat, chip ở
-đầu danh sách hội thoại đổi từ "Đang kết nối" sang **Live**. Trang *Site administration → Plugins → Local plugins →
-NTT chat groups* cũng hiện trạng thái máy chủ và Redis.
+đầu danh sách hội thoại có ba trạng thái: **Tự làm mới** (chưa có WebSocket, trang hỏi tin mới vài giây một lần; rê
+chuột vào chip để xem giải thích), **Đang nối lại**, và **Trực tiếp** (tiếng Anh: *Auto-refresh* / *Reconnecting* /
+*Live*) khi đã nối được. Trang *Site administration → Plugins → Local plugins → NTT chat groups* cũng hiện trạng thái
+máy chủ và Redis.
 
 Tuỳ chọn dòng lệnh: `--host`, `--port` (mặc định 127.0.0.1:8081), `--origin=https://lms.example.com`,
 `--max-connections` (mặc định 900; giới hạn `select()` của hệ điều hành khoảng 1000), `--pidfile`, `--verbose`.

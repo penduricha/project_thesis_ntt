@@ -48,6 +48,8 @@
     --nc-danger: var(--ntt-danger, var(--bs-danger, #dc3545));
     --nc-online: var(--ntt-success, #198754);
     --nc-side: 340px;
+    /* Cao một bong bóng một dòng (padding 8px x2 + dòng 1.45 x cỡ chữ .95rem): avatar trong khung chat cao bằng chừng đó. */
+    --nc-bubble-h: calc(1.3775rem + 16px);
     --nc-details: 300px;
 
     display: grid;
@@ -115,6 +117,14 @@ body.nttchat-app-page #page.drawers {
     width: 28px;
     height: 28px;
     font-size: .68rem;
+}
+
+/* Trong khung chat: avatar cao bằng bong bóng một dòng, nên cùng hàng (đỉnh và đáy trùng nhau); bong bóng nhiều dòng thì
+   avatar căn theo đáy bong bóng như các app nhắn tin. */
+.nttchat-app .nttchat-msg__row > .nttchat-avatar--s {
+    width: var(--nc-bubble-h);
+    height: var(--nc-bubble-h);
+    font-size: .8rem;
 }
 
 .nttchat-app .nttchat-avatar--l {
@@ -200,15 +210,23 @@ body.nttchat-app-page #page.drawers {
 }
 
 .nttchat-app .nttchat-side__title {
-    flex: 1;
-    min-width: 0;
+    /* Không co lại: chip trạng thái bên cạnh mới là phần nhường chỗ, nếu không "Chat" bị cắt thành "C..". */
+    flex: 0 0 auto;
     margin: 0;
-    overflow: hidden;
     font-size: 1.35rem;
     font-weight: 700;
     letter-spacing: -.01em;
-    text-overflow: ellipsis;
     white-space: nowrap;
+}
+
+.nttchat-app .nttchat-side__head .nttchat-conn {
+    min-width: 0;
+    margin-right: auto;
+}
+
+.nttchat-app .nttchat-side__head .nttchat-conn > span {
+    overflow: hidden;
+    text-overflow: ellipsis;
 }
 
 .nttchat-app .nttchat-side__actions {
@@ -682,6 +700,20 @@ body.nttchat-app-page #page.drawers {
     border-bottom-right-radius: 6px;
 }
 
+.nttchat-app .nttchat-msg__foot {
+    display: flex;
+    justify-content: flex-start;
+}
+
+.nttchat-app .nttchat-msg.is-mine .nttchat-msg__foot {
+    justify-content: flex-end;
+}
+
+/* Tin của người khác trong nhóm: dòng giờ thẳng hàng với mép trái bong bóng (sau avatar + khoảng cách 8px). */
+.nttchat-app .nttchat-msg.has-avatar .nttchat-msg__foot {
+    padding-left: calc(var(--nc-bubble-h) + 8px);
+}
+
 .nttchat-app .nttchat-msg__time {
     margin: 3px 6px 0;
     color: var(--nc-muted);
@@ -744,12 +776,15 @@ body.nttchat-app-page #page.drawers {
 
 .nttchat-app .nttchat-composer textarea {
     display: block;
-    min-height: 42px;
+    /* 44px = viền 2 + đệm 20 + một dòng 21.3: đủ chỗ cho một dòng nên không bị tràn 1px và hiện thanh cuộn. */
+    min-height: 44px;
     max-height: 140px;
     flex: 1;
     padding: 10px 16px;
+    overflow-y: hidden;
+    scrollbar-width: thin;
     border: 1px solid transparent;
-    border-radius: 21px;
+    border-radius: 22px;
     background: var(--nc-soft);
     color: var(--nc-text);
     font: inherit;
@@ -773,8 +808,8 @@ body.nttchat-app-page #page.drawers {
     display: grid;
     flex: none;
     place-items: center;
-    width: 42px;
-    height: 42px;
+    width: 44px;
+    height: 44px;
     padding: 0;
     border: 0;
     border-radius: 50%;

@@ -50,7 +50,7 @@ const DEFAULT_AVATAR = /\/u\/f[123](?:[?#]|$)|\/user\/pix\.php\/\d+\/f[123]\.|[?
 
 const STRING_KEYS = [
     'chatsearchplaceholder', 'chatnewchat', 'chatnewgroup', 'chatnoconversations', 'chatnomatches', 'chatplaceholder',
-    'chattyping', 'chattypingmany', 'chatonline', 'chatlive', 'chatreconnecting', 'chatdelayed', 'chatloadolder',
+    'chattyping', 'chattypingmany', 'chatonline', 'chatlive', 'chatreconnecting', 'chatdelayed', 'chatpolling', 'chatloadolder',
     'chatnomessages', 'chatsendfailed', 'chattoday', 'chatyesterday', 'chatstartchat', 'chatyou', 'chatpicker',
     'chatpickerempty', 'chatloaderror', 'chatretry', 'chatgroupdetails', 'chatdetails', 'chatsend', 'chatback',
     'membercount', 'members', 'owner', 'courseroom', 'courseroomhelp', 'courseroomreadonly', 'groupname',
@@ -640,6 +640,10 @@ const buildMessage = (m, prev, next, c) => {
         foot = h('span', {class: 'nttchat-msg__time'}, clock(m.time));
     }
     const showAvatar = !mine && c.type === TYPE_GROUP;
+    if (showAvatar) {
+        classes.push('has-avatar');
+    }
+    // Dòng giờ / "gửi lại" nằm NGOÀI hàng [avatar | bong bóng] để avatar căn đáy theo bong bóng chứ không theo dòng giờ.
     return h('div', {class: classes.join(' '), dataset: {id: m.id || m.temp}},
         showDay ? h('div', {class: 'nttchat-day'}, h('span', {}, dayLabel(m.time))) : null,
         h('div', {class: 'nttchat-msg__row'},
@@ -647,10 +651,10 @@ const buildMessage = (m, prev, next, c) => {
                 avatar(person.fullname, person.image, 's')) : null,
             h('div', {class: 'nttchat-msg__col'},
                 showAvatar && !joinsPrev ? h('span', {class: 'nttchat-msg__who'}, person.fullname) : null,
-                bubble,
-                foot
+                bubble
             )
-        )
+        ),
+        foot ? h('div', {class: 'nttchat-msg__foot'}, foot) : null
     );
 };
 
@@ -848,9 +852,15 @@ const loadOlder = async() => {
 // Gửi tin.
 // ---------------------------------------------------------------------------------------------------------------------
 
+const AUTOSIZE_MAX = 140;
+
 const autosize = (input) => {
     input.style.height = 'auto';
-    input.style.height = `${Math.min(input.scrollHeight, 140)}px`;
+    // scrollHeight không tính viền; thiếu phần này ô cao hơn nội dung 1-2px và trình duyệt (nhất là Chrome trên Linux)
+    // hiện thanh cuộn có mũi tên ở góc ô.
+    const wanted = input.scrollHeight + (input.offsetHeight - input.clientHeight);
+    input.style.height = `${Math.min(wanted, AUTOSIZE_MAX)}px`;
+    input.style.overflowY = wanted > AUTOSIZE_MAX ? 'auto' : 'hidden';
 };
 
 const updateSendState = () => {
@@ -1081,7 +1091,7 @@ const resync = async(silent = true) => {
 const setConnection = (state) => {
     const chip = $('[data-region="conn"]');
     let key = 'off';
-    let text = t('chatdelayed');
+    let text = t('chatpolling');
     if (wsEnabled && state === 'open') {
         key = 'live';
         text = t('chatlive');
@@ -1090,6 +1100,8 @@ const setConnection = (state) => {
         text = t('chatreconnecting');
     }
     chip.dataset.state = key;
+    // Nhãn ngắn trong chip (để không đẩy tiêu đề "Chat" bị cắt); lời giải thích đầy đủ nằm ở tooltip.
+    chip.title = key === 'off' ? t('chatdelayed') : '';
     $('[data-region="conn-text"]', chip).textContent = text;
 };
 
