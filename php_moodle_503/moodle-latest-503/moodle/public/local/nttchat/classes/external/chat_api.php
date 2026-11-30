@@ -23,6 +23,8 @@ use core_external\external_single_structure;
 use core_external\external_value;
 use local_nttchat\group_service;
 use local_nttchat\redis_store;
+use local_nttchat\ws\endpoint;
+use local_nttchat\ws\token;
 
 defined('MOODLE_INTERNAL') || die();
 
@@ -458,6 +460,156 @@ class chat_api extends external_api {
                 'text' => new external_value(PARAM_TEXT, 'Đoạn xem trước'),
                 'time' => new external_value(PARAM_INT, 'Thời điểm gửi'),
             ])),
+        ]);
+    }
+
+    // -----------------------------------------------------------------------------------------------
+    // WebSocket: vé vào cổng, "đang gõ", mở chat đơn.
+    // -----------------------------------------------------------------------------------------------
+
+    /**
+     * @return external_function_parameters
+     */
+    public static function get_ws_ticket_parameters(): external_function_parameters {
+        return new external_function_parameters([]);
+    }
+
+    /**
+     * Cấp vé WebSocket ngắn hạn cho người đang đăng nhập (xem {@see token}). Cần phiên + sesskey nên chỉ trình duyệt đã
+     * đăng nhập mới xin được; vé chỉ dùng được MỘT lần và hết hạn sau khoảng một phút.
+     *
+     * @return array
+     */
+    public static function get_ws_ticket(): array {
+        global $USER;
+        self::validate_parameters(self::get_ws_ticket_parameters(), []);
+        self::require_access();
+        if (!endpoint::is_enabled()) {
+            return ['enabled' => false, 'url' => '', 'token' => '', 'expires' => 0];
+        }
+        $ticket = token::issue((int) $USER->id, fullname($USER), session_id(), token::secret());
+        return ['enabled' => true, 'url' => endpoint::public_url(), 'token' => $ticket['token'], 'expires' => $ticket['expires']];
+    }
+
+    /**
+     * @return external_single_structure
+     */
+    public static function get_ws_ticket_returns(): external_single_structure {
+        return new external_single_structure([
+            'enabled' => new external_value(PARAM_BOOL, 'WebSocket đang bật'),
+            'url' => new external_value(PARAM_RAW, 'Địa chỉ ws:// hoặc wss://'),
+            'token' => new external_value(PARAM_RAW, 'Vé một lần'),
+            'expires' => new external_value(PARAM_INT, 'Hạn của vé (giây Unix)'),
+        ]);
+    }
+
+    /**
+     * @return external_function_parameters
+     */
+    public static function send_typing_parameters(): external_function_parameters {
+        return new external_function_parameters([
+            'conversationid' => new external_value(PARAM_INT, 'Id hội thoại đang gõ'),
+        ]);
+    }
+
+    /**
+     * Báo "đang gõ" cho những người còn lại của hội thoại. Chỉ thành viên của hội thoại mới báo được; mỗi người chỉ báo
+     * tối đa một lần mỗi 2 giây cho mỗi hội thoại (chống làm tràn Redis); chat đơn bị chặn thì không báo.
+     *
+     * @param int $conversationid
+     * @return array
+     */
+    public static function send_typing(int $conversationid): array {
+        global $DB, $USER;
+        $params = self::validate_parameters(self::send_typing_parameters(), ['conversationid' => $conversationid]);
+        self::require_access();
+        $cid = $params['conversationid'];
+        $none = ['sent' => false];
+        if (!redis_store::is_configured() || !endpoint::is_enabled()) {
+            return $none;
+        }
+        if (!\core_message\api::is_user_in_conversation((int) $USER->id, $cid)) {
+            throw new \moodle_exception('errorconversationnotfound', 'local_nttchat');
+        }
+        $store = redis_store::instance();
+        if (!$store || !$store->once_within("typing:$cid:{$USER->id}", 2)) {
+            return $none;
+        }
+        $members = $DB->get_fieldset_select(
+            'message_conversation_members',
+            'userid',
+            'conversationid = :c AND userid <> :u',
+            ['c' => $cid, 'u' => $USER->id],
+            '',
+            0,
+            200
+        );
+        $members = array_values(array_filter(array_map('intval', $members), static function (int $memberid) use ($USER): bool {
+            return !\core_message\api::is_blocked($memberid, (int) $USER->id);
+        }));
+        if (!$members) {
+            return $none;
+        }
+        $sent = $store->publish($members, ['t' => 'typing', 'cid' => $cid, 'uid' => (int) $USER->id, 'name' => fullname($USER)]);
+        return ['sent' => $sent];
+    }
+
+    /**
+     * @return external_single_structure
+     */
+    public static function send_typing_returns(): external_single_structure {
+        return new external_single_structure([
+            'sent' => new external_value(PARAM_BOOL, 'Đã phát sự kiện'),
+        ]);
+    }
+
+    /**
+     * @return external_function_parameters
+     */
+    public static function open_direct_parameters(): external_function_parameters {
+        return new external_function_parameters([
+            'userid' => new external_value(PARAM_INT, 'Người muốn nhắn tin'),
+        ]);
+    }
+
+    /**
+     * Mở (tạo nếu chưa có) cuộc chat đơn với một người, theo đúng quy tắc của lõi: không nhắn cho chính mình, không nhắn
+     * cho người đã chặn mình hoặc người chỉ nhận tin từ liên hệ.
+     *
+     * @param int $userid
+     * @return array
+     */
+    public static function open_direct(int $userid): array {
+        global $CFG, $USER;
+        $params = self::validate_parameters(self::open_direct_parameters(), ['userid' => $userid]);
+        self::require_access();
+        if (empty($CFG->messaging)) {
+            throw new \moodle_exception('messagingdisabled', 'local_nttchat');
+        }
+        $otherid = $params['userid'];
+        $other = \core_user::get_user($otherid, '*', MUST_EXIST);
+        if ($otherid === (int) $USER->id || $other->deleted || isguestuser($other) || \core_user::is_real_user($otherid) === false) {
+            throw new \moodle_exception('errorinvaliduser', 'local_nttchat');
+        }
+        if (!\core_message\api::can_send_message($otherid, (int) $USER->id)) {
+            throw new \moodle_exception('errorcannotmessage', 'local_nttchat');
+        }
+        $conversationid = \core_message\api::get_conversation_between_users([(int) $USER->id, $otherid]);
+        if (!$conversationid) {
+            $conversationid = \core_message\api::create_conversation(
+                \core_message\api::MESSAGE_CONVERSATION_TYPE_INDIVIDUAL,
+                [(int) $USER->id, $otherid]
+            )->id;
+        }
+        return ['conversationid' => (int) $conversationid];
+    }
+
+    /**
+     * @return external_single_structure
+     */
+    public static function open_direct_returns(): external_single_structure {
+        return new external_single_structure([
+            'conversationid' => new external_value(PARAM_INT, 'Id hội thoại'),
         ]);
     }
 }

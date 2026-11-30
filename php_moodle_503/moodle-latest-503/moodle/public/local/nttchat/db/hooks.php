@@ -15,7 +15,7 @@
 // along with Moodle.  If not, see <http://www.gnu.org/licenses/>.
 
 /**
- * Hook: nạp mã JS nhận tin mới (SSE) ở chân mọi trang.
+ * Hook: nạp mã JS nhận tin mới (WebSocket + polling dự phòng) ở chân mọi trang, và thêm mục Chat vào menu người dùng.
  *
  * @package    local_nttchat
  * @copyright  2026 NTTU
@@ -28,5 +28,9 @@ $callbacks = [
     [
         'hook' => \core\hook\output\before_footer_html_generation::class,
         'callback' => \local_nttchat\hook_callbacks::class . '::before_footer_html_generation',
+    ],
+    [
+        'hook' => \core_user\hook\extend_user_menu::class,
+        'callback' => \local_nttchat\hook_callbacks::class . '::extend_user_menu',
     ],
 ];

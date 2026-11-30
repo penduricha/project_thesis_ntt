@@ -1,0 +1,110 @@
+{{!
+    This file is part of Moodle - http://moodle.org/
+
+    Moodle is free software: you can redistribute it and/or modify
+    it under the terms of the GNU General Public License as published by
+    the Free Software Foundation, either version 3 of the License, or
+    (at your option) any later version.
+
+    Moodle is distributed in the hope that it will be useful,
+    but WITHOUT ANY WARRANTY; without even the implied warranty of
+    MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+    GNU General Public License for more details.
+
+    You should have received a copy of the GNU General Public License
+    along with Moodle.  If not, see <http://www.gnu.org/licenses/>.
+}}
+{{!
+    @template local_nttchat/chat
+
+    Khung trang chat toàn màn hình. Phần động (danh sách hội thoại, tin nhắn, hộp thoại) do amd/src/chat.js dựng.
+
+    Classes required for JS:
+    * nttchat-app
+
+    Data attributes required for JS:
+    * data-region="nttchat-app" (gốc; data-active-conversation = id hội thoại đang mở, 0 nếu chưa mở)
+
+    Example context (json):
+    {
+        "userid": 2,
+        "groupsurl": "https://example.com/local/nttchat/index.php"
+    }
+}}
+<div class="nttchat-app" data-region="nttchat-app" data-userid="{{userid}}" data-active-conversation="0" data-view="list">
+    <aside class="nttchat-side" data-region="side">
+        <header class="nttchat-side__head">
+            <h1 class="nttchat-side__title">{{#str}}chatpagetitle, local_nttchat{{/str}}</h1>
+            <span class="nttchat-conn" data-region="conn" data-state="idle" role="status">
+                <i class="nttchat-conn__dot" aria-hidden="true"></i><span data-region="conn-text"></span>
+            </span>
+            <div class="nttchat-side__actions">
+                <button type="button" class="nttchat-iconbtn" data-action="new-chat"
+                        title="{{#str}}chatnewchat, local_nttchat{{/str}}" aria-label="{{#str}}chatnewchat, local_nttchat{{/str}}">
+                    <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" d="M12 20h9M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg>
+                </button>
+                <button type="button" class="nttchat-iconbtn" data-action="new-group"
+                        title="{{#str}}chatnewgroup, local_nttchat{{/str}}" aria-label="{{#str}}chatnewgroup, local_nttchat{{/str}}">
+                    <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8ZM19 8v6M22 11h-6"/></svg>
+                </button>
+            </div>
+        </header>
+        <div class="nttchat-search">
+            <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" d="m21 21-4.3-4.3M17 10.5a6.5 6.5 0 1 1-13 0 6.5 6.5 0 0 1 13 0Z"/></svg>
+            <input type="search" data-region="filter" autocomplete="off"
+                   placeholder="{{#str}}chatsearchplaceholder, local_nttchat{{/str}}"
+                   aria-label="{{#str}}chatsearchplaceholder, local_nttchat{{/str}}">
+        </div>
+        <div class="nttchat-tabs" role="tablist">
+            <button type="button" role="tab" class="is-active" aria-selected="true" data-tab="all">{{#str}}chattabsall, local_nttchat{{/str}}</button>
+            <button type="button" role="tab" aria-selected="false" data-tab="direct">{{#str}}chattabsdirect, local_nttchat{{/str}}</button>
+            <button type="button" role="tab" aria-selected="false" data-tab="groups">{{#str}}chattabsgroups, local_nttchat{{/str}}</button>
+        </div>
+        <ul class="nttchat-list" data-region="list" aria-label="{{#str}}chatpagetitle, local_nttchat{{/str}}"></ul>
+        <div class="nttchat-list__state" data-region="list-state"></div>
+        <a class="nttchat-side__foot" href="{{groupsurl}}">{{#str}}chatmanagegroups, local_nttchat{{/str}}</a>
+    </aside>
+
+    <section class="nttchat-main" data-region="main">
+        <div class="nttchat-empty" data-region="empty">
+            <svg viewBox="0 0 64 64" width="72" height="72" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" d="M10 14h44a4 4 0 0 1 4 4v22a4 4 0 0 1-4 4H30l-12 10V44h-8a4 4 0 0 1-4-4V18a4 4 0 0 1 4-4ZM20 26h24M20 34h14"/></svg>
+            <h2>{{#str}}chatemptytitle, local_nttchat{{/str}}</h2>
+            <p>{{#str}}chatemptytext, local_nttchat{{/str}}</p>
+        </div>
+
+        <div class="nttchat-conv" data-region="conv" hidden>
+            <header class="nttchat-conv__head">
+                <button type="button" class="nttchat-iconbtn nttchat-back" data-action="back"
+                        title="{{#str}}chatback, local_nttchat{{/str}}" aria-label="{{#str}}chatback, local_nttchat{{/str}}">
+                    <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="m15 18-6-6 6-6"/></svg>
+                </button>
+                <span class="nttchat-avatar" data-region="conv-avatar"></span>
+                <div class="nttchat-conv__title">
+                    <strong data-region="conv-name"></strong>
+                    <span data-region="conv-sub"></span>
+                </div>
+                <button type="button" class="nttchat-iconbtn" data-action="details"
+                        title="{{#str}}chatdetails, local_nttchat{{/str}}" aria-label="{{#str}}chatdetails, local_nttchat{{/str}}">
+                    <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" d="M12 22a10 10 0 1 0 0-20 10 10 0 0 0 0 20ZM12 16v-4M12 8h.01"/></svg>
+                </button>
+            </header>
+            <div class="nttchat-msgs" data-region="messages" tabindex="0" role="log" aria-live="polite"></div>
+            <button type="button" class="nttchat-jump" data-action="jump" hidden>
+                <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" d="M12 5v14M5 12l7 7 7-7"/></svg>
+            </button>
+            <form class="nttchat-composer" data-region="composer" autocomplete="off">
+                <textarea rows="1" data-region="input" maxlength="4000"
+                          placeholder="{{#str}}chatplaceholder, local_nttchat{{/str}}"
+                          aria-label="{{#str}}chatplaceholder, local_nttchat{{/str}}"></textarea>
+                <button type="submit" class="nttchat-send" data-region="send" disabled
+                        title="{{#str}}chatsend, local_nttchat{{/str}}" aria-label="{{#str}}chatsend, local_nttchat{{/str}}">
+                    <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path fill="currentColor" d="M3.4 20.4 21 12 3.4 3.6 3.3 10l12.6 2-12.6 2z"/></svg>
+                </button>
+            </form>
+        </div>
+
+        <aside class="nttchat-details" data-region="details" hidden></aside>
+    </section>
+
+    <dialog class="nttchat-dialog" data-region="dialog"></dialog>
+</div>
