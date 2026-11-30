@@ -8,7 +8,9 @@
     "build": "vite build",
     "preview": "vite preview",
     "check:syntax": "node tools/check-build-syntax.mjs src/",
-    "test:login": "node tools/check-login-submit.mjs && node tools/check-auth-errors.mjs && node tools/check-refresh-races.mjs && node tools/check-auth-log-redaction.mjs && node tools/check-auth-session-transitions.mjs && node tools/check-authorized-session.mjs",
+    "test:login": "node tools/check-login-submit.mjs && node tools/check-auth-errors.mjs && node tools/check-refresh-races.mjs && node tools/check-refresh-multitab.mjs && node tools/check-auth-log-redaction.mjs && node tools/check-auth-session-transitions.mjs && node tools/check-authorized-session.mjs",
+    "test:session-store-experimental": "node tools/check-transactional-session-store.mjs && node tools/check-transactional-auth.mjs && node tools/check-transactional-spring-transport.mjs",
+    "test:transactional-browser": "node tools/check-live-transactional-vue-browser.mjs && node tools/check-live-transactional-fences-browser.mjs",
     "test:enrollment-security": "node tools/check-enrollment-recovery.mjs && node tools/check-twofa-invalidation.mjs && node tools/check-session-isolation.mjs",
     "test:course-import": "node tools/check-course-import.mjs && node tools/check-course-import-ui.mjs",
     "fix:syntax": "node tools/check-build-syntax.mjs --fix src/",
@@ -27,6 +29,7 @@
   },
   "devDependencies": {
     "@vitejs/plugin-vue": "^6.0.11",
+    "fake-indexeddb": "^6.2.8",
     "jsdom": "^26.1.0",
     "vite": "^8.3.8"
   }

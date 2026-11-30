@@ -107,7 +107,7 @@ void main() {
     await expectLater(EnrollmentService(auth: _TokenLostAuth(), dio: dio).activate('GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ'),
         throwsA(isA<EnrollmentException>()));
     expect(adapter.paths, ['/admin/2fa/enrollment/pending']);
-    expect((await AccountStore(adminId: '1').loadPending()).single.credentialId, 42);
+    expect(await AccountStore(adminId: '1').loadPending(), isEmpty);
     dio.close();
   });
 

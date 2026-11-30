@@ -695,6 +695,7 @@ export default {
   "login.error.idRequired": "请输入管理员编号。",
   "login.error.passwordRequired": "请输入密码。",
   "login.error.credentials": "管理员编号或密码不正确，请检查后重试。",
+  "login.error.refreshUncertain": "无法确认会话状态。请重新登录；服务器上的会话可能仍然有效。",
   "login.error.server": "无法连接服务器，请检查网络后重试。",
   "login.error.totpRequired": "账户已启用双重验证，请输入验证器应用中的六位验证码。",
   "login.error.totpFormat": "验证码必须为六位数字。",

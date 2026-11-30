@@ -2,6 +2,8 @@ import {TokenLogin} from "./TokenLogin.js";
 import SpringConfigHeader from "./http.js";
 import {sessionIdentity, assertSession} from './sessionIdentity.js';
 import {retryOn401, silentRefresher} from "./SilentTokenRefresher.js";
+import { TRANSACTIONAL_AUTH } from '../config.js';
+import { readSession, refreshSession } from './transactionalRuntime.js';
 
 // Khớp các controller Spring Boot: EnrollSessionControllerWeb + EnrollmentController.
 // (Tiền tố /web do baseURL của SpringConfigHeader đã gắn, giống đường dẫn ENROLLMENT đang chạy được.)
@@ -15,7 +17,8 @@ const ENDPOINTS = Object.freeze({
 });
 
 function assertInstanceOf(value, expectedClass, label) {
-    if (!(value instanceof expectedClass)) {
+    if (TRANSACTIONAL_AUTH && typeof value === 'string' && value) return;
+    if (TRANSACTIONAL_AUTH || !(value instanceof expectedClass)) {
         throw new Error(`Invalid ${label} instance`);
     }
 }
@@ -139,6 +142,20 @@ export class EnrollmentService {
      */
     deleteDataToCancelEnrollmentOnPageHide(tokenLogin, generation) {
         assertInstanceOf(tokenLogin, TokenLogin, 'TokenLogin');
+        if (TRANSACTIONAL_AUTH) {
+            // Page shutdown may interrupt the IndexedDB read. Never use a stale
+            // cached bearer; server TTL is the fallback if this cannot finish.
+            void (async () => {
+                try {
+                    const session = await readSession(tokenLogin);
+                    const baseUrl = this.springConfigHeader.getAPIClientNoHeaders().defaults.baseURL ?? '';
+                    await fetch(`${baseUrl}${ENDPOINTS.ENROLLMENT}?generation=${encodeURIComponent(generation)}`, {
+                        method: 'DELETE', headers: {Authorization: `Bearer ${session.accessToken}`}, keepalive: true,
+                    });
+                } catch { /* best effort only */ }
+            })();
+            return;
+        }
 
         const accessToken = tokenLogin.getAccessTokenFromStorage();
         if (!accessToken) {
@@ -169,6 +186,7 @@ export class EnrollmentService {
      */
     async readStatusStream(tokenLogin, {signal, onOpen, onEvent}) {
         assertInstanceOf(tokenLogin, TokenLogin, 'TokenLogin');
+        if (TRANSACTIONAL_AUTH) return this.#readTransactionalStatusStream(tokenLogin, {signal, onOpen, onEvent});
 
         const accessToken = tokenLogin.getAccessTokenFromStorage();
         if (!accessToken) {
@@ -180,7 +198,7 @@ export class EnrollmentService {
         // Nối lại sau khi đứt thường rơi vào lúc access token (5 phút) vừa hết hạn: làm mới ngầm trước,
         // rồi nếu vẫn 401 thì làm mới + gửi lại đúng một lần. Mỗi lần gửi đọc token mới nhất trong storage.
         const expected = sessionIdentity(accessToken);
-        await silentRefresher.ensureFresh();
+        await silentRefresher.ensureFresh(expected);
         assertSession(expected, tokenLogin.getAccessTokenFromStorage());
         const response = await retryOn401(() => fetch(`${baseUrl}${ENDPOINTS.EVENTS}`, {
             method: 'GET',
@@ -223,6 +241,48 @@ export class EnrollmentService {
     }
 
     // ---------- Private helpers ----------
+
+    async #readTransactionalStatusStream(expected, {signal, onOpen, onEvent}) {
+        const baseUrl = this.springConfigHeader.getAPIClientNoHeaders().defaults.baseURL ?? '';
+        let session = await readSession(expected, {fresh: true});
+        const send = token => fetch(`${baseUrl}${ENDPOINTS.EVENTS}`, {
+            method: 'GET', headers: {Authorization: `Bearer ${token}`, Accept: 'text/event-stream'},
+            cache: 'no-store', signal,
+        });
+        const sendChecked = async token => {
+            const response = await send(token);
+            try { await readSession(expected); }
+            catch (error) { response.body?.cancel().catch(() => {}); throw error; }
+            return response;
+        };
+        let response = await sendChecked(session.accessToken);
+        if (response.status === 401) {
+            response.body?.cancel().catch(() => {});
+            session = await refreshSession(expected, session.accessToken);
+            response = await sendChecked(session.accessToken);
+        }
+        if (!response.ok || !response.body) return {opened: false, status: response.status};
+        onOpen?.();
+        const reader = response.body.getReader();
+        const decoder = new TextDecoder('utf-8');
+        let buffer = '';
+        try {
+            for (;;) {
+                const {done, value} = await reader.read();
+                await readSession(expected);
+                if (done) break;
+                buffer += decoder.decode(value, {stream: true}).replace(/\r\n/g, '\n');
+                let end;
+                while ((end = buffer.indexOf('\n\n')) !== -1) {
+                    const block = buffer.slice(0, end);
+                    buffer = buffer.slice(end + 2);
+                    const parsed = EnrollmentService.#parseSseBlock(block);
+                    if (parsed) onEvent?.(parsed.event, parsed.data);
+                }
+            }
+        } finally { reader.cancel().catch(() => {}); }
+        return {opened: true, status: response.status};
+    }
 
     // Một khối SSE: các dòng "event: x", "data: y", ":comment". Trả null nếu chỉ có comment / rỗng.
     static #parseSseBlock(block) {

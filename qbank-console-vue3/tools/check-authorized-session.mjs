@@ -34,5 +34,18 @@ try {
   storage.set('accessToken', b)
   await assert.rejects(noToken, e => e.code === 'AUTH_SESSION_CHANGED')
   assert.equal(calls, 1, 'unauthenticated request must not adopt a later session')
+
+  // A's queued interceptor must not proactively rotate B's near-expiry token.
+  const { silentRefresher } = await server.ssrLoadModule('/src/auth/SilentTokenRefresher.js')
+  Object.defineProperty(globalThis, 'navigator', { value: {}, configurable: true })
+  const due = session => `x.${Buffer.from(JSON.stringify({ sub: '7', client: 'WEB', session_id: session, exp: 1 })).toString('base64url')}.sig`
+  let refreshes = 0
+  const shared = new TokenLogin()
+  silentRefresher.init({ tokenLogin: shared, adminService: { getDataToRenewTokens: async () => { refreshes++; return true } } })
+  storage.set('accessToken', due('A')); storage.set('refreshToken', 'refresh-A')
+  const stale = new Header().getAuthorizedAPIClient(shared).get('/test', { adapter })
+  storage.set('accessToken', due('B')); storage.set('refreshToken', 'refresh-B')
+  await assert.rejects(stale, e => e.code === 'AUTH_SESSION_CHANGED')
+  assert.equal(refreshes, 0, 'stale request must not rotate replacement session')
   console.log('Axios request start, refresh rotation and stale response session checks passed')
 } finally { await server.close() }

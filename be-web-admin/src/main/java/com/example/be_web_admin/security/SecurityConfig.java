@@ -99,7 +99,7 @@ public class SecurityConfig {
         // Invalid/empty configuration must not silently enable localhost.
         config.setAllowedOrigins(origins);
         config.setAllowedMethods(List.of("GET", "POST", "PUT", "DELETE", "OPTIONS", "PATCH"));
-        config.setAllowedHeaders(List.of("Authorization", "Content-Type", "X-Requested-With", "Accept", "Origin"));
+        config.setAllowedHeaders(List.of("Authorization", "Content-Type", "X-Requested-With", "Accept", "Origin", "X-Qbank-Session-Protocol"));
         config.setExposedHeaders(List.of("Authorization"));
         config.setAllowCredentials(true);
 

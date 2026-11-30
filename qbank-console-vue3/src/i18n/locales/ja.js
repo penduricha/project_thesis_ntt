@@ -695,6 +695,7 @@ export default {
   "login.error.idRequired": "管理者 ID を入力してください。",
   "login.error.passwordRequired": "パスワードを入力してください。",
   "login.error.credentials": "管理者 ID またはパスワードが正しくありません。確認してもう一度お試しください。",
+  "login.error.refreshUncertain": "セッションの状態を確認できません。再度ログインしてください。サーバー上のセッションは有効な場合があります。",
   "login.error.server": "サーバーに接続できません。ネットワークを確認してもう一度お試しください。",
   "login.error.totpRequired": "二要素認証が有効です。認証アプリに表示された 6 桁のコードを入力してください。",
   "login.error.totpFormat": "認証コードは 6 桁の数字で入力してください。",

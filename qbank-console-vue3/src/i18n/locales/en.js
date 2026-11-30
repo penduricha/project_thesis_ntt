@@ -695,6 +695,7 @@ export default {
   "login.error.idRequired": "Enter your administrator ID.",
   "login.error.passwordRequired": "Enter your password.",
   "login.error.credentials": "Incorrect administrator ID or password. Check and try again.",
+  "login.error.refreshUncertain": "Your session could not be verified. Please sign in again; the server session may still be active.",
   "login.error.server": "Cannot connect to the server. Check your connection and try again.",
   "login.error.totpRequired": "Two-factor authentication is enabled. Enter the six-digit code from your Authenticator app.",
   "login.error.totpFormat": "The authentication code must contain exactly six digits.",

@@ -695,6 +695,7 @@ export default {
   "login.error.idRequired": "관리자 ID를 입력하세요.",
   "login.error.passwordRequired": "비밀번호를 입력하세요.",
   "login.error.credentials": "관리자 ID 또는 비밀번호가 올바르지 않습니다. 다시 확인하세요.",
+  "login.error.refreshUncertain": "세션 상태를 확인할 수 없습니다. 다시 로그인해 주세요. 서버 세션은 여전히 활성 상태일 수 있습니다.",
   "login.error.server": "서버에 연결할 수 없습니다. 네트워크를 확인하고 다시 시도하세요.",
   "login.error.totpRequired": "2단계 인증이 활성화되어 있습니다. 인증 앱에 표시된 6자리 코드를 입력하세요.",
   "login.error.totpFormat": "인증 코드는 숫자 6자리여야 합니다.",

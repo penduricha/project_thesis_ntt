@@ -93,7 +93,12 @@ try {
   assert.equal(document.querySelectorAll('.chapter-fields__row').length, 3)
   assert.equal(document.activeElement.id, 'course-chapter-2')
   setLocale('en'); await vue.nextTick()
-  assert.equal(document.querySelector('#add-course-chapter').textContent.trim(), '+ Add chapter')
+  assert.equal(document.querySelector('#add-course-chapter').textContent.trim(), 'Add chapter')
+  assert.ok(document.querySelector('#add-course-chapter').classList.contains('pri'), 'add chapter uses the primary button')
+  const chapterControl = document.querySelector('.chapter-fields__control')
+  const removeButton = chapterControl.querySelector('.chapter-fields__remove')
+  assert.ok(chapterControl.querySelector('input') && removeButton.querySelector('svg path'), 'input and X icon share the same control row')
+  assert.ok(removeButton.getAttribute('aria-label'), 'icon-only remove button has an accessible label')
   assert.equal(document.querySelector('label[for="course-chapter-2"]').textContent, 'Chapter 3')
   for (const locale of ['vi', 'en', 'zh', 'ja', 'ko', 'es-ES']) {
     setLocale(locale); await vue.nextTick()

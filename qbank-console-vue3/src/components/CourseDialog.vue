@@ -75,21 +75,23 @@ async function submit() {
       <div v-for="(row, index) in chapterRows" :key="row.id" class="chapter-fields__row">
         <div class="chapter-fields__input">
           <label :for="`course-chapter-${row.id}`">{{ $t('course.chapterNumber', { n: index + 1 }) }}</label>
-          <input :id="`course-chapter-${row.id}`" maxlength="150" autocomplete="off"
-                 :placeholder="$t('course.chapterPlaceholder', { n: index + 1 })" v-model="row.value"
-                 :disabled="saving" :class="{ invalid: topicErrors[index] }"
-                 :aria-invalid="topicErrors[index] ? 'true' : null"
-                 :aria-describedby="topicErrors[index] ? `course-chapter-error-${row.id}` : 'course-chapters-hint'"
-                 @input="dirty = true; apiError = ''">
+          <div class="chapter-fields__control">
+            <input :id="`course-chapter-${row.id}`" maxlength="150" autocomplete="off"
+                   :placeholder="$t('course.chapterPlaceholder', { n: index + 1 })" v-model="row.value"
+                   :disabled="saving" :class="{ invalid: topicErrors[index] }"
+                   :aria-invalid="topicErrors[index] ? 'true' : null"
+                   :aria-describedby="topicErrors[index] ? `course-chapter-error-${row.id}` : 'course-chapters-hint'"
+                   @input="dirty = true; apiError = ''">
+            <button type="button" class="btn chapter-fields__remove" :disabled="saving"
+                    :aria-label="$t('course.removeChapter', { n: index + 1 })" @click="removeChapter(index)">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true" focusable="false"><path d="M18 6 6 18M6 6l12 12"/></svg>
+            </button>
+          </div>
           <small v-if="topicErrors[index]" :id="`course-chapter-error-${row.id}`" class="fe" role="alert">{{ $t(topicErrors[index]) }}</small>
         </div>
-        <button type="button" class="btn chapter-fields__remove" :disabled="saving"
-                :aria-label="$t('course.removeChapter', { n: index + 1 })" @click="removeChapter(index)">
-          <span aria-hidden="true">×</span>
-        </button>
       </div>
-      <button id="add-course-chapter" type="button" class="btn chapter-fields__add" :disabled="saving || chapterRows.length >= 100" @click="addChapter">
-        <span aria-hidden="true">+</span> {{ $t('course.addChapter') }}
+      <button id="add-course-chapter" type="button" class="btn pri chapter-fields__add" :disabled="saving || chapterRows.length >= 100" @click="addChapter">
+        {{ $t('course.addChapter') }}
       </button>
       <small v-if="chapterRows.length >= 100">{{ $t('course.chaptersLimit') }}</small>
     </section>
@@ -106,12 +108,12 @@ async function submit() {
 .chapter-fields { display: flex; flex-direction: column; gap: .75rem; }
 .chapter-fields__heading h4 { margin: 0; }
 .chapter-fields__heading p { margin: .25rem 0 0; color: var(--text-muted); font-size: .875rem; line-height: 1.45; }
-.chapter-fields__row { display: flex; align-items: flex-start; gap: .625rem; }
-.chapter-fields__input { flex: 1; min-width: 0; }
+.chapter-fields__input { min-width: 0; }
 .chapter-fields__input label { display: block; margin-bottom: .35rem; }
-.chapter-fields__input input { width: 100%; }
+.chapter-fields__control { display: flex; align-items: stretch; gap: .625rem; }
+.chapter-fields__control input { flex: 1; width: 100%; min-width: 0; height: 2.75rem; }
 .chapter-fields__input small { display: block; margin-top: .3rem; }
-.chapter-fields__remove { align-self: flex-start; margin-top: 1.65rem; min-width: 2.875rem; padding: 0 .75rem; font-size: 1.35rem; }
-.chapter-fields__add { align-self: flex-start; color: var(--primary-ink); border-color: var(--primary-ink); }
-.chapter-fields__add span { font-size: 1.2rem; }
+.chapter-fields__remove { flex: 0 0 2.875rem; width: 2.875rem; padding: 0; }
+.chapter-fields__remove svg { width: 1.125rem; height: 1.125rem; }
+.chapter-fields__add { align-self: flex-start; }
 </style>

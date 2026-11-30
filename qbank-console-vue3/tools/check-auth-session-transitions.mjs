@@ -35,6 +35,23 @@ try {
   AdminRepository.prototype.getAdminInformationDetailByAdminId = async () => ({ name: 'A' })
   assert.equal(await bootstrapAuth(), true)
   assert.equal(auth.isAuthenticated, true)
+  // An indeterminate 401 detaches this tab and offers re-login without
+  // claiming server-side revocation or deleting another tab's credentials.
+  const service = silentRefresher.adminService
+  const oldRefresh = service.getDataToRenewTokens
+  service.getDataToRenewTokens = async () => { const error = new Error('uncertain'); error.code = 'AUTH_REFRESH_UNCERTAIN'; throw error }
+  await assert.rejects(silentRefresher.refreshNow(a, { throwOnUnavailable: true }), e => e.code === 'AUTH_REFRESH_UNCERTAIN')
+  assert.equal(auth.isAuthenticated, false)
+  assert.equal(auth.reauthRequired, true)
+  assert.equal(localStorage.getItem('accessToken'), a)
+  assert.equal(localStorage.getItem('refreshToken'), a)
+  service.getDataToRenewTokens = oldRefresh
+  const realLogin = AdminRepository.prototype.getLoginResult
+  AdminRepository.prototype.getLoginResult = async () => ({ getStatus: () => REQUEST_STATUS.OK, getSessionIdentity: () => sessionIdentity(a) })
+  assert.equal((await login(7, 'password')).getStatus(), REQUEST_STATUS.OK)
+  assert.equal(auth.isAuthenticated, true)
+  assert.equal(auth.reauthRequired, false)
+  AdminRepository.prototype.getLoginResult = realLogin
   // Rotation within the same session must not log out the tab.
   localStorage.setItem('accessToken', aRotated)
   window.dispatchEvent(new dom.window.StorageEvent('storage', { key: 'accessToken', oldValue: a, newValue: aRotated }))
@@ -112,6 +129,9 @@ try {
   await login(7, 'password')
   FakeChannel.instance.postMessage({ type: 'LOGOUT', session: sessionIdentity(a) })
   assert.equal(auth.isAuthenticated, true, 'late logout broadcast from A must not detach B')
+  silentRefresher.onRefreshUncertain(sessionIdentity(a))
+  assert.equal(auth.isAuthenticated, true, 'an old uncertain refresh must not detach B')
+  assert.equal(localStorage.getItem('accessToken'), b)
   window.dispatchEvent(new dom.window.StorageEvent('storage', { key: 'accessToken', oldValue: a, newValue: null }))
   assert.equal(auth.isAuthenticated, true, 'stale storage events must compare current value')
 

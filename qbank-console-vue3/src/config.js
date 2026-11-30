@@ -45,3 +45,5 @@ export const REQUEST_TIMEOUT_MS = readNumber('VITE_REQUEST_TIMEOUT_MS', 15000)
 const demoRequested = String(ENV.VITE_DEMO_MODE ?? '').trim().toLowerCase() === 'true'
 if (ENV.PROD && demoRequested) throw new Error('Demo mode must not be enabled in a production build')
 export const DEMO_MODE = demoRequested
+// Opt-in for integration testing only; rollout requires a coordinated server cutover.
+export const TRANSACTIONAL_AUTH = String(ENV.VITE_TRANSACTIONAL_AUTH ?? '').trim().toLowerCase() === 'true'

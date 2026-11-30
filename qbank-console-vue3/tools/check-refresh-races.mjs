@@ -29,28 +29,39 @@ const success = { status: 200, data: { data: { accessToken: 'access-new', refres
 }
 {
   const x = setup(); const pending = x.run(); data.set('refreshToken', 'other-tab'); x.reject({ response: { status: 401 } })
-  await assert.rejects(pending, e => e.code === 'AUTH_SESSION_CHANGED')
+  await assert.rejects(pending, e => e.code === 'AUTH_REFRESH_UNCERTAIN')
   assert.equal(data.get('refreshToken'), 'other-tab')
 }
 {
   const x = setup(); const pending = x.run(); x.resolve({ status: 200, data: {} })
-  await assert.rejects(pending, /Invalid refresh response/)
+  await assert.rejects(pending, e => e.code === 'AUTH_REFRESH_UNCERTAIN')
   assert.equal(data.get('refreshToken'), 'refresh-old')
 }
 {
   const x = setup(); const pending = x.run(); x.reject({ response: { status: 503 } })
-  await assert.rejects(pending)
+  await assert.rejects(pending, e => e.code === 'AUTH_REFRESH_UNCERTAIN')
   assert.equal(data.get('refreshToken'), 'refresh-old')
 }
 {
   const x = setup(); const pending = x.run(); x.reject({ response: { status: 401 } })
-  assert.equal(await pending, false)
-  assert.equal(data.has('refreshToken'), false)
+  await assert.rejects(pending, e => e.code === 'AUTH_REFRESH_UNCERTAIN')
+  assert.equal(data.get('refreshToken'), 'refresh-old')
 }
 {
   const x = setup(); const pending = x.run(); x.resolve(success)
   assert.equal(await pending, true)
   assert.equal(data.get('refreshToken'), 'refresh-new')
+}
+{
+  // The server may have rotated before a lost response. A subsequent 401
+  // cannot prove that clearing the shared credentials is safe.
+  const x = setup(); const first = x.run(); x.reject(new Error('response lost'))
+  await assert.rejects(first, e => e.code === 'AUTH_REFRESH_UNCERTAIN')
+  const service = new AdminService({ getAPIClientWithHeadersToken: () => ({
+    get: () => Promise.reject({ response: { status: 401 } }),
+  }) }, { removeAdminIdFromLocalStorage() {} })
+  await assert.rejects(service.getDataToRenewTokens(x.token), e => e.code === 'AUTH_REFRESH_UNCERTAIN')
+  assert.equal(data.get('refreshToken'), 'refresh-old')
 }
 const { silentRefresher } = await server.ssrLoadModule('/src/auth/SilentTokenRefresher.js')
 Object.defineProperty(globalThis, "navigator", { value: {}, configurable: true })

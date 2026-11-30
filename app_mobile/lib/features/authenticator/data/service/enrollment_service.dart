@@ -72,6 +72,12 @@ abstract class EnrollmentAuth {
   /// Đổi refresh token lấy cặp token mới (lưu lại vào máy) rồi trả access token mới.
   /// null = phiên bị từ chối. Sự cố tạm thời ném AuthenticationUnavailable.
   Future<String?> refreshAccessToken() async => null;
+
+  // Implementations must validate the original session *before* doing any
+  // refresh I/O. Unknown implementations fail closed rather than adopting a
+  // newly logged-in account during an old request's 401 handler.
+  Future<String?> accessTokenForSession(String adminId, String identity) async => null;
+  Future<String?> refreshTokenForSession(String adminId, String identity) async => null;
 }
 
 /// Bản mặc định: đọc từ flutter_secure_storage.
@@ -113,6 +119,40 @@ class SecureStorageEnrollmentAuth implements EnrollmentAuth {
 
   @override
   Future<String?> refreshAccessToken() => _refreshFor(AuthStorage.cachedSession?.identity);
+
+  Future<(String, String, int)?> _guardedToken(String adminId, String identity) async {
+    final generation = AuthStorage.transitionGeneration;
+    final session = AuthStorage.cachedSession;
+    if (session == null || session.adminId.toString() != adminId ||
+        EnrollmentService._tokenIdentity(session.accessToken, adminId) != identity) return null;
+    final token = await _storage.read(key: tokenKey);
+    final storedAdminId = await _storage.read(key: adminIdKey);
+    if (!AuthStorage.isTransitionCurrent(generation) ||
+        AuthStorage.cachedSession?.identity != session.identity || storedAdminId != adminId ||
+        token == null || token.isEmpty || EnrollmentService._tokenIdentity(token, adminId) != identity) return null;
+    return (token, session.identity, generation);
+  }
+
+  Future<String?> _guardedAccess(String adminId, String identity, {required bool forceRefresh}) async {
+    final guarded = await _guardedToken(adminId, identity);
+    if (guarded == null) return null;
+    final (token, expected, generation) = guarded;
+    if (!forceRefresh && !_expiresSoon(token)) return token;
+    // _refreshFor receives the captured identity, never the session installed
+    // while storage/profile I/O was pending.
+    final fresh = await _refreshFor(expected);
+    if (!AuthStorage.isTransitionCurrent(generation) || AuthStorage.cachedSession?.identity != expected ||
+        fresh == null || EnrollmentService._tokenIdentity(fresh, adminId) != identity) return null;
+    return fresh;
+  }
+
+  @override
+  Future<String?> accessTokenForSession(String adminId, String identity) =>
+      _guardedAccess(adminId, identity, forceRefresh: false);
+
+  @override
+  Future<String?> refreshTokenForSession(String adminId, String identity) =>
+      _guardedAccess(adminId, identity, forceRefresh: true);
 
   Future<String?> _refreshFor(String? expected) {
     final pending = _refreshing[expected];
@@ -290,8 +330,11 @@ class EnrollmentService {
                 return handler.next(err);
               }
               final sent = req.headers['Authorization'];
-              final current = await _auth.accessToken();
-              if (current == null || current.isEmpty || (await _auth.profile())?.adminId != expectedAdmin) {
+              final expectedIdentity = req.extra['expectedTokenIdentity'];
+              if (expectedIdentity is! String) return handler.next(err);
+              final current = await _auth.accessTokenForSession(expectedAdmin, expectedIdentity);
+              if (current == null || current.isEmpty || (await _auth.profile())?.adminId != expectedAdmin ||
+                  _tokenIdentity(current, expectedAdmin) != expectedIdentity) {
                 return handler.next(err);
               }
               final expectedSession = req.extra['expectedSessionId'];
@@ -301,9 +344,10 @@ class EnrollmentService {
               }
               final String? fresh = 'Bearer $current' != sent
                   ? current
-                  : await _auth.refreshAccessToken();
+                  : await _auth.refreshTokenForSession(expectedAdmin, expectedIdentity);
               if (fresh != null && fresh.isNotEmpty &&
                   (await _auth.profile())?.adminId == expectedAdmin &&
+                  _tokenIdentity(fresh, expectedAdmin) == expectedIdentity &&
                   (expectedSession == null || (expectedSession is String &&
                       _sessionFromToken(fresh, expectedAdmin) == expectedSession))) {
                 req.extra['authRetried'] = true;
@@ -353,6 +397,11 @@ class EnrollmentService {
     } catch (_) { return null; }
   }
 
+  // Opaque/legacy tokens must match exactly; they cannot safely follow rotation.
+  // This is correlation only; the server remains responsible for authentication.
+  static String _tokenIdentity(String token, String adminId) =>
+      _sessionFromToken(token, adminId) ?? 'token:$token';
+
   static String _randomRequestId() {
     final random = Random.secure();
     return List.generate(32, (_) => random.nextInt(256).toRadixString(16).padLeft(2, '0')).join();
@@ -385,6 +434,7 @@ class EnrollmentService {
   /// Gửi khóa người dùng nhập lên để kích hoạt. Ném [EnrollmentException] nếu thất bại.
   /// Mỗi lần gọi = đúng MỘT request confirm (không tự thử lại, vì server đếm từng lần sai).
   Future<EnrolledKey> activate(String secret) async {
+    final generation = AuthStorage.transitionGeneration;
     final token = await _accessToken();
     if (token == null || token.isEmpty) {
       throw const EnrollmentException(_msgSession, messageKey: 'session');
@@ -395,8 +445,17 @@ class EnrollmentService {
     if (profile == null) {
       throw const EnrollmentException('Admin info not found. Please sign in again.', messageKey: 'adminMissing');
     }
+    if (!AuthStorage.isTransitionCurrent(generation)) {
+      throw const EnrollmentException(_msgSession, messageKey: 'session');
+    }
 
+    final originalIdentity = _tokenIdentity(token, profile.adminId);
     final pending = await _fetchPending(token, profile.adminId);
+    final afterPending = await _accessToken();
+    if (afterPending == null || _tokenIdentity(afterPending, profile.adminId) != originalIdentity ||
+        (await _auth.profile())?.adminId != profile.adminId || !AuthStorage.isTransitionCurrent(generation)) {
+      throw const EnrollmentException(_msgSession, messageKey: 'session');
+    }
 
     final String code;
     try {
@@ -429,7 +488,8 @@ class EnrollmentService {
     // Never fall back to an old token after logout or a failed refresh.
     final confirmToken = await _accessToken();
     if (confirmToken == null || confirmToken.isEmpty ||
-        (await _auth.profile())?.adminId != profile.adminId) {
+        _tokenIdentity(confirmToken, profile.adminId) != originalIdentity ||
+        (await _auth.profile())?.adminId != profile.adminId || !AuthStorage.isTransitionCurrent(generation)) {
       throw const EnrollmentException(_msgSession, messageKey: 'session');
     }
     if (_useIdempotentConfirm) {
@@ -460,6 +520,9 @@ class EnrollmentService {
       await _confirm(confirmToken, code, pending.credentialId, profile.adminId);
     }
 
+    if (!AuthStorage.isTransitionCurrent(generation)) {
+      throw const EnrollmentException(_msgSession, messageKey: 'session');
+    }
     return EnrolledKey(
       adminId: profile.adminId,
       adminName: profile.name,
@@ -604,12 +667,15 @@ class EnrollmentService {
     int? credentialId,
     String? expectedAdminId,
   }) async {
+    final generation = AuthStorage.transitionGeneration;
     final profile = await _auth.profile();
-    if (profile == null || (expectedAdminId != null && profile.adminId != expectedAdminId)) {
+    if (!AuthStorage.isTransitionCurrent(generation) || profile == null ||
+        (expectedAdminId != null && profile.adminId != expectedAdminId)) {
       throw const EnrollmentException(_msgSession, messageKey: 'session');
     }
     final token = await _accessToken();
-    if (token == null || token.isEmpty || (await _auth.profile())?.adminId != profile.adminId) {
+    if (token == null || token.isEmpty || (await _auth.profile())?.adminId != profile.adminId ||
+        !AuthStorage.isTransitionCurrent(generation)) {
       throw const EnrollmentException(_msgSession, messageKey: 'session');
     }
 
@@ -638,6 +704,9 @@ class EnrollmentService {
           (credentialId != null && data['credentialId'] != credentialId)) {
         // An unrelated or malformed success must not authorize local key deletion.
         throw const EnrollmentException(_msgServer, messageKey: 'server');
+      }
+      if (!AuthStorage.isTransitionCurrent(generation)) {
+        throw const EnrollmentException(_msgSession, messageKey: 'session');
       }
       return DisableOutcome.disabled;
     } on DioException catch (e) {
@@ -685,6 +754,7 @@ class EnrollmentService {
   Options _bearer(String token, String expectedAdminId, {String? expectedSessionId}) =>
       Options(headers: {'Authorization': 'Bearer $token'}, extra: {
         'expectedAdminId': expectedAdminId,
+        'expectedTokenIdentity': _tokenIdentity(token, expectedAdminId),
         if (expectedSessionId != null) 'expectedSessionId': expectedSessionId,
       });
 

@@ -5,6 +5,7 @@ import com.example.be_web_admin.model.redis.SessionLoginMobile;
 import com.example.be_web_admin.repository.jpa.AdminRepository;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.data.redis.core.script.DefaultRedisScript;
 import org.springframework.stereotype.Service;
@@ -21,23 +22,26 @@ public class AuthSessionStore {
     public record Identity(Long adminId, Client client, String sessionId) { }
     public enum State { ACTIVE, REVOKED, UNAVAILABLE }
     private static final String TTL = "2592000"; // 30 days, matches refresh-token lifetime
+    // Operational rollout marker, not proof that a client is trustworthy. Changing
+    // this requires a coordinated rollout on every backend instance.
+    private static final String WEB_TRANSACTIONAL = "WEB:IDB1";
     // All keys use the same Redis Cluster hash tag (the admin ID).
     private static final DefaultRedisScript<Long> OPEN = new DefaultRedisScript<>(
             "if ARGV[1]=='MOBILE' and redis.call('EXISTS',KEYS[2])==1 then return 0 end " +
             "if redis.call('EXISTS',KEYS[1])==1 then return 0 end " +
-            "redis.call('SET',KEYS[1],ARGV[1],'EX',ARGV[3]) " +
+            "redis.call('SET',KEYS[1],ARGV[5],'EX',ARGV[3]) " +
             "if ARGV[1]=='MOBILE' then redis.call('SET',KEYS[2],ARGV[2],'EX',ARGV[3]); " +
             "redis.call('SET',KEYS[3],ARGV[4],'EX',ARGV[3]) end return 1", Long.class);
     private static final DefaultRedisScript<Long> ACTIVE = new DefaultRedisScript<>(
-            "if redis.call('GET',KEYS[1]) ~= ARGV[1] then return 0 end " +
+            "if redis.call('GET',KEYS[1]) ~= ARGV[3] then return 0 end " +
             "if ARGV[1]=='MOBILE' and redis.call('GET',KEYS[2]) ~= ARGV[2] then return 0 end return 1", Long.class);
     private static final DefaultRedisScript<Long> TOUCH = new DefaultRedisScript<>(
-            "if redis.call('GET',KEYS[1]) ~= ARGV[1] then return 0 end " +
+            "if redis.call('GET',KEYS[1]) ~= ARGV[4] then return 0 end " +
             "if ARGV[1]=='MOBILE' and redis.call('GET',KEYS[2]) ~= ARGV[2] then return 0 end " +
             "redis.call('EXPIRE',KEYS[1],ARGV[3]); if ARGV[1]=='MOBILE' then " +
             "redis.call('EXPIRE',KEYS[2],ARGV[3]); redis.call('EXPIRE',KEYS[3],ARGV[3]) end return 1", Long.class);
     private static final DefaultRedisScript<Long> REVOKE = new DefaultRedisScript<>(
-            "if redis.call('GET',KEYS[1]) ~= ARGV[1] then return 0 end " +
+            "if redis.call('GET',KEYS[1]) ~= ARGV[4] then return 0 end " +
             "redis.call('DEL',KEYS[1]); if ARGV[1]=='MOBILE' and redis.call('GET',KEYS[2])==ARGV[2] " +
             "then redis.call('DEL',KEYS[2],KEYS[3]) end " +
             "redis.call('SET',KEYS[4],ARGV[1],'EX',ARGV[3]); return 1", Long.class);
@@ -47,9 +51,16 @@ public class AuthSessionStore {
     private final StringRedisTemplate redis;
     private final AdminRepository admins;
     private final ObjectMapper json;
+    private final boolean transactionalWebRequired;
 
-    public AuthSessionStore(StringRedisTemplate redis, AdminRepository admins, ObjectMapper json) {
+    public AuthSessionStore(StringRedisTemplate redis, AdminRepository admins, ObjectMapper json,
+                            @Value("${app.auth.transactional-web-required:false}") boolean transactionalWebRequired) {
         this.redis = redis; this.admins = admins; this.json = json;
+        this.transactionalWebRequired = transactionalWebRequired;
+    }
+
+    private String sessionValue(Client client) {
+        return client == Client.WEB && transactionalWebRequired ? WEB_TRANSACTIONAL : client.name();
     }
 
     public Optional<Identity> open(Long adminId, Client client, String device, String platform, String ip) {
@@ -60,7 +71,7 @@ public class AuthSessionStore {
         String details;
         try { details = json.writeValueAsString(info); }
         catch (JsonProcessingException e) { throw new IllegalStateException("Cannot encode session metadata", e); }
-        Long created = redis.execute(OPEN, keys(id), client.name(), id.sessionId(), TTL, details);
+        Long created = redis.execute(OPEN, keys(id), client.name(), id.sessionId(), TTL, details, sessionValue(client));
         if (created == null) throw new IllegalStateException("Cannot claim authentication session");
         return created == 1L ? Optional.of(id) : Optional.empty();
     }
@@ -75,17 +86,17 @@ public class AuthSessionStore {
     /** Throws on Redis failure; callers must not treat unavailable as authorized. */
     public boolean isActive(Identity id) {
         if (!valid(id)) return false;
-        return accepted(redis.execute(ACTIVE, keys(id), id.client().name(), id.sessionId()));
+        return accepted(redis.execute(ACTIVE, keys(id), id.client().name(), id.sessionId(), sessionValue(id.client())));
     }
 
     public boolean touch(Identity id) {
         if (!valid(id)) return false;
-        return accepted(redis.execute(TOUCH, keys(id), id.client().name(), id.sessionId(), TTL));
+        return accepted(redis.execute(TOUCH, keys(id), id.client().name(), id.sessionId(), TTL, sessionValue(id.client())));
     }
 
     public boolean revoke(Identity id) {
         if (!valid(id)) return false;
-        return accepted(redis.execute(REVOKE, keys(id), id.client().name(), id.sessionId(), TTL));
+        return accepted(redis.execute(REVOKE, keys(id), id.client().name(), id.sessionId(), TTL, sessionValue(id.client())));
     }
 
     /** Only a session actually revoked by logout has a tombstone; never infer success from absence alone. */

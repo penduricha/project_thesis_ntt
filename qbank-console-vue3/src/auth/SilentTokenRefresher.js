@@ -12,8 +12,24 @@ const REFRESH_BEFORE_MS = 60_000            // access token sống 5 phút -> l�
 const MIN_DELAY_MS = 5_000                  // chặn vòng lặp dày nếu server trả token có exp không đổi
 const FALLBACK_INTERVAL_MS = 4 * 60_000     // token không phải JWT (không đọc được exp) -> làm mới định kỳ
 const MAX_TIMEOUT_MS = 2 ** 31 - 1          // giới hạn của setTimeout
-const RETRY_DELAYS_MS = [5_000, 15_000, 30_000] // lỗi mạng: thử lại, KHÔNG đăng xuất
 const LOCK_NAME = 'auth-token-refresh'
+// With no Web Locks, a 401 may arrive before another tab's successful rotation.
+// Wait briefly for its completed token pair, but never infer logout from timeout.
+const PEER_REFRESH_WAIT_MS = 2_000
+const PEER_REFRESH_POLL_MS = 50
+
+async function waitForPeerRefresh(tokenLogin, expected, oldAccess, oldRefresh) {
+  const deadline = Date.now() + PEER_REFRESH_WAIT_MS
+  for (;;) {
+    const access = tokenLogin.getAccessTokenFromStorage()
+    const refresh = tokenLogin.getRefreshTokenFromStorage()
+    assertSession(expected, access || refresh)
+    if (access && refresh && access !== oldAccess && refresh !== oldRefresh) return true
+    const remaining = deadline - Date.now()
+    if (remaining <= 0) return false
+    await new Promise(resolve => setTimeout(resolve, Math.min(PEER_REFRESH_POLL_MS, remaining)))
+  }
+}
 
 /** Đọc `exp` (ms) từ JWT. Trả null nếu không phải JWT. */
 function decodeExpMs(token) {
@@ -31,6 +47,7 @@ class SilentTokenRefresher {
     this.tokenLogin = null
     this.adminService = null
     this.onSessionExpired = null
+    this.onRefreshUncertain = null
     this.timer = null
     this.retryTimer = null
     this.retryCount = 0
@@ -39,10 +56,11 @@ class SilentTokenRefresher {
   }
 
   /** Gọi 1 lần ở main.js. */
-  init({ tokenLogin, adminService, onSessionExpired }) {
+  init({ tokenLogin, adminService, onSessionExpired, onRefreshUncertain }) {
     this.tokenLogin = tokenLogin
     this.adminService = adminService
     this.onSessionExpired = onSessionExpired
+    this.onRefreshUncertain = onRefreshUncertain
   }
 
   /** Đã init xong (main.js chạy trước khi bất kỳ trang nào gọi API) -> mới dùng được refreshNow / ensureFresh. */
@@ -118,8 +136,10 @@ class SilentTokenRefresher {
    *                   trang đăng nhập (dùng lúc khởi động app, nơi main.js tự chọn route theo kết quả).
    * @returns {Promise<boolean>} true = đã có access token mới dùng được
    */
-  refreshNow(staleToken = null, { notifyExpired = true, throwOnUnavailable = false } = {}) {
-    const expected = sessionIdentity(this.tokenLogin?.getAccessTokenFromStorage() || this.tokenLogin?.getRefreshTokenFromStorage())
+  refreshNow(staleToken = null, { notifyExpired = true, throwOnUnavailable = false, expectedSession = undefined } = {}) {
+    const expected = expectedSession === undefined
+      ? sessionIdentity(this.tokenLogin?.getAccessTokenFromStorage() || this.tokenLogin?.getRefreshTokenFromStorage())
+      : expectedSession
     if (!this.inflight.has(expected)) {
       // Calls from a replacement session must not join an older session's
       // in-flight request (or inherit its failure). Web Locks still serialize
@@ -144,9 +164,13 @@ class SilentTokenRefresher {
    * mới cho request đi, để người dùng không bao giờ thấy "Phiên đăng nhập đã hết hạn" chỉ vì đứng yên vài phút.
    * Chưa init / chưa có token / token còn dài hạn thì trả true ngay, không tốn gì.
    */
-  async ensureFresh() {
-    if (!this.isReady() || !this.isDue()) return true
-    return this.refreshNow(null, { throwOnUnavailable: true })
+  async ensureFresh(expectedSession = undefined) {
+    if (!this.isReady()) return true
+    if (expectedSession !== undefined) {
+      assertSession(expectedSession, this.tokenLogin.getAccessTokenFromStorage())
+    }
+    if (!this.isDue()) return true
+    return this.refreshNow(null, { throwOnUnavailable: true, expectedSession })
   }
 
   /** Web Locks: chỉ 1 tab được gọi refresh tại một thời điểm (refresh token có thể bị xoay vòng). */
@@ -179,7 +203,14 @@ class SilentTokenRefresher {
       // Gọi THẲNG endpoint refresh-token và lưu cặp token mới (xoay vòng).
       // Bản cũ gọi hàm auto login bằng access token: khi access token còn hạn server trả 200 mà KHÔNG cấp
       // token mới, nên "làm mới chủ động" thực ra không làm mới gì, chỉ đến khi token hết hạn mới đổi được.
-      const ok = Boolean(await this.adminService.getDataToRenewTokens(this.tokenLogin))
+      let ok
+      try {
+        ok = Boolean(await this.adminService.getDataToRenewTokens(this.tokenLogin))
+      } catch (error) {
+        if (error?.code !== 'AUTH_REFRESH_UNCERTAIN') throw error
+        if (!await waitForPeerRefresh(this.tokenLogin, expected, storedAccess, storedRefresh)) throw error
+        ok = true
+      }
       if (!ok) {
         const current = sessionIdentity(this.tokenLogin.getAccessTokenFromStorage() || this.tokenLogin.getRefreshTokenFromStorage())
         if (current && current !== expected) assertSession(expected, this.tokenLogin.getAccessTokenFromStorage() || this.tokenLogin.getRefreshTokenFromStorage())
@@ -189,14 +220,15 @@ class SilentTokenRefresher {
       this.afterSuccess()
       return true
     } catch (error) {
-      // Lỗi mạng / server tạm thời: giữ phiên, thử lại sau
+      // The server may have consumed the token even if the response was lost.
+      // Do not start a timer that repeatedly submits an indeterminate rotation.
       if (error?.code !== 'AUTH_SESSION_CHANGED' &&
           sessionIdentity(this.tokenLogin.getAccessTokenFromStorage() || this.tokenLogin.getRefreshTokenFromStorage()) === expected) {
-        console.warn('Silent refresh failed; will retry.')
-        if (this.started) {
-          const delay = RETRY_DELAYS_MS[Math.min(this.retryCount++, RETRY_DELAYS_MS.length - 1)]
-          clearTimeout(this.retryTimer)
-          this.retryTimer = setTimeout(() => this.refreshNow(), delay)
+        console.warn('Silent refresh failed; session state may be uncertain.')
+        // A 401 after reconciliation is indeterminate, not proof of revocation.
+        // Detach only the affected tab; do not erase a peer's shared credentials.
+        if (error?.code === 'AUTH_REFRESH_UNCERTAIN') {
+          this.onRefreshUncertain?.(expected)
         }
       }
       throw error
@@ -234,7 +266,7 @@ export async function retryOn401(sendRequest, tokenLogin, expected = sessionIden
   assertSession(expected, tokenLogin.getAccessTokenFromStorage())
   if (response.status !== 401) return response
 
-  const refreshed = await silentRefresher.refreshNow(staleToken, { throwOnUnavailable: true })
+  const refreshed = await silentRefresher.refreshNow(staleToken, { throwOnUnavailable: true, expectedSession: expected })
   assertSession(expected, tokenLogin.getAccessTokenFromStorage())
   if (!refreshed) return response // phiên đã hết hoặc đang lỗi mạng: trả 401 gốc cho nơi gọi xử lý
 

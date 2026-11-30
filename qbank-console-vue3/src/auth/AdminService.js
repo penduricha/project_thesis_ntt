@@ -115,9 +115,9 @@ export class AdminService {
      * không nơi nào được gọi hàm này trực tiếp; cần làm mới thì gọi silentRefresher.refreshNow().
      *
      * @param {TokenLogin} tokenLogin refresh token lấy từ getRefreshToken() (đã đồng bộ với storage)
-     * @returns {Promise<boolean>} true = đã lưu cặp token mới;
-     *   false = server từ chối refresh token (hết hạn / bị thu hồi): phiên đã bị xóa, phải đăng nhập lại
-     * @throws lỗi mạng / server 5xx: giữ nguyên phiên để nơi gọi thử lại sau
+     * @returns {Promise<boolean>} true = đã lưu cặp token mới
+     * @throws AUTH_REFRESH_UNCERTAIN khi 401, hoặc lỗi mạng/server; giữ nguyên storage
+     *   vì kết quả xoay vòng trước đó có thể đã bị mất. Cần đăng nhập lại nếu không khôi phục được.
      */
     async getDataToRenewTokens(tokenLogin) {
         assertInstanceOf(tokenLogin, TokenLogin, 'TokenLogin');
@@ -136,18 +136,19 @@ export class AdminService {
                 .getAPIClientWithHeadersToken(expectedRefresh)
                 .get(ENDPOINTS.AUTO_LOGIN_REFRESH_TOKEN);
         } catch (error) {
-            const status = error.response?.status;
-            if (status === HTTP_UNAUTHORIZED) {
-                assertSameSession(); // Another tab may have logged out or rotated the token.
-                this.#clearSession(tokenLogin); // 401: refresh token không còn dùng được
-                return false;
-            }
-            throw error; // mất mạng / 5xx: không đăng xuất
+            // Once dispatched, *any* failure can follow a successful rotation:
+            // timeout, lost response, proxy 5xx, and 401 are all ambiguous.
+            // Do not log transport errors: Axios can contain the refresh token.
+            const uncertain = new Error('Refresh response requires reconciliation');
+            uncertain.code = 'AUTH_REFRESH_UNCERTAIN';
+            throw uncertain;
         }
 
         const data = response?.data?.data;
         if (response?.status !== HTTP_OK || !data?.accessToken || !data?.refreshToken) {
-            throw new Error('Invalid refresh response; session state is unknown');
+            const uncertain = new Error('Invalid refresh response; session state is unknown');
+            uncertain.code = 'AUTH_REFRESH_UNCERTAIN';
+            throw uncertain;
         }
         assertSameSession();
         this.#storeTokens(tokenLogin, data.accessToken, data.refreshToken);
@@ -212,8 +213,4 @@ export class AdminService {
         this.adminLocalStorage.setAdminIdToLocalStorage(Number(adminId));
     }
 
-    #clearSession(tokenLogin) {
-        tokenLogin.removeAccessTokenAndRefreshTokenFromStorage();
-        this.adminLocalStorage.removeAdminIdFromLocalStorage();
-    }
 }

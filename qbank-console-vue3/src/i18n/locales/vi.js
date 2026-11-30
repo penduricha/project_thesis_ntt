@@ -720,6 +720,7 @@ export default {
   "login.error.idRequired": "Vui lòng nhập mã quản trị viên.",
   "login.error.passwordRequired": "Vui lòng nhập mật khẩu.",
   "login.error.credentials": "Mã quản trị viên hoặc mật khẩu không đúng. Vui lòng kiểm tra lại.",
+  "login.error.refreshUncertain": "Không thể xác định trạng thái phiên. Vui lòng đăng nhập lại; phiên trên máy chủ có thể vẫn còn hiệu lực.",
   "login.error.server": "Không thể kết nối đến máy chủ. Vui lòng kiểm tra mạng rồi thử lại.",
   "login.error.totpRequired": "Tài khoản đã bật xác thực 2 lớp. Nhập mã 6 số đang hiển thị trong ứng dụng Authenticator.",
   "login.error.totpFormat": "Mã xác thực gồm đúng 6 chữ số.",

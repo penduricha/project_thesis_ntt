@@ -20,7 +20,7 @@
 // =============================================================================
 import { ref, computed, watch, nextTick, onMounted, onBeforeUnmount } from 'vue'
 import { useRouter } from 'vue-router'
-import { login } from '../auth/authStore.js'
+import { auth, login } from '../auth/authStore.js'
 import { REQUEST_STATUS } from '../auth/AdminRepository.js'
 import AdminStorage from '../auth/AdminStorage.js'
 import { DEMO_MODE } from '../config.js'
@@ -403,6 +403,10 @@ onBeforeUnmount(() => {
           <div v-if="DEMO_MODE" class="note note--info" role="status">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 8h.01M11 12h1v4h1"/></svg>
             <p><b>{{ $t('auth.demoMode') }}</b> {{ $t('auth.demoData') }} <code>VITE_DEMO_MODE</code>{{ $t('auth.demoProd') }}</p>
+          </div>
+
+          <div v-if="auth.reauthRequired" class="note note--error" role="alert">
+            <p>{{ $t('login.error.refreshUncertain') }}</p>
           </div>
 
           <Transition name="alert">

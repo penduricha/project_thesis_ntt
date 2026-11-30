@@ -10,6 +10,7 @@ import '../../data/service/account_store.dart';
 import '../../data/service/enrollment_service.dart';
 import '../widgets/activate_key_dialog.dart';
 import '../../../../core/constants/app_colors.dart';
+import '../../../../core/storage/auth_storage.dart';
 import '../../../../core/widgets/qbank_section_header.dart';
 import '../../../../core/localization/app_strings.dart';
 import '../widgets/app_confirm_delete_dialog.dart';
@@ -168,8 +169,9 @@ class _AuthenticatorScreenState extends State<AuthenticatorScreen>
   // ---- Stored Data ----
 
   Future<void> _loadStoredAccounts() async {
+    final generation = AuthStorage.transitionGeneration;
     final profile = await _auth.profile();
-    if (!mounted) return;
+    if (!mounted || !AuthStorage.isTransitionCurrent(generation)) return;
 
     // Not logged in: show nothing
     if (profile == null) {
@@ -192,7 +194,8 @@ class _AuthenticatorScreenState extends State<AuthenticatorScreen>
         if (stored.isNotEmpty && !stored.any((a) =>
             a.credentialId == item.credentialId && a.secret == item.account.secret)) continue;
         if (!await _enrollment.isConfirmedCredential(item.credentialId, item.account)) continue;
-        if ((await _auth.profile())?.adminId != profile.adminId) break;
+        if ((await _auth.profile())?.adminId != profile.adminId ||
+            !AuthStorage.isTransitionCurrent(generation)) break;
         // Re-read and promote under the store's in-isolate queue. A key saved while
         // the network check was in flight must never be overwritten.
         stored = await store.promotePending(item.credentialId, item.account);
@@ -211,7 +214,8 @@ class _AuthenticatorScreenState extends State<AuthenticatorScreen>
     }
     if (!mounted) return;
     // The logged-in account can change while storage and receipt calls are in flight.
-    if ((await _auth.profile())?.adminId != profile.adminId || !mounted) return;
+    if ((await _auth.profile())?.adminId != profile.adminId || !mounted ||
+        !AuthStorage.isTransitionCurrent(generation)) return;
 
     setState(() {
       _adminId = profile.adminId;
@@ -228,6 +232,7 @@ class _AuthenticatorScreenState extends State<AuthenticatorScreen>
   /// Tap "+": open popup to enter secret key. Tap Activate -> call server to verify
   /// key (DB + Redis). If matched, 2FA is fully enabled and the account is added to the list.
   Future<void> _onAddAccount() async {
+    final generation = AuthStorage.transitionGeneration;
     FocusScope.of(context).unfocus(); // close search keyboard (if open)
 
     final store = _store;
@@ -252,7 +257,14 @@ class _AuthenticatorScreenState extends State<AuthenticatorScreen>
         existingSecrets: existingSecrets,
         onVerify: (enteredKey) async {
           try {
-            enrolled = await _enrollment.activate(enteredKey);
+            if (!AuthStorage.isTransitionCurrent(generation)) {
+              return 'Session changed. Please sign in again.';
+            }
+            final result = await _enrollment.activate(enteredKey);
+            if (!AuthStorage.isTransitionCurrent(generation)) {
+              return 'Session changed. Please sign in again.';
+            }
+            enrolled = result;
             return null; // success
           } on EnrollmentException catch (e) {
             return e.userMessage; // show under input, popup remains open
@@ -262,7 +274,8 @@ class _AuthenticatorScreenState extends State<AuthenticatorScreen>
     );
 
     final result = enrolled;
-    if (secret == null || result == null || !mounted) return; // tap Cancel
+    if (secret == null || result == null || !mounted ||
+        !AuthStorage.isTransitionCurrent(generation)) return; // tap Cancel or session change
 
     // Server confirms this key belongs to an admin different from the current session: do not add to list
     if (result.adminId != adminId) {
@@ -284,9 +297,10 @@ class _AuthenticatorScreenState extends State<AuthenticatorScreen>
     );
 
     try {
-      if ((await _auth.profile())?.adminId != adminId) return;
+      if ((await _auth.profile())?.adminId != adminId || !AuthStorage.isTransitionCurrent(generation)) return;
       final persisted = await store.promotePending(result.credentialId, account);
-      if (!mounted || (await _auth.profile())?.adminId != adminId || !mounted) return;
+      if (!mounted || (await _auth.profile())?.adminId != adminId || !mounted ||
+          !AuthStorage.isTransitionCurrent(generation)) return;
       setState(() {
         _searchController.clear();
         _accounts
@@ -305,6 +319,7 @@ class _AuthenticatorScreenState extends State<AuthenticatorScreen>
   /// Swipe left -> tap the red trash button -> confirm -> turn off 2FA on the server
   /// (current TOTP code required) -> only then remove the key from this device.
   Future<void> _onDeleteAccount(AuthAccount acc) async {
+    final generation = AuthStorage.transitionGeneration;
     setState(() => _openedId = null);
 
     final confirmed = await AppConfirmDeleteDialog.show(
@@ -314,23 +329,24 @@ class _AuthenticatorScreenState extends State<AuthenticatorScreen>
       cancelLabel: AppStrings.of(context).text('cancel'),
       confirmLabel: AppStrings.of(context).text('disableAction'),
     );
-    if (!confirmed || !mounted) return;
+    if (!confirmed || !mounted || !AuthStorage.isTransitionCurrent(generation)) return;
 
     // Server first. If it fails, keep the key on the device so the admin can try again.
     // (Local-only item that was never activated on the server: nothing to call.)
     if (acc.enrolled) {
       final outcome = await _disableOnServer(acc);
-      if (outcome == null || !mounted) return; // error toast already shown
+      if (outcome == null || !mounted || !AuthStorage.isTransitionCurrent(generation)) return; // error toast already shown
     }
 
     try {
       final store = _store;
       if (store == null || store.adminId != acc.account ||
-          (await _auth.profile())?.adminId != acc.account) return;
+          (await _auth.profile())?.adminId != acc.account || !AuthStorage.isTransitionCurrent(generation)) return;
       // Re-read the current stored list and delete only the exact confirmed key.
       // An old in-flight request cannot overwrite a newer local generation.
       final remaining = await store.removeConfirmed(acc);
-      if (!mounted || (await _auth.profile())?.adminId != acc.account || !mounted) return;
+      if (!mounted || (await _auth.profile())?.adminId != acc.account || !mounted ||
+          !AuthStorage.isTransitionCurrent(generation)) return;
       setState(() {
         _accounts
           ..clear()

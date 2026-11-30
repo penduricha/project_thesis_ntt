@@ -663,6 +663,7 @@ export default {
   "login.error.idRequired": "Introduce el ID de administrador.",
   "login.error.passwordRequired": "Introduce la contraseña.",
   "login.error.credentials": "El ID de administrador o la contraseña no son correctos. Compruébalos y vuelve a intentarlo.",
+  "login.error.refreshUncertain": "No se pudo verificar la sesión. Vuelve a iniciar sesión; la sesión del servidor podría seguir activa.",
   "login.error.server": "No se puede conectar con el servidor. Comprueba la conexión y vuelve a intentarlo.",
   "login.error.totpRequired": "La autenticación de dos factores está activada. Introduce el código de 6 dígitos de la aplicación Authenticator.",
   "login.error.totpFormat": "El código de autenticación debe tener exactamente 6 dígitos.",

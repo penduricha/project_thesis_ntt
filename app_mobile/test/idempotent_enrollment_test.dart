@@ -7,6 +7,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:my_flutter_app/features/authenticator/data/model/auth_account.dart';
 import 'package:my_flutter_app/features/authenticator/data/service/account_store.dart';
 import 'package:my_flutter_app/features/authenticator/data/service/enrollment_service.dart';
+import 'package:my_flutter_app/features/authenticator/presentation/screens/totp_generator.dart';
+import 'package:my_flutter_app/core/storage/auth_storage.dart';
 
 const _session = 'a9c62262-bdd5-43a9-8a3b-f89bc0c3a870';
 const _otherSession = 'a9c62262-bdd5-43a9-8a3b-f89bc0c3a871';
@@ -20,10 +22,23 @@ String _token(String session) {
 
 class _Auth extends EnrollmentAuth {
   String session = _session;
+  int unguardedRefreshes = 0;
+  int guardedRefreshes = 0;
   @override
   Future<String?> accessToken() async => _token(session);
   @override
   Future<AdminProfile?> profile() async => const AdminProfile(adminId: '1', name: 'Test');
+  @override
+  Future<String?> refreshAccessToken() async { unguardedRefreshes++; return _token(session); }
+  @override
+  Future<String?> accessTokenForSession(String adminId, String identity) async =>
+      adminId == '1' && identity == session ? _token(session) : null;
+  @override
+  Future<String?> refreshTokenForSession(String adminId, String identity) async {
+    if (adminId != '1' || identity != session) return null;
+    guardedRefreshes++;
+    return _token(session);
+  }
 }
 
 class _SwitchOnUnauthorized implements HttpClientAdapter {
@@ -40,6 +55,36 @@ class _SwitchOnUnauthorized implements HttpClientAdapter {
     confirms++;
     auth.session = _otherSession;
     return ResponseBody.fromString('{}', 401, headers: {Headers.contentTypeHeader: ['application/json']});
+  }
+  @override
+  void close({bool force = false}) {}
+}
+
+class _SwitchAnyUnauthorized implements HttpClientAdapter {
+  _SwitchAnyUnauthorized(this.auth);
+  final _Auth auth;
+  final paths = <String>[];
+  @override
+  Future<ResponseBody> fetch(RequestOptions options, Stream<Uint8List>? requestStream, Future<void>? cancelFuture) async {
+    paths.add(options.path);
+    auth.session = _otherSession;
+    return ResponseBody.fromString('{}', 401, headers: {Headers.contentTypeHeader: ['application/json']});
+  }
+  @override
+  void close({bool force = false}) {}
+}
+
+class _RetrySameSession implements HttpClientAdapter {
+  int requests = 0;
+  @override
+  Future<ResponseBody> fetch(RequestOptions options, Stream<Uint8List>? requestStream, Future<void>? cancelFuture) async {
+    requests++;
+    if (requests == 1) {
+      return ResponseBody.fromString('{}', 401, headers: {Headers.contentTypeHeader: ['application/json']});
+    }
+    return ResponseBody.fromString(jsonEncode({'success': true, 'data': {
+      'credentialId': 42, 'totpEnabled': false}}), 200,
+      headers: {Headers.contentTypeHeader: ['application/json']});
   }
   @override
   void close({bool force = false}) {}
@@ -77,6 +122,16 @@ class _LostResponseAdapter implements HttpClientAdapter {
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
+
+  test('secure storage refuses session A refresh when same admin has session B', () async {
+    FlutterSecureStorage.setMockInitialValues({});
+    await AuthStorage().saveSession(AuthSession(adminId: 1, accessToken: _token(_otherSession),
+        refreshToken: 'refresh-B'));
+    const auth = SecureStorageEnrollmentAuth();
+    expect(await auth.accessTokenForSession('1', _session), isNull);
+    expect(await auth.refreshTokenForSession('1', _session), isNull);
+    expect(await const FlutterSecureStorage().read(key: AuthStorage.refreshTokenKey), 'refresh-B');
+  });
 
   test('concurrent prepare keeps one attempt and refuses a different session', () async {
     FlutterSecureStorage.setMockInitialValues({});
@@ -139,6 +194,57 @@ void main() {
     expect(await store.loadConfirmAttempt(42), isNull);
     expect(await store.loadPending(), isEmpty);
     expect((await store.load()).single.secret, _secret);
+    dio.close();
+  });
+
+  test('401 may retry within the original session using guarded refresh', () async {
+    final auth = _Auth();
+    final adapter = _RetrySameSession();
+    final dio = Dio(BaseOptions(baseUrl: 'https://example.invalid'))..httpClientAdapter = adapter;
+    final outcome = await EnrollmentService(auth: auth, dio: dio).disable(
+      secret: _secret, periodSeconds: 30, digits: 6, algorithm: TotpAlgorithm.sha256,
+      credentialId: 42, expectedAdminId: '1');
+    expect(outcome, DisableOutcome.disabled);
+    expect(adapter.requests, 2);
+    expect(auth.guardedRefreshes, 1);
+    expect(auth.unguardedRefreshes, 0);
+    dio.close();
+  });
+
+  test('pending, receipt and disable do not retry 401 in a replacement session', () async {
+    for (final operation in ['pending', 'receipt', 'disable']) {
+      FlutterSecureStorage.setMockInitialValues({});
+      final auth = _Auth();
+      final adapter = _SwitchAnyUnauthorized(auth);
+      final dio = Dio(BaseOptions(baseUrl: 'https://example.invalid'))..httpClientAdapter = adapter;
+      final service = EnrollmentService(auth: auth, dio: dio);
+      if (operation == 'pending') {
+        await expectLater(service.activate(_secret), throwsA(isA<EnrollmentException>()));
+      } else if (operation == 'receipt') {
+        const account = AuthAccount(id: 'admin_1', issuer: 'Test', account: '1',
+            secret: _secret, credentialId: 42);
+        expect(await service.isConfirmedCredential(42, account), isFalse);
+      } else {
+        await expectLater(service.disable(secret: _secret, periodSeconds: 30, digits: 6,
+            algorithm: TotpAlgorithm.sha256, credentialId: 42, expectedAdminId: '1'),
+            throwsA(isA<EnrollmentException>()));
+      }
+      expect(adapter.paths, hasLength(1), reason: operation);
+      expect(auth.unguardedRefreshes, 0, reason: operation);
+      expect(auth.guardedRefreshes, 0, reason: operation);
+      dio.close();
+    }
+  });
+
+  test('401 cannot resend v1 confirmation under a replacement session for the same admin', () async {
+    FlutterSecureStorage.setMockInitialValues({});
+    final auth = _Auth();
+    final adapter = _SwitchOnUnauthorized(auth);
+    final dio = Dio(BaseOptions(baseUrl: 'https://example.invalid'))..httpClientAdapter = adapter;
+    final service = EnrollmentService(auth: auth, dio: dio, useIdempotentConfirm: false);
+    await expectLater(service.activate(_secret), throwsA(isA<EnrollmentException>()));
+    expect(adapter.confirms, 1);
+    expect(auth.session, _otherSession);
     dio.close();
   });
 

@@ -1,5 +1,6 @@
 import { reactive } from 'vue'
-import { DEMO_MODE } from './config.js'
+import { DEMO_MODE, TRANSACTIONAL_AUTH } from './config.js'
+import { currentIdentity, readSession } from './auth/transactionalRuntime.js'
 import { COURSES as RAW_COURSES, USERS, MY_ADMIN_ID } from './data/mock.js'
 import { nextTick } from 'vue'
 import { llm } from './services/llmSimulator.js'
@@ -106,6 +107,7 @@ export function resetQuestionSession() {
   sessionGeneration++
   stopTfaWatch()
   tfaStatusGeneration++
+  tfaOwner = null
   Object.assign(S, { tfa: { st: 'NOT_ENABLED', until: 0 }, tfaSec: '', tfaGeneration: null,
     tfaRecoveryGeneration: null, tfaPeriod: 30, tfaKeyExpiresAt: 0, tfaBusy: false })
   uncertainSubjects.clear()
@@ -815,11 +817,18 @@ export function removeUser(id) {
      DELETE /2fa/enrollment/pending  -> hủy chờ
      GET  /2fa/events (SSE)          -> server báo ngay khi mobile xác nhận
    Poll 3s chỉ là lưới an toàn cho trường hợp SSE bị proxy chặn. */
-let tt, stopSse = null, tfaStatusGeneration = 0
+let tt, stopSse = null, tfaStatusGeneration = 0, tfaOwner = null
 const enrollmentRepo = new EnrollmentRepository()
-const currentTokens = () => new TokenLogin()
-const tfaStamp = () => ({ generation: sessionStamp(), identity: sessionIdentity(localStorage.getItem('accessToken')) })
-const tfaCurrent = stamp => sessionCurrent(stamp.generation) && stamp.identity && stamp.identity === sessionIdentity(localStorage.getItem('accessToken'))
+const currentTokens = () => TRANSACTIONAL_AUTH ? currentIdentity() : new TokenLogin()
+const tfaStamp = () => ({ generation: sessionStamp(), identity: TRANSACTIONAL_AUTH ? currentIdentity() : sessionIdentity(localStorage.getItem('accessToken')) })
+const tfaCurrent = async stamp => {
+  if (!sessionCurrent(stamp.generation) || !stamp.identity) return false
+  if (!TRANSACTIONAL_AUTH) return stamp.identity === sessionIdentity(localStorage.getItem('accessToken'))
+  try {
+    await readSession(stamp.identity)
+    return sessionCurrent(stamp.generation) && stamp.identity === currentIdentity()
+  } catch { return false }
+}
 const focusTfa = () => nextTick(() => setTimeout(() => { const h = document.getElementById('tfa-t'); if (h) { h.tabIndex = -1; h.focus({ preventScroll: true }) } }, 60))
 function stopTfaWatch() { clearInterval(tt); tt = null; if (stopSse) { stopSse(); stopSse = null } }
 function updateTfaRecovery() { S.tfaRecoveryGeneration = readEnrollments(auth.adminId)[0] ?? null }
@@ -830,7 +839,7 @@ export async function loadTfaStatus() {
   const stamp = tfaStamp(), sequence = ++tfaStatusGeneration
   updateTfaRecovery()
   const res = await enrollmentRepo.getTwoFaStatus(currentTokens())
-  if (!tfaCurrent(stamp) || sequence !== tfaStatusGeneration || !res.success) return
+  if (!await tfaCurrent(stamp) || sequence !== tfaStatusGeneration || !res.success) return
   S.tfa = { st: res.status, until: res.status === 'PENDING' ? Date.now() + (res.pendingExpiresInSeconds || 0) * 1000 : 0, credentialId: res.credentialId ?? null }
   S.now = Date.now()
   if (res.status === 'PENDING') watchTfaReal()
@@ -848,7 +857,7 @@ function watchTfaReal() {
   if (!stopSse) {
     const stamp = tfaStamp()
     stopSse = enrollmentRepo.watchTwoFaStatus(currentTokens(), {
-      onChange: () => { if (tfaCurrent(stamp)) loadTfaStatus() },
+      onChange: async () => { if (await tfaCurrent(stamp)) loadTfaStatus() },
     })
   }
 }
@@ -863,19 +872,20 @@ export async function tfaOpen() {
   S.tfaBusy = true
   try {
     const res = await enrollmentRepo.startEnrollment(currentTokens(), 30)
-    if (!tfaCurrent(stamp)) return
+    if (!await tfaCurrent(stamp)) return
     if (!res.success) {
-      if (res.status === 409) { await loadTfaStatus(); if (tfaCurrent(stamp)) toast(res.message, 'wa') }
+      if (res.status === 409) { await loadTfaStatus(); if (await tfaCurrent(stamp)) toast(res.message, 'wa') }
       else toast(res.message, 'er')
       return
     }
     S.tfaSec = res.data.secretKey
+    tfaOwner = stamp.identity
     S.tfaGeneration = res.data.generation
     S.tfaPeriod = res.data.periodSeconds || 30
     S.tfaKeyExpiresAt = Date.now() + (res.data.expiresInSeconds || 300) * 1000
     openDialog('tfa')
   } finally {
-    if (tfaCurrent(stamp)) S.tfaBusy = false
+    if (await tfaCurrent(stamp)) S.tfaBusy = false
   }
 }
 
@@ -884,6 +894,7 @@ export async function tfaStart() {
   if (useRealApi()) {
     const generation = S.tfaGeneration
     const adminId = auth.adminId, stamp = tfaStamp()
+    if (TRANSACTIONAL_AUTH && (!generation || tfaOwner !== stamp.identity || !await tfaCurrent(stamp))) return false
     // Save only the generation, before a request that may commit without a response.
     if (!rememberEnrollment(adminId, generation)) {
       toast(tr('enrollment.recoveryStorageError'), 'er')
@@ -893,7 +904,7 @@ export async function tfaStart() {
     S.tfaBusy = true
     try {
       const res = await enrollmentRepo.activateEnrollment(currentTokens(), S.tfaPeriod || 30, generation)
-      if (!tfaCurrent(stamp) || String(auth.adminId) !== String(adminId)) return false
+      if (!await tfaCurrent(stamp) || String(auth.adminId) !== String(adminId)) return false
       if (!res.success) {
         toast(res.message, 'er')
         // Never implicitly create a new generation from a stale modal.
@@ -903,6 +914,7 @@ export async function tfaStart() {
       forgetEnrollment(adminId, generation)
       updateTfaRecovery()
       S.tfaGeneration = null
+      tfaOwner = null
       S.tfaSec = ''
       S.tfa = { st: 'PENDING', until: Date.now() + (res.data.expiresInSeconds || 600) * 1000, credentialId: res.data.credentialId ?? null }
       S.now = Date.now()
@@ -912,7 +924,7 @@ export async function tfaStart() {
       focusTfa()
       return true
     } finally {
-      if (tfaCurrent(stamp)) S.tfaBusy = false
+      if (await tfaCurrent(stamp)) S.tfaBusy = false
     }
   }
   if (!auth.isAuthenticated || !auth.isDemo) return false
@@ -938,14 +950,14 @@ export async function tfaReconcile(adminId, generation) {
   S.tfaBusy = true
   try {
     const result = await enrollmentRepo.reconcileEnrollment(currentTokens(), generation)
-    if (!tfaCurrent(stamp) || String(adminId) !== String(auth.adminId)) return
+    if (!await tfaCurrent(stamp) || String(adminId) !== String(auth.adminId)) return
     if (!result.success) { toast(tr('enrollment.reconcileFailed'), 'er'); return }
     forgetEnrollment(adminId, generation)
     updateTfaRecovery()
     await loadTfaStatus()
-    if (!tfaCurrent(stamp)) return
+    if (!await tfaCurrent(stamp)) return
     toast(tr(result.outcome === 'COMMITTED' ? 'enrollment.reconcileCommitted' : 'enrollment.reconcileCancelled'), 'wa')
-  } finally { if (tfaCurrent(stamp)) S.tfaBusy = false }
+  } finally { if (await tfaCurrent(stamp)) S.tfaBusy = false }
 }
 
 export function tfaAsk() {
@@ -959,14 +971,14 @@ export async function tfaReset(credentialId) {
   if (useRealApi()) {
     const stamp = tfaStamp()
     const ok = await enrollmentRepo.cancelPendingEnrollment(currentTokens(), credentialId)
-    if (!tfaCurrent(stamp)) return
+    if (!await tfaCurrent(stamp)) return
     if (ok) {
       S.tfaSec = ''
       logKey('twoFactor.logCancelled', {}, 'wa')
     }
     // The request might race a new enrollment or time out: do not invent a status.
     await loadTfaStatus()
-    if (!tfaCurrent(stamp)) return
+    if (!await tfaCurrent(stamp)) return
     toast(ok ? tr('twoFactor.cancelled') : tr('twoFactor.cancelUnconfirmed'), ok ? 'ok' : 'wa')
     focusTfa()
     return
@@ -983,9 +995,11 @@ export function tfaDone() { if (!auth.isAuthenticated || !auth.isDemo) return; s
 export async function tfaDiscardKey(pageHide = false) {
   if (!useRealApi()) return
   const generation = S.tfaGeneration
+  const owner = TRANSACTIONAL_AUTH ? tfaOwner : currentTokens()
   S.tfaGeneration = null
+  tfaOwner = null
   S.tfaSec = ''
-  if (!generation) return
-  if (pageHide) { enrollmentRepo.cancelEnrollmentOnPageHide(currentTokens(), generation); return }
-  try { await enrollmentRepo.cancelEnrollment(currentTokens(), generation) } catch { /* bỏ qua */ }
+  if (!generation || !owner) return
+  if (pageHide) { enrollmentRepo.cancelEnrollmentOnPageHide(owner, generation); return }
+  try { await enrollmentRepo.cancelEnrollment(owner, generation) } catch { /* bỏ qua */ }
 }
