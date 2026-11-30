@@ -79,6 +79,8 @@ $string['newmessagefrom'] = 'New message from {$a}';
 $string['newgroupmessage'] = '{$a->from} in {$a->group}';
 
 // Settings.
+$string['settingschatpageicon'] = 'Message icon opens the chat page';
+$string['settingschatpageicon_desc'] = 'The message icon in the top bar opens the full-screen chat page instead of the standard Moodle messaging drawer. Turn off to keep the drawer.';
 $string['settingsrealtime'] = 'Real-time new message alerts';
 $string['settingsrealtime_desc'] = 'Show a notice and refresh the unread counter when a new message arrives. Needs Redis (see README).';
 $string['settingspollinterval'] = 'Check interval (seconds)';
@@ -99,6 +101,66 @@ $string['courseroomleave'] = 'You cannot leave a course chat room while you are 
 $string['settingscourserooms'] = 'Automatic course chat rooms';
 $string['settingscourserooms_desc'] = 'Each course gets one group chat room whose members are the people with an active enrolment. Members follow enrolment changes automatically. Turning this off keeps existing rooms but stops updating them.';
 $string['tasksynccourserooms'] = 'Sync course chat rooms with enrolments';
+
+// WebSocket.
+$string['wsstatus'] = 'WebSocket server';
+$string['wsstatus_running'] = 'Running: {$a->connections} connections from {$a->users} people, Redis channel connected: {$a->redis}.';
+$string['wsstatus_down'] = 'Not running on port {$a}. Chat still works: browsers fall back to checking for new messages every few seconds. Start it with: php public/local/nttchat/cli/ws_server.php --verbose (see the README).';
+$string['settingswsenabled'] = 'WebSocket push';
+$string['settingswsenabled_desc'] = 'Deliver new messages and "typing" signals instantly over WebSocket. Needs the server in cli/ws_server.php running (see the README); when it is not running the chat falls back to polling automatically.';
+$string['settingswsurl'] = 'Public WebSocket address';
+$string['settingswsurl_desc'] = 'Address the browser connects to, for example wss://lms.example.com/nttchat-ws behind a reverse proxy. Leave empty to use the site host with the port below (ws:// for http sites, wss:// for https).';
+$string['settingswsbind'] = 'Listen address';
+$string['settingswsbind_desc'] = '127.0.0.1 (default) accepts only the reverse proxy on the same machine. Use 0.0.0.0 to accept connections from the network directly (development only; there is no TLS).';
+$string['settingswsport'] = 'WebSocket port';
+$string['settingswsorigins'] = 'Extra allowed origins';
+$string['settingswsorigins_desc'] = 'One origin per line (for example https://lms.example.com). The site address is always allowed. Browsers from any other origin are refused, which stops other websites from using a visitor\'s session.';
+$string['settingswsmaxconn'] = 'Maximum connections';
+$string['settingswsmaxconn_desc'] = 'Per server process. The operating system limit of select() is about 1000.';
+
+// More errors.
+$string['errorconversationnotfound'] = 'Conversation not found.';
+$string['errorinvaliduser'] = 'You cannot start a chat with this person.';
+$string['errorcannotmessage'] = 'This person does not accept messages from you.';
+
+// Chat page.
+$string['chatmenuitem'] = 'Chat';
+$string['chatpagetitle'] = 'Chat';
+$string['chatsearchplaceholder'] = 'Search chats';
+$string['chatnewchat'] = 'New chat';
+$string['chatnewgroup'] = 'New group';
+$string['chattabsall'] = 'All';
+$string['chattabsdirect'] = 'Direct';
+$string['chattabsgroups'] = 'Groups';
+$string['chatnoconversations'] = 'No chats yet. Start one with the pencil button.';
+$string['chatnomatches'] = 'No chat matches your search.';
+$string['chatemptytitle'] = 'Your messages';
+$string['chatemptytext'] = 'Pick a chat on the left or start a new one.';
+$string['chatplaceholder'] = 'Write a message';
+$string['chatsend'] = 'Send';
+$string['chattyping'] = '{$a} is typing';
+$string['chattypingmany'] = 'Several people are typing';
+$string['chatonline'] = 'Online';
+$string['chatlive'] = 'Live';
+$string['chatreconnecting'] = 'Reconnecting';
+$string['chatdelayed'] = 'Live updates are off, so this page refreshes every few seconds.';
+$string['chatpolling'] = 'Auto-refresh';
+$string['chatloadolder'] = 'Earlier messages';
+$string['chatnomessages'] = 'No messages yet. Say hello!';
+$string['chatsendfailed'] = 'Not sent. Click to retry.';
+$string['chatdetails'] = 'Details';
+$string['chattoday'] = 'Today';
+$string['chatyesterday'] = 'Yesterday';
+$string['chatstartchat'] = 'Start a chat';
+$string['chatback'] = 'Back';
+$string['chatyou'] = 'You';
+$string['chatmanagegroups'] = 'Manage groups';
+$string['chatpicker'] = 'Search people';
+$string['chatpickerempty'] = 'Type a name to search.';
+$string['chatloaderror'] = 'Could not load. Try again.';
+$string['chatretry'] = 'Retry';
+$string['chatgroupdetails'] = 'Group details';
+$string['chatconversationmuted'] = 'Muted';
 
 // Privacy.
 $string['privacy:metadata'] = 'The plugin stores no personal data of its own. Group chats are kept by the core messaging system. Short-lived new-message alerts (sender, a preview of up to 120 characters) are held in Redis for at most one day.';

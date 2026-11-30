@@ -79,6 +79,8 @@ $string['newmessagefrom'] = 'Tin nhắn mới từ {$a}';
 $string['newgroupmessage'] = '{$a->from} trong {$a->group}';
 
 // Cài đặt.
+$string['settingschatpageicon'] = 'Biểu tượng tin nhắn mở trang chat';
+$string['settingschatpageicon_desc'] = 'Biểu tượng tin nhắn ở thanh trên mở trang chat toàn màn hình thay cho ngăn kéo tin nhắn của Moodle. Tắt để giữ ngăn kéo.';
 $string['settingsrealtime'] = 'Báo tin nhắn mới theo thời gian thực';
 $string['settingsrealtime_desc'] = 'Hiện thông báo và cập nhật số tin chưa đọc khi có tin mới. Cần Redis (xem README).';
 $string['settingspollinterval'] = 'Chu kỳ kiểm tra (giây)';
@@ -99,6 +101,66 @@ $string['courseroomleave'] = 'Bạn không rời được phòng chat của kho�
 $string['settingscourserooms'] = 'Phòng chat tự động theo khoá học';
 $string['settingscourserooms_desc'] = 'Mỗi khoá học có một phòng chat nhóm, thành viên là những người đang ghi danh còn hiệu lực. Thành viên tự đổi theo ghi danh. Tắt đi thì giữ nguyên các phòng đã có nhưng không cập nhật nữa.';
 $string['tasksynccourserooms'] = 'Đồng bộ phòng chat khoá học với danh sách ghi danh';
+
+// WebSocket.
+$string['wsstatus'] = 'Máy chủ WebSocket';
+$string['wsstatus_running'] = 'Đang chạy: {$a->connections} kết nối từ {$a->users} người, đã nối kênh Redis: {$a->redis}.';
+$string['wsstatus_down'] = 'Chưa chạy ở cổng {$a}. Chat vẫn hoạt động: trình duyệt tự quay về kiểm tra tin mới vài giây một lần. Bật bằng: php public/local/nttchat/cli/ws_server.php --verbose (xem README).';
+$string['settingswsenabled'] = 'Đẩy tin bằng WebSocket';
+$string['settingswsenabled_desc'] = 'Gửi tin mới và tín hiệu "đang gõ" tức thì qua WebSocket. Cần chạy máy chủ ở cli/ws_server.php (xem README); khi máy chủ không chạy, chat tự quay về kiểm tra định kỳ.';
+$string['settingswsurl'] = 'Địa chỉ WebSocket công khai';
+$string['settingswsurl_desc'] = 'Địa chỉ trình duyệt dùng để nối, ví dụ wss://lms.example.com/nttchat-ws khi đứng sau reverse proxy. Để trống sẽ dùng tên máy của site với cổng bên dưới (ws:// cho site http, wss:// cho site https).';
+$string['settingswsbind'] = 'Địa chỉ lắng nghe';
+$string['settingswsbind_desc'] = '127.0.0.1 (mặc định) chỉ nhận reverse proxy chạy cùng máy. Dùng 0.0.0.0 để nhận kết nối trực tiếp từ mạng (chỉ dùng khi phát triển, không có TLS).';
+$string['settingswsport'] = 'Cổng WebSocket';
+$string['settingswsorigins'] = 'Origin được phép thêm';
+$string['settingswsorigins_desc'] = 'Mỗi dòng một origin (ví dụ https://lms.example.com). Địa chỉ site luôn được phép. Trình duyệt từ origin khác bị từ chối, nhờ vậy trang web lạ không dùng được phiên đăng nhập của người đang truy cập.';
+$string['settingswsmaxconn'] = 'Số kết nối tối đa';
+$string['settingswsmaxconn_desc'] = 'Cho mỗi tiến trình máy chủ. Giới hạn của select() trên hệ điều hành là khoảng 1000.';
+
+// Thêm lỗi.
+$string['errorconversationnotfound'] = 'Không tìm thấy hội thoại.';
+$string['errorinvaliduser'] = 'Bạn không thể bắt đầu chat với người này.';
+$string['errorcannotmessage'] = 'Người này không nhận tin nhắn từ bạn.';
+
+// Trang chat.
+$string['chatmenuitem'] = 'Chat';
+$string['chatpagetitle'] = 'Chat';
+$string['chatsearchplaceholder'] = 'Tìm cuộc trò chuyện';
+$string['chatnewchat'] = 'Chat mới';
+$string['chatnewgroup'] = 'Nhóm mới';
+$string['chattabsall'] = 'Tất cả';
+$string['chattabsdirect'] = 'Cá nhân';
+$string['chattabsgroups'] = 'Nhóm';
+$string['chatnoconversations'] = 'Chưa có cuộc trò chuyện nào. Bấm nút bút chì để bắt đầu.';
+$string['chatnomatches'] = 'Không có cuộc trò chuyện nào khớp.';
+$string['chatemptytitle'] = 'Tin nhắn của bạn';
+$string['chatemptytext'] = 'Chọn một cuộc trò chuyện ở bên trái hoặc bắt đầu cuộc mới.';
+$string['chatplaceholder'] = 'Nhập tin nhắn';
+$string['chatsend'] = 'Gửi';
+$string['chattyping'] = '{$a} đang nhập';
+$string['chattypingmany'] = 'Nhiều người đang nhập';
+$string['chatonline'] = 'Đang online';
+$string['chatlive'] = 'Trực tiếp';
+$string['chatreconnecting'] = 'Đang nối lại';
+$string['chatdelayed'] = 'Chưa bật cập nhật trực tiếp nên trang tự làm mới vài giây một lần.';
+$string['chatpolling'] = 'Tự làm mới';
+$string['chatloadolder'] = 'Tin cũ hơn';
+$string['chatnomessages'] = 'Chưa có tin nhắn. Hãy chào một câu!';
+$string['chatsendfailed'] = 'Chưa gửi được. Bấm để thử lại.';
+$string['chatdetails'] = 'Thông tin';
+$string['chattoday'] = 'Hôm nay';
+$string['chatyesterday'] = 'Hôm qua';
+$string['chatstartchat'] = 'Bắt đầu chat';
+$string['chatback'] = 'Quay lại';
+$string['chatyou'] = 'Bạn';
+$string['chatmanagegroups'] = 'Quản lý nhóm';
+$string['chatpicker'] = 'Tìm người';
+$string['chatpickerempty'] = 'Gõ tên để tìm.';
+$string['chatloaderror'] = 'Không tải được. Hãy thử lại.';
+$string['chatretry'] = 'Thử lại';
+$string['chatgroupdetails'] = 'Thông tin nhóm';
+$string['chatconversationmuted'] = 'Đã tắt thông báo';
 
 // Quyền riêng tư.
 $string['privacy:metadata'] = 'Plugin không lưu dữ liệu cá nhân của riêng nó. Nhóm chat do hệ thống nhắn tin của lõi lưu. Thông báo tin mới tạm thời (người gửi, đoạn xem trước tối đa 120 ký tự) chỉ nằm trong Redis tối đa một ngày.';

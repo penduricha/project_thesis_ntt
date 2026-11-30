@@ -17,6 +17,10 @@
 namespace local_nttchat;
 
 use core\hook\output\before_footer_html_generation;
+use core\output\pix_icon;
+use core\url;
+use core_user\hook\extend_user_menu;
+use local_nttchat\ws\endpoint;
 
 defined('MOODLE_INTERNAL') || die();
 
@@ -32,7 +36,8 @@ class hook_callbacks {
     public const DEFAULT_INTERVAL = 4;
 
     /**
-     * Nạp JS nhận tin mới. Không làm gì nếu: chưa đăng nhập / khách, tắt nhắn tin, tắt realtime, chưa cấu hình Redis.
+     * Nạp JS: (1) biểu tượng tin nhắn mở trang chat mới; (2) nhận tin mới theo thời gian thực.
+     * Không làm gì nếu: chưa đăng nhập / khách, tắt nhắn tin; riêng (2) còn cần bật realtime và đã cấu hình Redis.
      *
      * Chỉ kiểm tra cấu hình, KHÔNG kết nối Redis ở đây để trang tải không bị chậm khi Redis hỏng.
      *
@@ -42,9 +47,20 @@ class hook_callbacks {
         global $CFG, $PAGE, $USER;
         if (
             during_initial_install() || !isloggedin() || isguestuser() || empty($CFG->messaging)
-            || !get_config('local_nttchat', 'realtime') || !redis_store::is_configured()
             || in_array($PAGE->pagelayout, ['embedded', 'frametop', 'popup', 'print'], true)
         ) {
+            return;
+        }
+        // Biểu tượng tin nhắn ở thanh trên mở trang chat mới. Không cần Redis: khi không có WebSocket trang chat tự polling.
+        if (
+            get_config('local_nttchat', 'chatpageicon') !== '0'
+            && has_capability('local/nttchat:creategroup', \context_system::instance())
+        ) {
+            $PAGE->requires->js_call_amd('local_nttchat/navicon', 'init', [[
+                'url' => (new url('/local/nttchat/chat.php'))->out(false),
+            ]]);
+        }
+        if (!get_config('local_nttchat', 'realtime') || !redis_store::is_configured()) {
             return;
         }
         $interval = (int) get_config('local_nttchat', 'pollinterval');
@@ -53,6 +69,38 @@ class hook_callbacks {
         $PAGE->requires->js_call_amd('local_nttchat/realtime', 'init', [[
             'interval' => $interval,
             'userid' => (int) $USER->id,
+            'ws' => endpoint::is_enabled(),
         ]]);
+    }
+
+    /**
+     * Thêm mục "Chat" vào menu người dùng (dưới tên ở góc phải thanh trên), mở trang chat toàn màn hình.
+     *
+     * @param extend_user_menu $hook
+     */
+    public static function extend_user_menu(extend_user_menu $hook): void {
+        global $CFG;
+        if (!isloggedin() || isguestuser() || empty($CFG->messaging)) {
+            return;
+        }
+        if (!has_capability('local/nttchat:creategroup', \context_system::instance())) {
+            return;
+        }
+        $url = new url('/local/nttchat/chat.php');
+        $title = get_string('chatmenuitem', 'local_nttchat');
+        if (method_exists($hook, 'add_menu_item')) {
+            // Moodle 5.3 trở lên.
+            $hook->add_menu_item(new \core_user\output\user_action_menu\link($url, $title, null, new pix_icon('t/message', '')));
+            return;
+        }
+        // Moodle 5.0 - 5.2: mục menu là đối tượng đơn giản.
+        $hook->add_navitem((object) [
+            'itemtype' => 'link',
+            'url' => $url,
+            'title' => $title,
+            'titleidentifier' => 'chatmenuitem,local_nttchat',
+            'pix' => 't/message',
+            'pixicon' => 't/message',
+        ]);
     }
 }

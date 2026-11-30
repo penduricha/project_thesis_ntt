@@ -14,11 +14,13 @@
 // along with Moodle.  If not, see <http://www.gnu.org/licenses/>.
 
 /**
- * Báo tin nhắn mới: hỏi hộp thư Redis của người dùng theo chu kỳ, hiện thông báo bấm được để mở chat
- * và cập nhật số hội thoại chưa đọc trên thanh trên.
+ * Báo tin nhắn mới: hiện thông báo bấm được để mở chat và cập nhật số hội thoại chưa đọc trên thanh trên.
  *
- * Mỗi lần hỏi "không có gì mới" chỉ tốn một lệnh Redis phía máy chủ (không đụng MariaDB). Tab bị ẩn thì tạm dừng
- * hỏi và hỏi ngay khi tab hiện lại, nên nhiều tab mở nền không làm tăng tải.
+ * Hai chế độ:
+ * - WebSocket đang nối (local_nttchat/socket): máy chủ ĐẨY sự kiện xuống, trình duyệt chỉ hỏi hộp thư Redis ngay khi
+ *   có sự kiện (để lấy số chưa đọc chính xác) và một nhịp an toàn mỗi phút.
+ * - WebSocket tắt / đứt: quay về hỏi hộp thư Redis theo chu kỳ. Mỗi lần hỏi "không có gì mới" chỉ tốn một lệnh Redis
+ *   phía máy chủ (không đụng MariaDB). Tab bị ẩn thì tạm dừng hỏi và hỏi ngay khi tab hiện lại.
  *
  * @module     local_nttchat/realtime
  * @copyright  2026 NTTU
@@ -30,6 +32,7 @@ import Log from 'core/log';
 import {add as addToast} from 'core/toast';
 import {getString} from 'core/str';
 import * as DrawerHelper from 'core_message/message_drawer_helper';
+import * as Socket from 'local_nttchat/socket';
 
 /** Số thông báo tối đa hiện cùng lúc sau một lần hỏi (phần còn lại gộp vào thông báo cuối). */
 const MAX_TOASTS = 3;
@@ -39,6 +42,9 @@ const MAX_BACKOFF = 60;
 
 /** Chờ khi máy chủ báo Redis không dùng được (giây): hỏi lại thưa để biết khi Redis sống lại. */
 const UNAVAILABLE_WAIT = 60;
+
+/** Khi WebSocket đang nối: nhịp hỏi an toàn (giây) phòng một sự kiện bị lỡ. */
+const SAFETY_WAIT = 60;
 
 const SELECTORS = {
     COUNT_REGION: '[data-region="popover-region-messages"] [data-region="count-container"]',
@@ -52,6 +58,9 @@ let timer = null;
 let failures = 0;
 let busy = false;
 let intervalMs = 4000;
+let wsOpen = false;
+let userId = 0;
+let soonTimer = null;
 
 /**
  * Thoát ký tự HTML (nội dung toast được dựng bằng HTML thô).
@@ -76,6 +85,11 @@ const isConversationOpen = (conversationId) => {
     if (document.hidden) {
         return false;
     }
+    // Trang chat toàn màn hình đang hiện đúng hội thoại này.
+    const app = document.querySelector('[data-region="nttchat-app"]');
+    if (app && Number(app.dataset.activeConversation) === Number(conversationId)) {
+        return true;
+    }
     const drawer = document.querySelector(SELECTORS.DRAWER);
     if (!drawer || drawer.getClientRects().length === 0) {
         return false;
@@ -90,7 +104,7 @@ const isConversationOpen = (conversationId) => {
  *
  * @param {Number} count
  */
-const updateUnreadBadge = async(count) => {
+export const updateUnreadBadge = async(count) => {
     if (count < 0) {
         return;
     }
@@ -110,6 +124,25 @@ const updateUnreadBadge = async(count) => {
         }
         container.classList.toggle('hidden', count === 0);
     });
+};
+
+/**
+ * Hỏi lại số hội thoại chưa đọc rồi ghi lên thanh trên (trang chat gọi sau khi đánh dấu đã đọc).
+ */
+export const refreshUnread = async(forUser = 0) => {
+    const id = Number(forUser) || userId;
+    if (!id) {
+        return;
+    }
+    try {
+        const count = await Ajax.call([{
+            methodname: 'core_message_get_unread_conversations_count',
+            args: {useridto: id},
+        }], true, true, true)[0];
+        await updateUnreadBadge(Number(count));
+    } catch (error) {
+        Log.debug(`local_nttchat: không hỏi được số chưa đọc: ${error && error.message ? error.message : error}`);
+    }
 };
 
 /**
@@ -217,7 +250,36 @@ const tick = async() => {
     busy = true;
     const wait = await poll();
     busy = false;
-    schedule(wait);
+    schedule(wsOpen ? Math.max(wait, SAFETY_WAIT) : wait);
+};
+
+/**
+ * Hỏi hộp thư ngay (sau một khoảng trễ ngắn để gộp nhiều sự kiện liên tiếp thành một lần hỏi).
+ */
+const pollSoon = () => {
+    clearTimeout(soonTimer);
+    soonTimer = setTimeout(async() => {
+        if (busy) {
+            pollSoon();
+            return;
+        }
+        busy = true;
+        const wait = await poll();
+        busy = false;
+        schedule(wsOpen ? Math.max(wait, SAFETY_WAIT) : wait);
+    }, 150);
+};
+
+/**
+ * Sự kiện từ WebSocket. Chỉ tin có "id" (có mục trong hộp thư) mới cần hỏi; tin của chính mình (cờ mine) hay của hội
+ * thoại đã tắt thông báo (cờ silent) không có id nên không báo gì ở đây (trang chat tự xử lý).
+ *
+ * @param {Object} event
+ */
+const onSocketMessage = (event) => {
+    if (event.id) {
+        pollSoon();
+    }
 };
 
 /**
@@ -225,12 +287,15 @@ const tick = async() => {
  *
  * @param {Object} config
  * @param {Number} config.interval Chu kỳ hỏi (giây).
+ * @param {Number} config.userid
+ * @param {Boolean} config.ws Bật WebSocket.
  */
-export const init = ({interval}) => {
+export const init = ({interval, userid, ws}) => {
     if (started) {
         return;
     }
     started = true;
+    userId = Number(userid) || 0;
     intervalMs = Math.max(2, Number(interval) || 4) * 1000;
     document.addEventListener('click', onClick);
     document.addEventListener('visibilitychange', () => {
@@ -239,4 +304,19 @@ export const init = ({interval}) => {
         }
     });
     schedule(0);
+    if (ws) {
+        Socket.on('message', onSocketMessage);
+        Socket.onStatus((state) => {
+            const open = state === 'open';
+            if (open === wsOpen) {
+                return;
+            }
+            wsOpen = open;
+            // Vừa nối (hoặc vừa mất kết nối): hỏi ngay để bù tin lỡ trong lúc chưa có WebSocket.
+            if (!busy) {
+                schedule(0);
+            }
+        });
+        Socket.start();
+    }
 };

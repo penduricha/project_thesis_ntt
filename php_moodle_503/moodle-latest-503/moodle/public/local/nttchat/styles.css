@@ -31,3 +31,1104 @@
     text-align: start;
     cursor: pointer;
 }
+
+/* =====================================================================================================================
+ * Trang chat toàn màn hình (chat.php): danh sách hội thoại bên trái, khung chat bên phải, bảng chi tiết bên phải nữa.
+ * Màu, bo góc lấy từ biến của theme ntt (--ntt-*), không có thì rơi về biến Bootstrap; không dùng :active.
+ * ===================================================================================================================== */
+.nttchat-app {
+    --nc-primary: var(--ntt-primary, var(--bs-primary, #004b87));
+    --nc-primary-soft: var(--ntt-primary-soft, rgba(0, 75, 135, .1));
+    --nc-on-soft: var(--ntt-on-primary-soft, var(--nc-primary));
+    --nc-text: var(--bs-body-color, #1b2a41);
+    --nc-muted: var(--bs-secondary-color, #5b6b82);
+    --nc-border: var(--bs-border-color, #dde3ea);
+    --nc-bg: var(--bs-body-bg, #fff);
+    --nc-soft: var(--bs-tertiary-bg, #f1f4f8);
+    --nc-danger: var(--ntt-danger, var(--bs-danger, #dc3545));
+    --nc-online: var(--ntt-success, #198754);
+    --nc-side: 340px;
+    /* Cao một bong bóng một dòng (padding 8px x2 + dòng 1.45 x cỡ chữ .95rem): avatar trong khung chat cao bằng chừng đó. */
+    --nc-bubble-h: calc(1.3775rem + 16px);
+    --nc-details: 300px;
+
+    display: grid;
+    grid-template-columns: var(--nc-side) minmax(0, 1fr);
+    height: clamp(520px, calc(100dvh - 124px), 960px);
+    overflow: hidden;
+    border: 1px solid var(--nc-border);
+    border-radius: 16px;
+    background: var(--nc-bg);
+    color: var(--nc-text);
+    box-shadow: 0 1px 2px rgba(0, 30, 60, .04), 0 8px 24px rgba(0, 30, 60, .06);
+}
+
+/* Trang chat là một ứng dụng chiếm gần hết màn hình: bỏ tiêu đề trang và thẻ trắng bao quanh của theme (tiêu đề h1 có trong cột trái). */
+body.nttchat-app-page #page-header {
+    display: none;
+}
+
+body.nttchat-app-page #topofscroll.main-inner {
+    padding: 0;
+    border-radius: 0;
+    background: transparent;
+    box-shadow: none;
+}
+
+body.nttchat-app-page #page.drawers {
+    padding-top: 16px;
+}
+
+.nttchat-app *,
+.nttchat-app *::before,
+.nttchat-app *::after {
+    box-sizing: border-box;
+}
+
+.nttchat-app [hidden] {
+    display: none !important;
+}
+
+/* ---- Ảnh đại diện ---- */
+.nttchat-app .nttchat-avatar {
+    position: relative;
+    display: inline-grid;
+    flex: none;
+    place-items: center;
+    width: 44px;
+    height: 44px;
+    border-radius: 50%;
+    background: hsl(var(--h, 210) 60% 90%);
+    color: hsl(var(--h, 210) 50% 26%);
+    font-size: .95rem;
+    font-weight: 600;
+    line-height: 1;
+    user-select: none;
+}
+
+.nttchat-app .nttchat-avatar img {
+    width: 100%;
+    height: 100%;
+    border-radius: 50%;
+    object-fit: cover;
+}
+
+.nttchat-app .nttchat-avatar--s {
+    width: 28px;
+    height: 28px;
+    font-size: .68rem;
+}
+
+/* Trong khung chat: avatar cao bằng bong bóng một dòng, nên cùng hàng (đỉnh và đáy trùng nhau); bong bóng nhiều dòng thì
+   avatar căn theo đáy bong bóng như các app nhắn tin. */
+.nttchat-app .nttchat-msg__row > .nttchat-avatar--s {
+    width: var(--nc-bubble-h);
+    height: var(--nc-bubble-h);
+    font-size: .8rem;
+}
+
+.nttchat-app .nttchat-avatar--l {
+    width: 76px;
+    height: 76px;
+    font-size: 1.5rem;
+}
+
+.nttchat-app .nttchat-avatar svg {
+    width: 52%;
+    height: 52%;
+}
+
+.nttchat-app .nttchat-avatar.is-gap {
+    background: none;
+}
+
+.nttchat-app .nttchat-presence {
+    position: absolute;
+    right: 0;
+    bottom: 0;
+    width: 12px;
+    height: 12px;
+    border: 2px solid var(--nc-bg);
+    border-radius: 50%;
+    background: var(--nc-online);
+}
+
+/* ---- Nút biểu tượng ---- */
+.nttchat-app .nttchat-iconbtn {
+    display: inline-grid;
+    flex: none;
+    place-items: center;
+    width: 36px;
+    height: 36px;
+    padding: 0;
+    border: 0;
+    border-radius: 50%;
+    background: transparent;
+    color: var(--nc-muted);
+    cursor: pointer;
+    transition: background-color .15s, color .15s;
+}
+
+.nttchat-app .nttchat-iconbtn--sm {
+    width: 28px;
+    height: 28px;
+}
+
+.nttchat-app .nttchat-iconbtn:hover {
+    background: var(--nc-soft);
+    color: var(--nc-text);
+}
+
+.nttchat-app .nttchat-iconbtn:focus-visible,
+.nttchat-app .nttchat-item:focus-visible,
+.nttchat-app .nttchat-send:focus-visible,
+.nttchat-app .nttchat-tabs button:focus-visible,
+.nttchat-app .nttchat-picker__row:focus-visible {
+    outline: 2px solid var(--nc-primary);
+    outline-offset: -2px;
+}
+
+.nttchat-app .nttchat-back {
+    display: none;
+}
+
+/* ---- Cột trái ---- */
+.nttchat-app .nttchat-side {
+    display: flex;
+    min-width: 0;
+    min-height: 0;
+    flex-direction: column;
+    border-right: 1px solid var(--nc-border);
+    background: var(--nc-bg);
+}
+
+.nttchat-app .nttchat-side__head {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 16px 12px 8px 20px;
+}
+
+.nttchat-app .nttchat-side__title {
+    /* Không co lại: chip trạng thái bên cạnh mới là phần nhường chỗ, nếu không "Chat" bị cắt thành "C..". */
+    flex: 0 0 auto;
+    margin: 0;
+    font-size: 1.35rem;
+    font-weight: 700;
+    letter-spacing: -.01em;
+    white-space: nowrap;
+}
+
+.nttchat-app .nttchat-side__head .nttchat-conn {
+    min-width: 0;
+    margin-right: auto;
+}
+
+.nttchat-app .nttchat-side__head .nttchat-conn > span {
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.nttchat-app .nttchat-side__actions {
+    display: flex;
+    gap: 2px;
+}
+
+.nttchat-app .nttchat-conn {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 3px 9px;
+    border-radius: 999px;
+    background: var(--nc-soft);
+    color: var(--nc-muted);
+    font-size: .72rem;
+    font-weight: 500;
+    white-space: nowrap;
+}
+
+.nttchat-app .nttchat-conn__dot {
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    background: var(--nc-muted);
+}
+
+.nttchat-app .nttchat-conn[data-state="live"] .nttchat-conn__dot {
+    background: var(--nc-online);
+}
+
+.nttchat-app .nttchat-conn[data-state="wait"] .nttchat-conn__dot {
+    background: #d99a00;
+    animation: nttchat-pulse 1.2s ease-in-out infinite;
+}
+
+@keyframes nttchat-pulse {
+    50% {
+        opacity: .3;
+    }
+}
+
+.nttchat-app .nttchat-search {
+    position: relative;
+    margin: 4px 16px 10px;
+    color: var(--nc-muted);
+}
+
+.nttchat-app .nttchat-search svg {
+    position: absolute;
+    top: 50%;
+    left: 12px;
+    transform: translateY(-50%);
+    pointer-events: none;
+}
+
+.nttchat-app .nttchat-search input {
+    width: 100%;
+    height: 40px;
+    padding: 0 14px 0 38px;
+    border: 1px solid transparent;
+    border-radius: 999px;
+    background: var(--nc-soft);
+    color: var(--nc-text);
+    font-size: .92rem;
+    outline: 0;
+    transition: border-color .15s, background-color .15s;
+}
+
+.nttchat-app .nttchat-search input:focus {
+    border-color: var(--nc-primary);
+    background: var(--nc-bg);
+}
+
+.nttchat-app .nttchat-tabs {
+    display: flex;
+    gap: 6px;
+    padding: 0 16px 8px;
+}
+
+.nttchat-app .nttchat-tabs button {
+    padding: 5px 14px;
+    border: 0;
+    border-radius: 999px;
+    background: transparent;
+    color: var(--nc-muted);
+    font-size: .85rem;
+    font-weight: 600;
+    cursor: pointer;
+    transition: background-color .15s, color .15s;
+}
+
+.nttchat-app .nttchat-tabs button:hover {
+    background: var(--nc-soft);
+}
+
+.nttchat-app .nttchat-tabs button.is-active {
+    background: var(--nc-primary-soft);
+    color: var(--nc-on-soft);
+}
+
+.nttchat-app .nttchat-list {
+    flex: 1;
+    min-height: 0;
+    margin: 0;
+    padding: 2px 8px;
+    overflow-y: auto;
+    list-style: none;
+    overscroll-behavior: contain;
+}
+
+.nttchat-app .nttchat-list__state {
+    padding: 0 20px;
+    color: var(--nc-muted);
+    font-size: .9rem;
+    text-align: center;
+}
+
+.nttchat-app .nttchat-list__state:not(:empty) {
+    padding-top: 24px;
+    padding-bottom: 24px;
+}
+
+.nttchat-app .nttchat-side__foot {
+    display: block;
+    padding: 12px 20px;
+    border-top: 1px solid var(--nc-border);
+    color: var(--nc-on-soft);
+    font-size: .88rem;
+    font-weight: 600;
+    text-align: center;
+    text-decoration: none;
+}
+
+.nttchat-app .nttchat-side__foot:hover {
+    background: var(--nc-soft);
+}
+
+.nttchat-app .nttchat-item {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    width: 100%;
+    padding: 10px;
+    border: 0;
+    border-radius: 12px;
+    background: transparent;
+    color: inherit;
+    text-align: start;
+    cursor: pointer;
+    transition: background-color .12s;
+}
+
+.nttchat-app .nttchat-item:hover {
+    background: var(--nc-soft);
+}
+
+.nttchat-app .nttchat-item.is-active,
+.nttchat-app .nttchat-item.is-active:hover {
+    background: var(--nc-primary-soft);
+}
+
+.nttchat-app .nttchat-item__body {
+    display: flex;
+    min-width: 0;
+    flex: 1;
+    flex-direction: column;
+    gap: 3px;
+}
+
+.nttchat-app .nttchat-item__top,
+.nttchat-app .nttchat-item__bottom {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+}
+
+.nttchat-app .nttchat-item__name {
+    min-width: 0;
+    overflow: hidden;
+    font-size: .95rem;
+    font-weight: 600;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.nttchat-app .nttchat-item__time {
+    flex: none;
+    color: var(--nc-muted);
+    font-size: .74rem;
+}
+
+.nttchat-app .nttchat-item__preview {
+    min-width: 0;
+    overflow: hidden;
+    color: var(--nc-muted);
+    font-size: .85rem;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.nttchat-app .nttchat-item__preview.is-typing {
+    color: var(--nc-on-soft);
+    font-style: italic;
+}
+
+.nttchat-app .nttchat-item.is-unread .nttchat-item__name {
+    font-weight: 700;
+}
+
+.nttchat-app .nttchat-item.is-unread .nttchat-item__preview {
+    color: var(--nc-text);
+    font-weight: 600;
+}
+
+.nttchat-app .nttchat-item.is-unread .nttchat-item__time {
+    color: var(--nc-on-soft);
+    font-weight: 600;
+}
+
+.nttchat-app .nttchat-badge {
+    flex: none;
+    min-width: 20px;
+    padding: 2px 6px;
+    border-radius: 999px;
+    background: var(--nc-primary);
+    color: #fff;
+    font-size: .72rem;
+    font-weight: 700;
+    line-height: 1.2;
+    text-align: center;
+}
+
+.nttchat-app .nttchat-badge.is-muted {
+    background: var(--nc-muted);
+}
+
+/* ---- Khung chính ---- */
+.nttchat-app .nttchat-main {
+    position: relative;
+    display: flex;
+    min-width: 0;
+    min-height: 0;
+    background: var(--nc-bg);
+}
+
+.nttchat-app .nttchat-empty {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    padding: 32px;
+    color: var(--nc-muted);
+    text-align: center;
+}
+
+.nttchat-app .nttchat-empty svg {
+    color: var(--nc-primary);
+    opacity: .75;
+}
+
+.nttchat-app .nttchat-empty h2 {
+    margin: 10px 0 0;
+    color: var(--nc-text);
+    font-size: 1.25rem;
+    font-weight: 700;
+}
+
+.nttchat-app .nttchat-empty p {
+    max-width: 34ch;
+    margin: 0;
+}
+
+.nttchat-app .nttchat-conv {
+    position: relative;
+    display: flex;
+    min-width: 0;
+    min-height: 0;
+    flex: 1;
+    flex-direction: column;
+}
+
+.nttchat-app .nttchat-conv__head {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 10px 16px;
+    border-bottom: 1px solid var(--nc-border);
+    background: var(--nc-bg);
+}
+
+.nttchat-app .nttchat-conv__title {
+    display: flex;
+    min-width: 0;
+    flex: 1;
+    flex-direction: column;
+    line-height: 1.25;
+}
+
+.nttchat-app .nttchat-conv__title strong {
+    overflow: hidden;
+    font-size: 1rem;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.nttchat-app .nttchat-conv__title span {
+    color: var(--nc-muted);
+    font-size: .8rem;
+}
+
+.nttchat-app .nttchat-conv__title span.is-online {
+    color: var(--nc-online);
+}
+
+.nttchat-app .nttchat-conv__title span.is-typing {
+    color: var(--nc-on-soft);
+    font-style: italic;
+}
+
+.nttchat-app .nttchat-msgs {
+    display: flex;
+    min-height: 0;
+    flex: 1;
+    flex-direction: column;
+    padding: 16px 20px 8px;
+    overflow-y: auto;
+    background: var(--nc-bg);
+    overscroll-behavior: contain;
+    scroll-behavior: auto;
+}
+
+.nttchat-app .nttchat-msgs:focus-visible {
+    outline: 0;
+}
+
+.nttchat-app .nttchat-hello {
+    margin: auto;
+    padding: 24px;
+    color: var(--nc-muted);
+    text-align: center;
+}
+
+.nttchat-app .nttchat-older {
+    align-self: center;
+    margin-bottom: 8px;
+    padding: 5px 14px;
+    border: 1px solid var(--nc-border);
+    border-radius: 999px;
+    background: var(--nc-bg);
+    color: var(--nc-on-soft);
+    font-size: .82rem;
+    font-weight: 600;
+    cursor: pointer;
+}
+
+.nttchat-app .nttchat-older:hover {
+    background: var(--nc-soft);
+}
+
+.nttchat-app .nttchat-day {
+    display: flex;
+    justify-content: center;
+    margin: 14px 0 8px;
+}
+
+.nttchat-app .nttchat-day span {
+    padding: 3px 12px;
+    border-radius: 999px;
+    background: var(--nc-soft);
+    color: var(--nc-muted);
+    font-size: .74rem;
+    font-weight: 600;
+}
+
+.nttchat-app .nttchat-msg {
+    margin-top: 2px;
+}
+
+.nttchat-app .nttchat-msg.is-first {
+    margin-top: 12px;
+}
+
+.nttchat-app .nttchat-msg__row {
+    display: flex;
+    align-items: flex-end;
+    gap: 8px;
+}
+
+.nttchat-app .nttchat-msg.is-mine .nttchat-msg__row {
+    justify-content: flex-end;
+}
+
+.nttchat-app .nttchat-msg__col {
+    display: flex;
+    min-width: 0;
+    max-width: min(68%, 560px);
+    flex-direction: column;
+    align-items: flex-start;
+}
+
+.nttchat-app .nttchat-msg.is-mine .nttchat-msg__col {
+    align-items: flex-end;
+}
+
+.nttchat-app .nttchat-msg__who {
+    margin: 0 0 3px 12px;
+    color: var(--nc-muted);
+    font-size: .74rem;
+    font-weight: 600;
+}
+
+.nttchat-app .nttchat-bubble {
+    padding: 8px 14px;
+    border-radius: 18px;
+    background: var(--nc-soft);
+    color: var(--nc-text);
+    font-size: .95rem;
+    line-height: 1.45;
+    overflow-wrap: anywhere;
+    white-space: pre-wrap;
+}
+
+.nttchat-app .nttchat-bubble p {
+    margin: 0;
+}
+
+.nttchat-app .nttchat-bubble p + p {
+    margin-top: 6px;
+}
+
+.nttchat-app .nttchat-bubble a {
+    color: inherit;
+    text-decoration: underline;
+}
+
+.nttchat-app .nttchat-bubble img {
+    max-width: 100%;
+    height: auto;
+    border-radius: 10px;
+}
+
+.nttchat-app .nttchat-msg.is-theirs .nttchat-bubble {
+    /* Nền của theme gần trùng màu nền khung chat nên lấy một tông xám nhạt tính từ chính màu nền để bong bóng luôn nhìn rõ. */
+    background: #e9eef5;
+    background: color-mix(in srgb, var(--nc-text) 8%, var(--nc-bg));
+}
+
+.nttchat-app .nttchat-msg.is-mine .nttchat-bubble {
+    background: var(--nc-primary);
+    color: #fff;
+}
+
+/* Cụm tin liền nhau: góc phía người gửi vuông bớt để bong bóng nối liền nhau. */
+.nttchat-app .nttchat-msg.is-theirs:not(.is-first) .nttchat-bubble {
+    border-top-left-radius: 6px;
+}
+
+.nttchat-app .nttchat-msg.is-theirs:not(.is-last) .nttchat-bubble {
+    border-bottom-left-radius: 6px;
+}
+
+.nttchat-app .nttchat-msg.is-mine:not(.is-first) .nttchat-bubble {
+    border-top-right-radius: 6px;
+}
+
+.nttchat-app .nttchat-msg.is-mine:not(.is-last) .nttchat-bubble {
+    border-bottom-right-radius: 6px;
+}
+
+.nttchat-app .nttchat-msg__foot {
+    display: flex;
+    justify-content: flex-start;
+}
+
+.nttchat-app .nttchat-msg.is-mine .nttchat-msg__foot {
+    justify-content: flex-end;
+}
+
+/* Tin của người khác trong nhóm: dòng giờ thẳng hàng với mép trái bong bóng (sau avatar + khoảng cách 8px). */
+.nttchat-app .nttchat-msg.has-avatar .nttchat-msg__foot {
+    padding-left: calc(var(--nc-bubble-h) + 8px);
+}
+
+.nttchat-app .nttchat-msg__time {
+    margin: 3px 6px 0;
+    color: var(--nc-muted);
+    font-size: .7rem;
+}
+
+.nttchat-app .nttchat-msg.is-sending .nttchat-bubble {
+    opacity: .65;
+}
+
+.nttchat-app .nttchat-msg.is-failed .nttchat-bubble {
+    box-shadow: 0 0 0 2px var(--nc-danger);
+}
+
+.nttchat-app .nttchat-msg__retry {
+    margin: 3px 6px 0;
+    padding: 0;
+    border: 0;
+    background: none;
+    color: var(--nc-danger);
+    font-size: .74rem;
+    font-weight: 600;
+    cursor: pointer;
+}
+
+.nttchat-app .nttchat-msg__retry:hover {
+    text-decoration: underline;
+}
+
+.nttchat-app .nttchat-jump {
+    position: absolute;
+    right: 24px;
+    bottom: 84px;
+    display: grid;
+    place-items: center;
+    width: 38px;
+    height: 38px;
+    padding: 0;
+    border: 1px solid var(--nc-border);
+    border-radius: 50%;
+    background: var(--nc-bg);
+    color: var(--nc-primary);
+    box-shadow: 0 4px 14px rgba(0, 30, 60, .16);
+    cursor: pointer;
+}
+
+.nttchat-app .nttchat-jump:hover {
+    background: var(--nc-soft);
+}
+
+/* ---- Ô soạn tin ---- */
+.nttchat-app .nttchat-composer {
+    display: flex;
+    align-items: flex-end;
+    gap: 10px;
+    padding: 12px 16px 14px;
+    border-top: 1px solid var(--nc-border);
+    background: var(--nc-bg);
+}
+
+.nttchat-app .nttchat-composer textarea {
+    display: block;
+    /* 44px = viền 2 + đệm 20 + một dòng 21.3: đủ chỗ cho một dòng nên không bị tràn 1px và hiện thanh cuộn. */
+    min-height: 44px;
+    max-height: 140px;
+    flex: 1;
+    padding: 10px 16px;
+    overflow-y: hidden;
+    scrollbar-width: thin;
+    border: 1px solid transparent;
+    border-radius: 22px;
+    background: var(--nc-soft);
+    color: var(--nc-text);
+    font: inherit;
+    font-size: .95rem;
+    line-height: 1.4;
+    outline: 0;
+    resize: none;
+    transition: border-color .15s, background-color .15s;
+}
+
+.nttchat-app .nttchat-composer textarea:focus {
+    border-color: var(--nc-primary);
+    background: var(--nc-bg);
+}
+
+.nttchat-app .nttchat-composer textarea::placeholder {
+    color: var(--nc-muted);
+}
+
+.nttchat-app .nttchat-send {
+    display: grid;
+    flex: none;
+    place-items: center;
+    width: 44px;
+    height: 44px;
+    padding: 0;
+    border: 0;
+    border-radius: 50%;
+    background: var(--nc-primary);
+    color: #fff;
+    cursor: pointer;
+    transition: opacity .15s, filter .15s;
+}
+
+.nttchat-app .nttchat-send:hover:not(:disabled) {
+    filter: brightness(1.12);
+}
+
+.nttchat-app .nttchat-send:disabled {
+    cursor: default;
+    opacity: .4;
+}
+
+/* ---- Bảng chi tiết ---- */
+.nttchat-app .nttchat-details {
+    display: flex;
+    width: var(--nc-details);
+    min-height: 0;
+    flex: none;
+    flex-direction: column;
+    overflow-y: auto;
+    border-left: 1px solid var(--nc-border);
+    background: var(--nc-bg);
+}
+
+.nttchat-app .nttchat-details__head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 12px 12px 12px 20px;
+    border-bottom: 1px solid var(--nc-border);
+}
+
+.nttchat-app .nttchat-details__hero {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 4px;
+    padding: 22px 16px 12px;
+    text-align: center;
+}
+
+.nttchat-app .nttchat-details__hero strong {
+    margin-top: 8px;
+    font-size: 1.1rem;
+    overflow-wrap: anywhere;
+}
+
+.nttchat-app .nttchat-muted {
+    color: var(--nc-muted);
+    font-size: .85rem;
+}
+
+.nttchat-app .nttchat-details__note {
+    margin: 0 20px 8px;
+    text-align: center;
+}
+
+.nttchat-app .nttchat-details__section {
+    padding: 8px 12px;
+}
+
+.nttchat-app .nttchat-details__label {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 4px 8px 8px;
+    color: var(--nc-muted);
+    font-size: .78rem;
+    font-weight: 700;
+    letter-spacing: .04em;
+    text-transform: uppercase;
+}
+
+.nttchat-app .nttchat-details__rename {
+    display: flex;
+    gap: 8px;
+    padding: 4px 16px 12px;
+}
+
+.nttchat-app .nttchat-details__rename input {
+    min-width: 0;
+    flex: 1;
+}
+
+.nttchat-app .nttchat-members {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+}
+
+.nttchat-app .nttchat-member {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 6px 8px;
+    border-radius: 10px;
+}
+
+.nttchat-app .nttchat-member:hover {
+    background: var(--nc-soft);
+}
+
+.nttchat-app .nttchat-member__name {
+    min-width: 0;
+    flex: 1;
+    overflow: hidden;
+    font-size: .9rem;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.nttchat-app .nttchat-tag {
+    display: inline-block;
+    padding: 1px 8px;
+    border-radius: 999px;
+    background: var(--nc-primary-soft);
+    color: var(--nc-on-soft);
+    font-size: .7rem;
+    font-weight: 700;
+}
+
+.nttchat-app .nttchat-details__actions {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    margin-top: auto;
+    padding: 12px 16px 16px;
+}
+
+/* ---- Hộp thoại (chọn người, tạo nhóm) ---- */
+.nttchat-app .nttchat-dialog {
+    width: min(480px, calc(100vw - 32px));
+    max-height: min(640px, calc(100dvh - 48px));
+    padding: 0;
+    border: 0;
+    border-radius: 16px;
+    background: var(--nc-bg);
+    color: var(--nc-text);
+    box-shadow: 0 24px 64px rgba(0, 20, 50, .28);
+}
+
+.nttchat-app .nttchat-dialog[open] {
+    display: flex;
+    flex-direction: column;
+}
+
+.nttchat-app .nttchat-dialog::backdrop {
+    background: rgba(15, 23, 42, .5);
+}
+
+.nttchat-app .nttchat-dialog__head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 14px 12px 12px 22px;
+    border-bottom: 1px solid var(--nc-border);
+}
+
+.nttchat-app .nttchat-dialog__head h2 {
+    margin: 0;
+    font-size: 1.15rem;
+    font-weight: 700;
+}
+
+.nttchat-app .nttchat-dialog__body {
+    display: flex;
+    min-height: 0;
+    flex: 1;
+    flex-direction: column;
+    gap: 10px;
+    padding: 16px 22px;
+    overflow-y: auto;
+}
+
+.nttchat-app .nttchat-dialog__foot {
+    display: flex;
+    justify-content: flex-end;
+    gap: 8px;
+    padding: 12px 22px 16px;
+    border-top: 1px solid var(--nc-border);
+}
+
+.nttchat-app .nttchat-picker__hint {
+    margin: 4px 0;
+    color: var(--nc-muted);
+    font-size: .88rem;
+    text-align: center;
+}
+
+.nttchat-app .nttchat-picker__chips {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+}
+
+.nttchat-app .nttchat-picker__chips:empty {
+    display: none;
+}
+
+.nttchat-app .nttchat-chip {
+    gap: 6px;
+    padding: 3px 4px 3px 12px;
+    border: 0;
+    border-radius: 999px;
+    background: var(--nc-primary-soft);
+    color: var(--nc-on-soft);
+    font-size: .85rem;
+    font-weight: 600;
+}
+
+.nttchat-app .nttchat-chip button {
+    display: grid;
+    place-items: center;
+    width: 20px;
+    height: 20px;
+    padding: 0;
+    border: 0;
+    border-radius: 50%;
+    background: transparent;
+    color: inherit;
+    line-height: 1;
+    cursor: pointer;
+}
+
+.nttchat-app .nttchat-chip button:hover {
+    background: rgba(0, 0, 0, .1);
+}
+
+.nttchat-app .nttchat-picker__results {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+}
+
+.nttchat-app [data-region="search-results"] li + li,
+.nttchat-app .nttchat-picker__results li + li {
+    border-top: 0;
+}
+
+.nttchat-app .nttchat-picker__row {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    width: 100%;
+    padding: 8px 10px;
+    border: 0;
+    border-radius: 10px;
+    background: transparent;
+    color: inherit;
+    text-align: start;
+    cursor: pointer;
+}
+
+.nttchat-app .nttchat-picker__row:hover {
+    background: var(--nc-soft);
+}
+
+.nttchat-app .nttchat-picker__row > span:nth-child(2) {
+    flex: 1;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.nttchat-app .nttchat-picker__tick {
+    color: var(--nc-primary);
+    font-weight: 700;
+}
+
+/* ---- Màn hình hẹp: chỉ một cột, có nút quay lại ---- */
+@media (max-width: 991.98px) {
+    .nttchat-app {
+        --nc-side: 290px;
+    }
+
+    .nttchat-app .nttchat-details {
+        position: absolute;
+        inset: 0 0 0 auto;
+        z-index: 3;
+        width: min(320px, 100%);
+        box-shadow: -12px 0 32px rgba(0, 30, 60, .18);
+    }
+}
+
+@media (max-width: 767.98px) {
+    .nttchat-app {
+        grid-template-columns: minmax(0, 1fr);
+        height: calc(100dvh - 110px);
+        border-radius: 12px;
+    }
+
+    .nttchat-app[data-view="list"] .nttchat-main,
+    .nttchat-app[data-view="conv"] .nttchat-side {
+        display: none;
+    }
+
+    .nttchat-app .nttchat-back {
+        display: inline-grid;
+    }
+
+    .nttchat-app .nttchat-msg__col {
+        max-width: 82%;
+    }
+
+    .nttchat-app .nttchat-details {
+        width: 100%;
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .nttchat-app * {
+        animation: none !important;
+        transition: none !important;
+    }
+}

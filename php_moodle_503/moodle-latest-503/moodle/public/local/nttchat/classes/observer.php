@@ -34,6 +34,9 @@ class observer {
     /** @var int Độ dài tối đa đoạn xem trước tin nhắn. */
     public const PREVIEW_LENGTH = 120;
 
+    /** @var int Tin đã định dạng dài hơn mức này (ký tự) thì không đính kèm vào sự kiện WebSocket. */
+    public const MAX_HTML_LENGTH = 3000;
+
     /**
      * Tin nhắn đơn (1-1): người nhận là relateduserid.
      *
@@ -45,11 +48,12 @@ class observer {
         if ($recipient <= 0 || $sender <= 0 || $recipient === $sender) {
             return;
         }
-        self::notify([$recipient], (int) $event->objectid, 'user');
+        self::notify([$recipient], [], $sender, (int) $event->objectid, 'user');
     }
 
     /**
-     * Tin nhắn nhóm: mọi thành viên trừ người gửi và những người đã tắt thông báo hội thoại này.
+     * Tin nhắn nhóm: mọi thành viên trừ người gửi. Người đã tắt thông báo hội thoại này vẫn nhận sự kiện WebSocket (để
+     * khung chat đang mở cập nhật) nhưng KHÔNG có mục trong hộp thư và không hiện thông báo nổi.
      *
      * @param \core\event\group_message_sent $event
      */
@@ -60,17 +64,69 @@ class observer {
         if ($sender <= 0 || $conversationid <= 0 || !redis_store::is_configured()) {
             return;
         }
-        $sql = "SELECT m.userid
+        $sql = "SELECT m.userid, CASE WHEN a.id IS NULL THEN 0 ELSE 1 END AS muted
                   FROM {message_conversation_members} m
              LEFT JOIN {message_conversation_actions} a
                     ON a.conversationid = m.conversationid AND a.userid = m.userid AND a.action = :muted
-                 WHERE m.conversationid = :conversationid AND m.userid <> :sender AND a.id IS NULL";
-        $recipients = $DB->get_fieldset_sql($sql, [
+                 WHERE m.conversationid = :conversationid AND m.userid <> :sender";
+        $loud = [];
+        $silent = [];
+        foreach ($DB->get_records_sql($sql, [
             'muted' => messageapi::CONVERSATION_ACTION_MUTED,
             'conversationid' => $conversationid,
             'sender' => $sender,
-        ]);
-        self::notify(array_map('intval', $recipients), (int) $event->objectid, 'group');
+        ]) as $member) {
+            if ($member->muted) {
+                $silent[] = (int) $member->userid;
+            } else {
+                $loud[] = (int) $member->userid;
+            }
+        }
+        self::notify($loud, $silent, $sender, (int) $event->objectid, 'group');
+    }
+
+    /**
+     * Người dùng đăng xuất: cắt kết nối WebSocket của đúng phiên đó (các phiên khác của họ giữ nguyên).
+     *
+     * @param \core\event\user_loggedout $event
+     */
+    public static function user_loggedout(\core\event\user_loggedout $event): void {
+        $sessionid = (string) ($event->other['sessionid'] ?? '');
+        if ($sessionid === '' || !redis_store::is_configured()) {
+            return;
+        }
+        try {
+            $store = redis_store::instance();
+            if ($store) {
+                $store->publish_kick((int) $event->objectid, ws\token::session_tag($sessionid));
+            }
+        } catch (\Throwable $e) {
+            debugging('local_nttchat: không cắt được kết nối WebSocket: ' . $e->getMessage(), DEBUG_DEVELOPER);
+        }
+    }
+
+    /**
+     * Tài khoản bị khoá hoặc bị xoá: cắt mọi kết nối WebSocket của họ ngay (không đợi hết tuổi thọ kết nối).
+     *
+     * @param \core\event\base $event user_deleted | user_updated
+     */
+    public static function user_disabled(\core\event\base $event): void {
+        global $DB;
+        $userid = (int) $event->objectid;
+        if ($userid <= 0 || !redis_store::is_configured()) {
+            return;
+        }
+        try {
+            if ($event instanceof \core\event\user_updated && !$DB->get_field('user', 'suspended', ['id' => $userid])) {
+                return; // Chỉ là sửa hồ sơ bình thường.
+            }
+            $store = redis_store::instance();
+            if ($store) {
+                $store->publish_kick($userid);
+            }
+        } catch (\Throwable $e) {
+            debugging('local_nttchat: không cắt được kết nối WebSocket: ' . $e->getMessage(), DEBUG_DEVELOPER);
+        }
     }
 
     // -----------------------------------------------------------------------------------------------
@@ -118,15 +174,17 @@ class observer {
     }
 
     /**
-     * Ghi thông báo cho từng người nhận.
+     * Báo tin mới: ghi vào hộp thư Redis (để bù tin lỡ và để polling dự phòng hoạt động) và phát qua kênh WebSocket.
      *
-     * @param int[] $recipients
+     * @param int[] $recipients Người nhận bình thường: có mục trong hộp thư, hiện thông báo nổi.
+     * @param int[] $silent Người nhận đã tắt thông báo: chỉ nhận sự kiện WebSocket (cờ silent).
+     * @param int $sender Người gửi: cũng nhận sự kiện (cờ mine) để các tab / thiết bị khác của họ tự cập nhật.
      * @param int $messageid
      * @param string $type 'user' (chat đơn) hoặc 'group' (chat nhóm).
      */
-    protected static function notify(array $recipients, int $messageid, string $type): void {
-        global $DB;
-        if (!$recipients || !redis_store::is_configured() || !get_config('local_nttchat', 'realtime')) {
+    protected static function notify(array $recipients, array $silent, int $sender, int $messageid, string $type): void {
+        global $CFG, $DB;
+        if (!redis_store::is_configured() || !get_config('local_nttchat', 'realtime')) {
             return;
         }
         try {
@@ -134,7 +192,11 @@ class observer {
             if (!$store) {
                 return;
             }
-            $message = $DB->get_record('messages', ['id' => $messageid], 'id, useridfrom, conversationid, fullmessage, smallmessage, timecreated');
+            $message = $DB->get_record(
+                'messages',
+                ['id' => $messageid],
+                'id, useridfrom, conversationid, fullmessage, fullmessageformat, fullmessagehtml, smallmessage, timecreated'
+            );
             if (!$message) {
                 return;
             }
@@ -155,8 +217,40 @@ class observer {
                 'text' => \core_text::substr($text, 0, self::PREVIEW_LENGTH),
                 'time' => (int) $message->timecreated,
             ];
+            // Nội dung đã định dạng giống hệt ngăn kéo tin nhắn của lõi (liên kết, xuống dòng...), để trang chat dựng bong bóng
+            // ngay mà không phải gọi thêm AJAX. Tin quá dài thì bỏ qua: trang chat tự tải lại tin đó.
+            $html = '';
+            try {
+                require_once($CFG->dirroot . '/message/lib.php');
+                $html = (string) message_format_message_text($message);
+            } catch (\Throwable $e) {
+                $html = '';
+            }
+            if (\core_text::strlen($html) > self::MAX_HTML_LENGTH) {
+                $html = '';
+            }
+            $event = [
+                't' => 'message',
+                'type' => $fields['type'],
+                'cid' => $fields['cid'],
+                'mid' => $fields['mid'],
+                'from' => $fields['from'],
+                'fromname' => $fields['fromname'],
+                'group' => $fields['group'],
+                'text' => $fields['text'],
+                'html' => $html,
+                'time' => $fields['time'],
+            ];
             foreach ($recipients as $userid) {
-                $store->push($userid, $fields);
+                $id = $store->push($userid, $fields);
+                // Mỗi người một sự kiện vì id mục trong hộp thư khác nhau (trình duyệt dùng id này để bù tin lỡ).
+                $store->publish([$userid], $event + ['id' => (string) $id]);
+            }
+            if ($silent) {
+                $store->publish($silent, $event + ['silent' => true]);
+            }
+            if ($sender > 0) {
+                $store->publish([$sender], $event + ['mine' => true]);
             }
         } catch (\Throwable $e) {
             debugging('local_nttchat: không báo được tin mới: ' . $e->getMessage(), DEBUG_DEVELOPER);
