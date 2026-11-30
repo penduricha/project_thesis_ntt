@@ -213,4 +213,77 @@ class redis_store {
             return false;
         }
     }
+
+    /**
+     * Tên kênh pub/sub mà máy chủ WebSocket đang nghe.
+     *
+     * @return string
+     */
+    public function ws_channel(): string {
+        return $this->prefix . 'ws';
+    }
+
+    /**
+     * Phát một sự kiện cho máy chủ WebSocket để đẩy xuống trình duyệt của những người nhận (mọi tab / thiết bị của họ).
+     *
+     * Pub/sub không lưu tin: nếu máy chủ WebSocket tắt thì tin mất. Không sao, vì tin thật nằm ở MariaDB và trình duyệt
+     * bù lại bằng hộp thư (get_updates) khi nối lại.
+     *
+     * @param int[] $userids Người nhận.
+     * @param array $event Nội dung gửi nguyên văn cho trình duyệt (phải có khoá 't' là loại sự kiện).
+     * @return bool Đã phát (không nghĩa là có ai đang nghe).
+     */
+    public function publish(array $userids, array $event): bool {
+        $userids = array_values(array_unique(array_map('intval', $userids)));
+        if (!$userids) {
+            return false;
+        }
+        try {
+            $payload = json_encode(
+                ['to' => $userids, 'msg' => json_encode($event, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR)],
+                JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR
+            );
+            $this->redis->publish($this->ws_channel(), $payload);
+            return true;
+        } catch (\Throwable $e) {
+            debugging('local_nttchat: phát sự kiện lỗi: ' . $e->getMessage(), DEBUG_DEVELOPER);
+            return false;
+        }
+    }
+
+    /**
+     * Lệnh điều khiển cho máy chủ WebSocket: cắt kết nối của một người dùng (đăng xuất, bị khoá, bị xoá).
+     *
+     * @param int $userid
+     * @param string|null $sessiontag Chỉ cắt phiên này (token::session_tag); null = mọi phiên.
+     * @return bool
+     */
+    public function publish_kick(int $userid, ?string $sessiontag = null): bool {
+        try {
+            $this->redis->publish(
+                $this->ws_channel(),
+                json_encode(['ctl' => 'kick', 'u' => $userid, 's' => $sessiontag], JSON_THROW_ON_ERROR)
+            );
+            return true;
+        } catch (\Throwable $e) {
+            return false;
+        }
+    }
+
+    /**
+     * Chống lặp: true nếu khoá này CHƯA được đặt trong $seconds giây qua (và đặt nó ngay), false nếu đã có.
+     *
+     * Dùng cho "đang gõ" để một người gõ nhanh không tạo hàng chục request mỗi giây.
+     *
+     * @param string $name
+     * @param int $seconds
+     * @return bool Redis lỗi thì trả true (cứ cho qua, đằng nào cũng chỉ là thông báo phụ).
+     */
+    public function once_within(string $name, int $seconds): bool {
+        try {
+            return (bool) $this->redis->set($this->prefix . 'throttle:' . $name, '1', ['nx', 'ex' => max(1, $seconds)]);
+        } catch (\Throwable $e) {
+            return true;
+        }
+    }
 }

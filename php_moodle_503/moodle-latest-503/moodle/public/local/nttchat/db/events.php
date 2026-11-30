@@ -15,7 +15,7 @@
 // along with Moodle.  If not, see <http://www.gnu.org/licenses/>.
 
 /**
- * Bộ quan sát sự kiện: mỗi tin nhắn gửi đi được báo vào Redis cho người nhận.
+ * Bộ quan sát sự kiện: mỗi tin nhắn gửi đi được báo vào Redis (hộp thư + kênh WebSocket) cho người nhận.
  *
  * @package    local_nttchat
  * @copyright  2026 NTTU
@@ -32,6 +32,19 @@ $observers = [
     [
         'eventname' => '\core\event\message_sent',
         'callback' => '\local_nttchat\observer::message_sent',
+    ],
+    // WebSocket: cắt kết nối khi đăng xuất / khoá / xoá tài khoản.
+    [
+        'eventname' => '\core\event\user_loggedout',
+        'callback' => '\local_nttchat\observer::user_loggedout',
+    ],
+    [
+        'eventname' => '\core\event\user_deleted',
+        'callback' => '\local_nttchat\observer::user_disabled',
+    ],
+    [
+        'eventname' => '\core\event\user_updated',
+        'callback' => '\local_nttchat\observer::user_disabled',
     ],
     // Phòng chat theo khoá học: thành viên đi theo ghi danh.
     [
