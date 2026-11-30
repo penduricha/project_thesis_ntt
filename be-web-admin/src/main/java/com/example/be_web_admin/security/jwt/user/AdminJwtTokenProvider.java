@@ -6,6 +6,7 @@ import io.jsonwebtoken.ExpiredJwtException;
 import io.jsonwebtoken.JwtException;
 import io.jsonwebtoken.Jwts;
 import io.jsonwebtoken.security.Keys;
+import lombok.Getter;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
@@ -33,7 +34,9 @@ public class AdminJwtTokenProvider {
     private static final long REFRESH_TOKEN_EXPIRATION = 30L * 24 * 60 * 60 * 1000L;
 
     private final SecretKey signingKey;
+    @Getter
     private final boolean usingEphemeralDevKey;
+    @Getter
     private final String configuredSecret;
 
     @Autowired
@@ -67,14 +70,6 @@ public class AdminJwtTokenProvider {
     /** Constructor tiện cho unit test thuần Java. */
     public AdminJwtTokenProvider(String configuredSecret) {
         this(configuredSecret, null);
-    }
-
-    public boolean isUsingEphemeralDevKey() {
-        return usingEphemeralDevKey;
-    }
-
-    public String getConfiguredSecret() {
-        return configuredSecret;
     }
 
     private SecretKey getSigningKey() {
