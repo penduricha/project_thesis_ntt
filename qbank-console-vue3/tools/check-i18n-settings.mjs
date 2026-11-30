@@ -245,7 +245,7 @@ try {
   // Course actions keep the underlying names untouched while localising notifications and log entries.
   setLocale('en')
   const originalLength = COURSES.length
-  addCourse({ id: 'TEST', name: 'Original name', dept: '', topic: 'Original topic', active: true })
+  addCourse({ id: 'TEST', name: 'Original name', dept: '', topics: ['Original topic'], active: true })
   assert.equal(S.toast.msg, t('operation.courseSaved'))
   assert.equal(COURSES.at(-1).topics[0], 'Original topic')
   updateCourse(originalLength, { id: 'TEST', name: 'Changed name', dept: '', active: true })

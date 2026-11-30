@@ -573,7 +573,7 @@ async function persistSubject(operation, subjectId, data, expectedUpdatedAt) {
     let result
     if (operation === 'create') {
       result = await qbankApi.createSubject({ subjectCode: data.id, subjectName: data.name,
-        description: data.dept || null, active: data.active, firstTopic: data.topic })
+        description: data.dept || null, active: data.active, topics: data.topics })
     } else if (operation === 'update') {
       result = await qbankApi.updateSubject(subjectId, { subjectCode: data.id, subjectName: data.name,
         description: data.dept || null, active: data.active, expectedUpdatedAt })
@@ -602,14 +602,16 @@ async function persistSubject(operation, subjectId, data, expectedUpdatedAt) {
     if (uncertain) uncertainSubjects.add(key)
     return { ok: false, uncertain, message: uncertain ? tr('subject.saveUncertain')
       : code === 'SUBJECT_VERSION_CONFLICT' ? tr('subject.versionConflict')
-        : apiErrorMessage(e, tr('subject.saveFailed')) }
+        : code === 'TOPIC_NAME_DUPLICATED' || code === 'DB_CONSTRAINT' && operation === 'create' ? tr('course.topicConflict')
+          : code === 'TOPIC_NAME_INVALID' ? tr('subject.topicInvalid')
+            : apiErrorMessage(e, tr('subject.saveFailed')) }
   } finally { activeWrites.delete(key) }
 }
 
-export function addCourse({ id, name, dept, topic, active }) {
-  if (useRealApi()) return persistSubject('create', null, { id, name, dept, topic, active })
+export function addCourse({ id, name, dept, topics, active }) {
+  if (useRealApi()) return persistSubject('create', null, { id, name, dept, topics, active })
   if (auth.isAuthenticated && !auth.isDemo) return { ok: false, message: tr('operation.loadFailed') }
-  COURSES.push({ id, name, dept, topics: [topic], subjectId: null, topicIds: [null], active }); S.cq = ''
+  COURSES.push({ id, name, dept, topics: [...topics], subjectId: null, topicIds: topics.map(() => null), active }); S.cq = ''
   logKey('activity.courseAdded', { course: `${id} – ${name}` }, 'ok'); toast(tr('operation.courseSaved'), 'ok')
   return { ok: true }
 }

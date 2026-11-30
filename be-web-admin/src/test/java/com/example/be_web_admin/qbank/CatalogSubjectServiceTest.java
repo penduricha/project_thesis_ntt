@@ -18,6 +18,8 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Instant;
 import java.util.Optional;
+import java.util.Arrays;
+import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.any;
@@ -45,6 +47,40 @@ class CatalogSubjectServiceTest {
         assertNull(topic.getValue().getParentId());
         assertEquals("Chương 1: Tổng quan", topic.getValue().getTopicName());
         assertNotNull(CatalogService.class.getMethod("createSubject", SubjectCreateRequest.class, Long.class).getAnnotation(Transactional.class));
+    }
+
+    @Test
+    void createsOrderedChaptersAndSkipsWhitespaceRows() {
+        when(subjects.saveAndFlush(any(Subject.class))).thenAnswer(call -> {
+            Subject s = call.getArgument(0); s.setSubjectId(12L); s.setUpdatedAt(TIME); return s;
+        });
+        service.createSubject(new SubjectCreateRequest("INT3202", "Cơ sở dữ liệu", null, true,
+                null, Arrays.asList("  Chương  1  ", "  ", null, "\u00a0Chương 2\u00a0")), 7L);
+        ArgumentCaptor<Topic> captured = ArgumentCaptor.forClass(Topic.class);
+        verify(topics, times(2)).saveAndFlush(captured.capture());
+        assertEquals(List.of("Chương  1", "Chương 2"), captured.getAllValues().stream().map(Topic::getTopicName).toList());
+        assertEquals(List.of(0, 1), captured.getAllValues().stream().map(Topic::getSortOrder).toList());
+        assertTrue(captured.getAllValues().stream().allMatch(topic -> topic.getSubjectId().equals(12L) && topic.getParentId() == null));
+    }
+
+    @Test
+    void rejectsEmptyInvalidDuplicateOrTooManyChaptersBeforeSaving() {
+        for (List<String> names : List.<List<String>>of(List.of(), List.of("  ", "\t"))) {
+            QBankException error = assertThrows(QBankException.class, () -> service.createSubject(
+                    new SubjectCreateRequest("INT3202", "Môn học", null, true, null, names), 7L));
+            assertEquals("TOPIC_NAME_REQUIRED", error.getCode());
+        }
+        QBankException invalid = assertThrows(QBankException.class, () -> service.createSubject(
+                new SubjectCreateRequest("INT3202", "Môn học", null, true, null, List.of("Chương 1", "bad @")), 7L));
+        assertEquals("TOPIC_NAME_INVALID", invalid.getCode());
+        QBankException duplicate = assertThrows(QBankException.class, () -> service.createSubject(
+                new SubjectCreateRequest("INT3202", "Môn học", null, true, null, List.of("Chương 1", " chương 1 ")), 7L));
+        assertEquals("TOPIC_NAME_DUPLICATED", duplicate.getCode());
+        QBankException limit = assertThrows(QBankException.class, () -> service.createSubject(
+                new SubjectCreateRequest("INT3202", "Môn học", null, true, null, java.util.Collections.nCopies(101, "")), 7L));
+        assertEquals("TOPICS_LIMIT", limit.getCode());
+        verify(subjects, never()).saveAndFlush(any());
+        verifyNoInteractions(topics);
     }
 
     @Test

@@ -20,8 +20,8 @@ try {
   const { S, COURSES, askDeleteCourse } = store
   const { auth } = await server.ssrLoadModule('/src/auth/authStore.js')
   const { qbankApi } = await server.ssrLoadModule('/src/api/qbankApi.js')
-  const { t } = await server.ssrLoadModule('/src/i18n/index.js')
-  const { validateSubject } = await server.ssrLoadModule('/src/services/subjectValidation.js')
+  const { t, setLocale } = await server.ssrLoadModule('/src/i18n/index.js')
+  const { validateSubject, validateTopicList } = await server.ssrLoadModule('/src/services/subjectValidation.js')
   const validateCode = id => validateSubject({ id, name: 'Môn học', t1: 'Chương 1', dept: '' }).id
   for (const code of ['INT3202', 'BAH21399', 'ABC123456']) assert.equal(validateCode(code), undefined, code)
   for (const code of ['haG8342', '325as', 'fds', 'INT320', 'INT3202000', 'INT-3202', 'INT_3202', ' INT3202', 'INT3202 ', 'INT3202\n', 'ÁBC1234', 'ABC１２３４']) assert.equal(validateCode(code), 'subject.codeInvalid', code)
@@ -30,6 +30,7 @@ try {
   assert.equal(validateSubject({ id: 'NET0101', name: 'Cơ sở <script>', t1: 'Chương 1', dept: '' }).name, 'subject.nameInvalid')
   assert.equal(validateSubject({ id: 'NET0101', name: 'Cơ sở', t1: 'Chương 1', dept: 'test\u0001' }).dept, 'subject.descriptionInvalid')
 
+  assert.deepEqual(validateTopicList(['  ', '  Chapter  1  ', 'chapter  1', 'Bad @']), [null, null, 'topics.duplicate', 'subject.topicInvalid'])
   for (const name of ['BaseModal', 'CourseDialog']) {
     const component = (await server.ssrLoadModule(`/src/components/${name}.vue`)).default
     const { descriptor } = parse(readFileSync(`src/components/${name}.vue`, 'utf8'))
@@ -46,7 +47,7 @@ try {
   COURSES.splice(0, COURSES.length, { id: 'DBC0101', name: original.subjectName, dept: 'DB', subjectId: 7, updatedAt: original.updatedAt, topics: ['Chương 1'], topicIds: [42], active: true })
   S.q = [{ id: 100, c: 0, tp: 0, text: 'Question', o: ['A', 'B', 'C', 'D'], a: 0, st: 'draft' }]
   qbankApi.subjects = async () => db
-  qbankApi.topics = async subjectId => [{ topicId: subjectId === 7 ? 42 : 43, topicName: 'Chương 1' }]
+  qbankApi.topics = async subjectId => subjectId === 7 ? [{ topicId: 42, topicName: 'Chương 1' }] : [{ topicId: 43, topicName: 'Chương  1: Tổng quan' }, { topicId: 44, topicName: 'Chương 2: An toàn' }]
   qbankApi.listQuestions = async () => ({ content: [{ questionId: 100, subjectId: 7, topicId: 42, stem: 'Question', options: ['A', 'B', 'C', 'D'], correctLabel: 'A', version: 1, difficulty: 2, validationStatus: 'not_checked' }], totalPages: 1 })
   qbankApi.dashboardSummary = async () => null; qbankApi.dashboardActivity = async () => []
 
@@ -75,19 +76,47 @@ try {
   await input('#f-cn', 'Tên <script>')
   assert.equal(document.querySelector('#subject-name-error').textContent, t('subject.nameInvalid'))
   await input('#f-cn', 'Mạng máy tính (C++)')
-  await input('#f-ct1', 'Chương @')
-  assert.equal(document.querySelector('#subject-topic-error').textContent, t('subject.topicInvalid'))
-  await input('#f-ct1', 'Chương 1: Tổng quan')
+  await input('#course-chapter-0', 'Chương @')
+  assert.equal(document.querySelector('#course-chapter-error-0').textContent, t('subject.topicInvalid'))
+  await input('#course-chapter-0', '  Chương  1: Tổng quan  ')
+  document.querySelector('#add-course-chapter').click(); await vue.nextTick()
+  assert.equal(document.activeElement.id, 'course-chapter-1')
+  await input('#course-chapter-1', '  chương  1: tổng quan ')
+  assert.equal(document.querySelector('#course-chapter-error-1').textContent, t('topics.duplicate'))
+  assert.equal(save().disabled, true)
+  await input('#course-chapter-1', '   ')
+  document.querySelector('#add-course-chapter').click(); await vue.nextTick()
+  await input('#course-chapter-2', '  Chương 2: An toàn  ')
+  document.querySelector('#add-course-chapter').click(); await vue.nextTick()
+  await input('#course-chapter-3', 'Bỏ chương này')
+  document.querySelectorAll('.chapter-fields__remove')[3].click(); await vue.nextTick()
+  assert.equal(document.querySelectorAll('.chapter-fields__row').length, 3)
+  assert.equal(document.activeElement.id, 'course-chapter-2')
+  setLocale('en'); await vue.nextTick()
+  assert.equal(document.querySelector('#add-course-chapter').textContent.trim(), '+ Add chapter')
+  assert.equal(document.querySelector('label[for="course-chapter-2"]').textContent, 'Chapter 3')
+  for (const locale of ['vi', 'en', 'zh', 'ja', 'ko', 'es-ES']) {
+    setLocale(locale); await vue.nextTick()
+    assert.equal(document.querySelector('#course-chapters-label').textContent, t('course.chaptersOptional'))
+    assert.equal(document.querySelector('#course-chapters-hint').textContent, t('course.chaptersHint'))
+    assert.equal(document.querySelector('label[for="course-chapter-2"]').textContent, t('course.chapterNumber', { n: 3 }))
+    assert.equal(document.querySelectorAll('.chapter-fields__remove')[2].getAttribute('aria-label'), t('course.removeChapter', { n: 3 }))
+  }
+  setLocale('vi'); await vue.nextTick()
   assert.equal(save().disabled, false); assert.equal(posted, 0, 'validation did not call API')
 
+  qbankApi.createSubject = async () => { throw { response: { status: 409, data: { code: 'DB_CONSTRAINT' } } } }
+  save().click(); await tick()
+  assert.equal(isOpen.value, true); assert.equal(document.querySelector('#f-e').textContent, t('course.topicConflict'))
+  await input('#course-chapter-2', '  Chương 2: An toàn  ')
   const response = deferred(); let createdBody
   qbankApi.createSubject = body => { posted++; createdBody = body; return response.promise }
   save().click(); await vue.nextTick(); assert.equal(save().disabled, true)
   save().click(); assert.equal(posted, 1, 'no duplicate POST')
   const added = { subjectId: 8, subjectCode: 'NET0101', subjectName: 'Mạng máy tính (C++)', description: null, active: true, updatedAt: '2026-01-01T00:00:01.123456Z' }
   db = [original, added]; response.resolve(added); await tick(); await tick()
-  assert.equal(isOpen.value, false); assert.equal(createdBody.firstTopic, 'Chương 1: Tổng quan')
-  assert.equal(createdBody.subjectCode, 'NET0101'); assert.equal(COURSES[1].topicIds[0], 43)
+  assert.equal(isOpen.value, false); assert.deepEqual(createdBody.topics, ['Chương  1: Tổng quan', 'Chương 2: An toàn']); assert.equal(createdBody.firstTopic, undefined)
+  assert.equal(createdBody.subjectCode, 'NET0101'); assert.deepEqual(COURSES[1].topics, createdBody.topics); assert.deepEqual(COURSES[1].topicIds, [43, 44]); assert.equal(S.q.filter(q => q.c === 1).length, 0)
 
   // Edit keeps its opening version and remains open on a server conflict.
   index.value = 1; isOpen.value = true; await tick()
@@ -134,6 +163,8 @@ try {
   // Unknown create response is not retried or reported as a success.
   index.value = -1; isOpen.value = true; await tick()
   await input('#f-cid', 'XXX0123'); await input('#f-cn', 'Môn thử')
+  await input('#course-chapter-0', '   '); assert.equal(save().disabled, true)
+  await input('#course-chapter-0', 'Chương thử')
   qbankApi.createSubject = async () => { throw new Error('timeout') }
   save().click(); await tick()
   assert.equal(isOpen.value, true); assert.equal(document.querySelector('#f-e').textContent, t('subject.saveUncertain')); assert.equal(save().disabled, true)
