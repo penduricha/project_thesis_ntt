@@ -174,6 +174,21 @@ $ntt-topbar-selected: rgba(255, 255, 255, .22);
         background-color: var(--ntt-danger) !important; // stylelint-disable-line declaration-no-important
         color: #fff !important; // stylelint-disable-line declaration-no-important
     }
+
+    // MỘT kiểu cho mọi tài khoản. Boost chỉ in đậm tiêu đề thông báo CHƯA ĐỌC (600) còn thông báo ĐÃ ĐỌC để 400, nên hộp của
+    // sinh viên (toàn thông báo mới) trông đậm, gọn, còn hộp của admin (thường đã đọc hết) trông nhạt và khác hẳn.
+    // Ở đây tiêu đề luôn 600 và chữ phụ luôn cùng cỡ/màu; chỉ nền xám (do Boost) cho biết mục chưa đọc,
+    // nên chuyển từ chưa đọc sang đã đọc không làm chữ nhảy cỡ hay đổi nét.
+    .content-item-container {
+        .content-item-body .notification-message {
+            font-weight: 600;
+            line-height: 1.35;
+        }
+
+        .content-item-footer .timestamp {
+            color: var(--ntt-text-muted);
+        }
+    }
 }
 
 // Hộp menu thả xuống (menu người dùng, "More", ngôn ngữ): trắng, viền mảnh, bo 8px, đổ bóng như .acct__menu.
