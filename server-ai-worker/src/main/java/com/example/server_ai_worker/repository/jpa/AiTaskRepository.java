@@ -86,6 +86,22 @@ public interface AiTaskRepository extends JpaRepository<AiTask, String> {
             LIMIT 100""")
     List<String> findStuckRunningIds(@Param("sec") long sec);
 
+    // Pending deadlines must be enforced even if no AI node is enabled.
+    @Query(nativeQuery = true, value = """
+            SELECT task_id FROM ntt_ai_tasks
+            WHERE status = 'pending' AND created_at < DATE_SUB(UTC_TIMESTAMP(6), INTERVAL :sec SECOND)
+            ORDER BY created_at, task_id LIMIT 100""")
+    List<String> findExpiredPendingIds(@Param("sec") long sec);
+
+    @Transactional
+    @Modifying(clearAutomatically = true, flushAutomatically = true)
+    @Query(nativeQuery = true, value = """
+            UPDATE ntt_ai_tasks SET status = 'failed', finished_at = UTC_TIMESTAMP(6),
+                   error_code = 'QUEUE_TIMEOUT', error_message = 'Task exceeded queue wait limit'
+            WHERE task_id = :id AND status = 'pending'
+              AND created_at < DATE_SUB(UTC_TIMESTAMP(6), INTERVAL :sec SECOND)""")
+    int expirePending(@Param("id") String id, @Param("sec") long sec);
+
     // Keyset cursor rotates through all pending rows, not just the oldest 100 forever.
     @Query(nativeQuery = true, value = """
             SELECT task_id FROM ntt_ai_tasks

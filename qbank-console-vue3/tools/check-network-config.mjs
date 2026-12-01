@@ -13,7 +13,7 @@ function base(env) {
 assert.equal(base({ PROD: true }), '/api/web')
 assert.equal(base({ PROD: true, VITE_API_BASE_URL: '/api/web/' }), '/api/web')
 assert.equal(base({ PROD: true, VITE_API_BASE_URL: 'https://qbank.example/api/web' }), 'https://qbank.example/api/web')
-for (const url of ['http://example.org/api/web', '//evil.example/api', 'https://u:p@example.org/api', 'https://example.org/api?token=x']) {
+for (const url of ['http://example.org/api/web', '//evil.example/api', 'https://u:p@example.org/api', 'https://example.org/api?token=x', '/api?token=x', '/api#fragment']) {
   assert.throws(() => base({ PROD: true, VITE_API_BASE_URL: url }), undefined, url)
 }
 assert.equal(base({ PROD: false }), 'http://localhost:8080/api/web')

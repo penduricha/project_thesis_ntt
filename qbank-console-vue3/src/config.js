@@ -21,7 +21,7 @@ function buildBase() {
   if (ENV.PROD) {
     // Production mặc định same-origin; localhost của trình duyệt không phải server.
     if (!direct) return '/api/web'
-    if (direct.startsWith('/') && !direct.startsWith('//') && !direct.includes('\\')) {
+    if (direct.startsWith('/') && !direct.startsWith('//') && !/[\\?#]/.test(direct)) {
       return direct.replace(/\/+$/, '')
     }
     let url

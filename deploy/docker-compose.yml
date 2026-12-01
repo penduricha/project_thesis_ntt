@@ -267,6 +267,8 @@ services:
     image: ntt/ai-worker:latest
     container_name: ntt_ai_worker
     restart: unless-stopped
+    # Read timeout 120s + dispatcher shutdown/requeue; leave time for Spring shutdown.
+    stop_grace_period: 160s
     networks:
       - data            # nginx KHÔNG nói chuyện được với nó
     environment:
@@ -274,10 +276,9 @@ services:
       MARIADB_HOST: mariadb
       REDIS_HOST: redis
       MARIADB_PORT: "3306"
-      # CSDL RIÊNG cho worker (bảng demo_eval_run / demo_eval_item).
-      # Tách khỏi ntt_university để thử nghiệm dữ liệu AI không ảnh hưởng
-      # ngân hàng câu hỏi thật. Đổi tên được qua AI_MARIADB_DBS trong .env.
-      MARIADB_DBS: ${AI_MARIADB_DBS:-ai_worker}
+      # Tích hợp QBank: worker và Spring phải đọc cùng bảng task/revision.
+      # Muốn chạy demo độc lập dùng compose/project riêng, không gửi task từ Spring.
+      MARIADB_DBS: ${MARIADB_DBS:-ntt_university}
       MARIADB_USERNAME: ${AI_MARIADB_USERNAME:-${MARIADB_USERNAME:-root}}
       MARIADB_PASSWORD: ${AI_MARIADB_PASSWORD:-${MARIADB_PASSWORD}}
       REDIS_PORT: "6379"
@@ -288,6 +289,8 @@ services:
       JWT_SECRET: ${JWT_SECRET}
       AI_INTERNAL_TOKEN: ${AI_INTERNAL_TOKEN}
       JPA_DDL_AUTO: ${AI_JPA_DDL_AUTO:-update}
+      # Danh mục chính do migration/quản trị viên quản lý, không seed demo vào DB chung.
+      AI_DEMO_SEED_ISSUE_TYPES: "false"
       # Node Colab/Ollama: để trống nếu chưa có máy LLM. Khi trống, tính năng
       # kiểm định AI trả lỗi rõ ràng thay vì treo task.
       AI_NODE_1_URL: ${AI_NODE_1_URL:-}

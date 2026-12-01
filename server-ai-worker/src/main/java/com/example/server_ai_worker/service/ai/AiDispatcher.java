@@ -18,8 +18,10 @@ import org.springframework.stereotype.Component;
 
 import com.example.server_ai_worker.config.AiProperties;
 import com.example.server_ai_worker.enums.AiErrorCode;
+import com.example.server_ai_worker.enums.AiTaskStatus;
 import com.example.server_ai_worker.model.jpa.AiTask;
 import com.example.server_ai_worker.repository.jpa.AiTaskRepository;
+import com.example.server_ai_worker.service.redis.AiCacheService;
 import com.example.server_ai_worker.service.redis.AiQueueService;
 
 /**
@@ -35,6 +37,7 @@ public class AiDispatcher implements SmartLifecycle {
     private final AiQueueService queue;
     private final AiTaskProcessor processor;
     private final AiTaskRepository tasks;
+    private final AiCacheService cache;
     private final NodePool nodePool;
     private final AiProperties props;
     private final StringRedisTemplate redis;
@@ -49,12 +52,14 @@ public class AiDispatcher implements SmartLifecycle {
     public AiDispatcher(AiQueueService queue,
                         AiTaskProcessor processor,
                         AiTaskRepository tasks,
+                        AiCacheService cache,
                         NodePool nodePool,
                         AiProperties props,
                         StringRedisTemplate redis) {
         this.queue = queue;
         this.processor = processor;
         this.tasks = tasks;
+        this.cache = cache;
         this.nodePool = nodePool;
         this.props = props;
         this.redis = redis;
@@ -165,9 +170,28 @@ public class AiDispatcher implements SmartLifecycle {
             log.warn("Quét tác vụ kẹt lỗi: {}", e.getMessage());
         }
         try {
+            expirePending();
+        } catch (Exception e) {
+            log.warn("Quét thời hạn tác vụ đang chờ lỗi: {}", e.getMessage());
+        }
+        try {
             recoverPending();
         } catch (Exception e) {
             log.warn("Đối soát tác vụ đang chờ lỗi: {}", e.getMessage());
+        }
+    }
+
+    /** Fail old pending tasks even when no node is configured and the run loop is idle. */
+    void expirePending() {
+        long seconds = Math.max(1L, props.getOrchestrator().getMaxWait().toSeconds());
+        for (String id : tasks.findExpiredPendingIds(seconds)) {
+            AiTask snapshot = tasks.findById(id).orElse(null);
+            // The UPDATE repeats status and deadline predicates to race safely with claim.
+            if (snapshot != null && tasks.expirePending(id, seconds) == 1) {
+                cache.putStatus(id, snapshot.getTaskType(), AiTaskStatus.FAILED,
+                        snapshot.getAttemptCount(), AiErrorCode.QUEUE_TIMEOUT.name());
+                queue.publishDone(id, AiTaskStatus.FAILED.getValue());
+            }
         }
     }
 

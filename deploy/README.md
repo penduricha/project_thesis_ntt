@@ -61,17 +61,17 @@ FastCGI nội bộ).
 
 | CSDL | Dùng bởi | Tạo bảng bởi |
 |---|---|---|
-| `ntt_university` | be-web-admin | JPA (`ddl-auto: update`) |
-| `moodle_503` | Moodle | Moodle lúc cài đặt (~400 bảng) |
-| `ai_worker` | server-ai-worker | JPA (2 bảng `demo_eval_*`) |
+| `ntt_university` | be-web-admin và AI worker tích hợp | Migration SQL; JPA `update` chỉ dành cho dev |
+| `moodle_503` | Moodle | Moodle lúc cài đặt |
+| `ai_worker` | Chỉ dành cho demo worker độc lập | Không dùng cho luồng QBank tích hợp |
 
-Cả ba được tạo tự động lần đầu bởi `mysql-init/01-create-databases.sql`, với
-`utf8mb4` + `utf8mb4_unicode_ci` (cần cho tiếng Việt có dấu).
-
-**Vì sao `ai_worker` tách riêng:** để khi thử nghiệm dữ liệu AI không ảnh hưởng
-ngân hàng câu hỏi thật. Đổi tên qua `AI_MARIADB_DBS` trong `.env` — nhưng phải
-sửa cả trong `mysql-init/01-create-databases.sql`, nếu không CSDL không được
-tạo và ứng dụng báo `Unknown database`.
+`mysql-init/01-create-databases.sql` tạo các database khi volume mới khởi tạo.
+Trong Compose tích hợp, cả backend và worker đều dùng `MARIADB_DBS` để nhìn thấy
+cùng các task và revision. Đây là thay đổi so với cấu hình cũ: **không tự chuyển
+hoặc gộp dữ liệu từ `ai_worker`**. Trước khi đổi trên hệ thống có dữ liệu, sao
+lưu, kiểm kê, áp migrations và grant phù hợp, rồi kiểm thử trên staging. Không
+trỏ worker tích hợp vào database demo riêng. Tên database tùy chỉnh phải được
+provision trước; init script không tự tạo tên tùy chỉnh.
 
 ### Redis: DB1 và DB2
 

@@ -2,8 +2,7 @@
 # và không cần cho việc build image. Không có file này thì context có thể lên vài GB
 # (node_modules, build của Gradle, Moodle, ảnh, tài liệu...).
 #
-# Lưu ý: .git KHÔNG bị loại bỏ hoàn toàn vì một số bước có thể cần; nếu tốc độ build
-# là vấn đề thì bỏ comment dòng .git bên dưới.
+# Git và các bí mật không được đưa vào build context.
 
 .git
 .arena
@@ -35,8 +34,18 @@ app_mobile/android/.gradle
 
 # ---- Dữ liệu & bí mật: KHÔNG bao giờ đưa vào image ----
 .env
+.env.*
 **/.env
-**/.env.local
+**/.env.*
+**/*.pem
+**/*.key
+**/*.p12
+**/*.pfx
+**/*.jks
+**/*.keystore
+**/key.properties
+deploy/nginx/certs/
+python_demo_llm/endpoints.json
 database/
 php_moodle_503/
 docs/
@@ -51,3 +60,8 @@ CHANGELOG.md
 **/*.jpg
 **/*.jpeg
 **/*.pdf
+# Các ảnh thực sự được ứng dụng Vue sử dụng phải có trong build context.
+!qbank-console-vue3/src/assets/images/*.png
+!fe_web_admin/src/assets/**/*.png
+!fe_web_admin/src/assets/**/*.jpg
+!fe_web_admin/src/assets/**/*.jpeg

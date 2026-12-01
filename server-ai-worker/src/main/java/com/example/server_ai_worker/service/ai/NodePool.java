@@ -55,8 +55,12 @@ public class NodePool {
                 continue;
             }
             Node n = nodes.computeIfAbsent(cfg.getName().trim(), Node::new);
-            n.url = clean(cfg.getUrl());
-            n.token = cfg.getToken() == null ? "" : cfg.getToken().trim();
+            // Startup configuration is subject to the same policy as runtime updates.
+            // Never let an env var silently bypass HTTPS, host and token validation.
+            n.url = cfg.getUrl() == null || cfg.getUrl().isBlank()
+                    ? "" : normalizeAndValidateUrl(cfg.getUrl());
+            n.token = cfg.getToken() == null || cfg.getToken().isBlank()
+                    ? "" : validateToken(cfg.getToken());
             n.maxConcurrency = clampConcurrency(cfg.getMaxConcurrency());
             n.enabled = cfg.isEnabled();
         }

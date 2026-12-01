@@ -101,27 +101,20 @@ public class AiWorkerClient {
                     node.path("taskType").asText("question_check"),
                     node.path("status").asText("pending"));
         } catch (ResourceAccessException e) {
-            log.warn("AI worker không truy cập được: {}", e.toString());
+            // Exception text can contain an upstream URL, request details or credentials.
+            log.warn("AI worker không truy cập được ({}).", e.getClass().getSimpleName());
             throw QBankException.serviceUnavailable("AI_WORKER_UNAVAILABLE",
                     "Không nhận được phản hồi từ AI worker; task có thể đã được tạo. Kiểm tra trạng thái trước khi thử lại.");
         } catch (RestClientResponseException e) {
-            log.warn("AI worker từ chối yêu cầu: {} {}", e.getStatusCode(), e.getResponseBodyAsString());
+            // Do not log or return arbitrary upstream bodies: they may contain secrets or question data.
+            log.warn("AI worker từ chối yêu cầu với HTTP {}.", e.getStatusCode().value());
             throw QBankException.serviceUnavailable("AI_WORKER_REJECTED",
-                    "Server 2 từ chối yêu cầu (" + e.getStatusCode().value() + "): "
-                            + shorten(e.getResponseBodyAsString()));
+                    "Server 2 từ chối yêu cầu. Vui lòng liên hệ quản trị viên.");
         } catch (QBankException e) {
             throw e;
         } catch (Exception e) {
-            log.warn("Lỗi khi gọi AI worker: {}", e.toString());
-            throw QBankException.serviceUnavailable("AI_WORKER_ERROR", "Lỗi khi gọi Server 2: " + e.getMessage());
+            log.warn("Lỗi khi gọi AI worker ({}).", e.getClass().getSimpleName());
+            throw QBankException.serviceUnavailable("AI_WORKER_ERROR", "Lỗi khi gọi Server 2.");
         }
-    }
-
-    private static String shorten(String body) {
-        if (body == null) {
-            return "";
-        }
-        String trimmed = body.replaceAll("\\s+", " ").trim();
-        return trimmed.length() <= 200 ? trimmed : trimmed.substring(0, 200) + "...";
     }
 }

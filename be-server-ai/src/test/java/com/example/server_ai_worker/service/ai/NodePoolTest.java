@@ -42,6 +42,24 @@ class NodePoolTest {
     }
 
     @Test
+    void startupNodeConfigurationUsesTheSameSecurityPolicy() {
+        AiProperties props = new AiProperties();
+        AiProperties.Node node = new AiProperties.Node();
+        node.setName("colab-1");
+        node.setEnabled(true);
+        node.setUrl("http://127.0.0.1");
+        node.setToken("valid_token_1234567890");
+        props.setNodes(java.util.List.of(node));
+        AiNodeStateService noopState = state -> { };
+        assertThrows(IllegalArgumentException.class, () -> new NodePool(props, noopState));
+        node.setUrl("https://demo-node.trycloudflare.com");
+        node.setToken("short");
+        assertThrows(IllegalArgumentException.class, () -> new NodePool(props, noopState));
+        node.setToken("valid_token_1234567890");
+        assertEquals(true, new NodePool(props, noopState).hasEnabledNode());
+    }
+
+    @Test
     void coolsDownNodeAfterThresholdFailuresAndResetsOnCredentialChange() throws Exception {
         pool.upsert("colab-1", "https://node-one.trycloudflare.com", "secret_token_1234567890", true, 2);
 

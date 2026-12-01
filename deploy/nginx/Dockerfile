@@ -74,9 +74,15 @@ COPY deploy/nginx/snippets/               /etc/nginx/snippets/
 # và trả trang "Welcome to nginx" khi truy cập bằng IP.
 RUN rm -f /etc/nginx/conf.d/default.conf
 
-# Kiểm tra cú pháp NGAY LÚC BUILD: sai cấu hình thì build thất bại, không
-# phải đợi tới khi chạy container mới phát hiện.
-RUN nginx -t
+# Build has no Compose DNS. Validate with loopback stand-ins, then restore the
+# real service names in the image. Runtime DNS/connectivity must be tested too.
+RUN set -eu; \
+    mkdir -p /tmp/nginx-conf; \
+    cp /etc/nginx/conf.d/*.conf /tmp/nginx-conf/; \
+    sed -i 's|http://be_web_admin:8080|http://127.0.0.1:8080|g; s|fastcgi_pass moodle_php:9000|fastcgi_pass 127.0.0.1:9000|g' /etc/nginx/conf.d/*.conf; \
+    nginx -t; \
+    cp /tmp/nginx-conf/*.conf /etc/nginx/conf.d/; \
+    rm -rf /tmp/nginx-conf
 
 EXPOSE 80
 

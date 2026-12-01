@@ -2,6 +2,8 @@
 
 **Trạng thái:** Compose mặc định vẫn là môi trường phát triển, **không sẵn sàng production**. Chưa deploy, chưa cấp chứng chỉ, chưa cấp quyền CSDL, chưa cấu hình firewall hay thay đổi volume hiện hữu. Không thực hiện các bước có tác động tới CSDL thật khi chưa có backup, staging và phê duyệt.
 
+**Cập nhật WIP:** worker Compose tích hợp hiện dùng cùng `MARIADB_DBS` với backend; dữ liệu trong database demo cũ không tự di chuyển. `fe_web_admin` đã được khôi phục từ source lịch sử nhưng chưa xác minh session/2FA với backend mới; không public admin cũ hoặc bật web auth gate cho đến khi hoàn tất audit và E2E. AI fencing, web/mobile session atomicity và các kiểm soát production vẫn chưa xong. Xem `docs/reviews/remediation-non-php-wip.md`.
+
 ## Thay đổi trong repo
 
 - `MARIADB_HOST` và `REDIS_HOST` độc lập trong cả ba project Spring. Nếu hai biến mới chưa được cấu hình, `IP_ADDRESS` cũ vẫn được dùng; worker vẫn có mặc định `127.0.0.1`. Compose gán lần lượt `mariadb` và `redis`.
