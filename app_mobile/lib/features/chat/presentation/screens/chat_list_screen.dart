@@ -204,7 +204,9 @@ class _ChatListScreenState extends State<ChatListScreen> {
       onRefresh: () async { if (_sameSession) await _chat.refreshAll(); },
       child: ListView.builder(
         keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
-        physics: const AlwaysScrollableScrollPhysics(),
+        physics: const AlwaysScrollableScrollPhysics(
+          parent: BouncingScrollPhysics(),
+        ),
         padding: EdgeInsets.zero,
         itemCount: chats.length,
         itemBuilder: (context, index) => _buildChatTile(chats[index]),

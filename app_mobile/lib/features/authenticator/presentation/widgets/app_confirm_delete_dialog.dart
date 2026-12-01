@@ -16,22 +16,24 @@ import '../../../../core/constants/app_colors.dart';
 ///   message: 'The key of ... will be removed from this device.',
 /// );
 /// ```
+import '../../../../core/localization/app_strings.dart';
+
 class AppConfirmDeleteDialog extends StatelessWidget {
   const AppConfirmDeleteDialog({
     super.key,
     required this.title,
     required this.message,
     this.icon = Icons.delete_outline_rounded,
-    this.cancelLabel = 'Cancel',
-    this.confirmLabel = 'Delete',
+    this.cancelLabel,
+    this.confirmLabel,
     this.confirmColor = AppColors.primaryRed,
   });
 
   final String title;
   final String message;
   final IconData icon;
-  final String cancelLabel;
-  final String confirmLabel;
+  final String? cancelLabel;
+  final String? confirmLabel;
 
   /// Background of the confirm button (text is always white).
   final Color confirmColor;
@@ -48,8 +50,8 @@ class AppConfirmDeleteDialog extends StatelessWidget {
         required String title,
         required String message,
         IconData icon = Icons.delete_outline_rounded,
-        String cancelLabel = 'Cancel',
-        String confirmLabel = 'Delete',
+        String? cancelLabel,
+        String? confirmLabel,
         Color confirmColor = AppColors.primaryRed,
       }) async {
     final result = await showDialog<bool>(
@@ -71,7 +73,12 @@ class AppConfirmDeleteDialog extends StatelessWidget {
     final buttonShape = RoundedRectangleBorder(
       borderRadius: BorderRadius.circular(_buttonRadius),
     );
-    const buttonText = TextStyle(fontSize: 15, fontWeight: FontWeight.w700);
+    const buttonTextStyle = TextStyle(fontSize: 15, fontWeight: FontWeight.w700);
+
+    final effectiveCancelLabel =
+        cancelLabel ?? AppStrings.of(context).text('cancel');
+    final effectiveConfirmLabel =
+        confirmLabel ?? AppStrings.of(context).text('deleteAction');
 
     return Dialog(
       backgroundColor: Theme.of(context).colorScheme.surface,
@@ -128,9 +135,9 @@ class AppConfirmDeleteDialog extends StatelessWidget {
                       backgroundColor: Theme.of(context).colorScheme.surface,
                       side: const BorderSide(color: _cancelBorder),
                       shape: buttonShape,
-                      textStyle: buttonText,
+                      textStyle: buttonTextStyle,
                     ),
-                    child: Text(cancelLabel),
+                    child: Text(effectiveCancelLabel),
                   ),
                 ),
                 const SizedBox(width: 12),
@@ -143,9 +150,9 @@ class AppConfirmDeleteDialog extends StatelessWidget {
                       foregroundColor: Colors.white,
                       elevation: 0,
                       shape: buttonShape,
-                      textStyle: buttonText,
+                      textStyle: buttonTextStyle,
                     ),
-                    child: Text(confirmLabel),
+                    child: Text(effectiveConfirmLabel),
                   ),
                 ),
               ],

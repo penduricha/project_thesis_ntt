@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import '../../../../core/constants/app_colors.dart';
 
+import '../../../../core/localization/app_strings.dart';
+
 /// Hiện popup lỗi dùng chung.
 ///
 /// Bố cục theo popup mẫu: icon tròn ở đầu -> tiêu đề + nội dung căn giữa
@@ -9,7 +11,7 @@ Future<void> showErrorDialog(
     BuildContext context, {
       required String title,
       required String message,
-      String buttonText = 'OK',
+      String? buttonText,
       IconData icon = Icons.error_outline_rounded,
     }) {
   return showDialog<void>(
@@ -28,19 +30,22 @@ class ErrorDialog extends StatelessWidget {
     super.key,
     required this.title,
     required this.message,
-    this.buttonText = 'OK',
+    this.buttonText,
     this.icon = Icons.error_outline_rounded,
   });
 
   final String title;
   final String message;
-  final String buttonText;
+  final String? buttonText;
   final IconData icon;
 
   static const Color danger = AppColors.primaryRed; // màu nút OK
 
   @override
   Widget build(BuildContext context) {
+    final effectiveButtonText =
+        buttonText ?? AppStrings.of(context).text('ok');
+
     return Dialog(
       backgroundColor: Theme.of(context).colorScheme.surface,
       surfaceTintColor: Colors.transparent,
@@ -104,7 +109,7 @@ class ErrorDialog extends StatelessWidget {
                     ),
                   ),
                   child: Text(
-                    buttonText,
+                    effectiveButtonText,
                     style: const TextStyle(
                       fontSize: 16,
                       fontWeight: FontWeight.w600,

@@ -1,9 +1,9 @@
 import 'package:flutter/material.dart';
 
 import '../controller/auto_login_controller.dart';
+import '../../../../core/security/security_hardening_service.dart';
 
-/// Màn hình chờ lúc mở app: kiểm tra phiên đã lưu rồi tự chuyển sang Home hoặc Login.
-/// Dùng route riêng để người dùng không thấy màn hình Login nháy lên rồi biến mất.
+/// Màn hình chờ lúc mở app: kiểm tra bảo mật và phiên đăng nhập.
 class SplashScreen extends StatefulWidget {
   const SplashScreen({super.key});
 
@@ -19,6 +19,9 @@ class _SplashScreenState extends State<SplashScreen> {
   }
 
   Future<void> _decideRoute() async {
+    await SecurityHardeningService.isDeviceCompromised();
+    if (!mounted) return;
+
     final destination = await AutoLoginController().resolveStartDestination();
     if (!mounted) return;
 
@@ -31,12 +34,11 @@ class _SplashScreenState extends State<SplashScreen> {
 
   @override
   Widget build(BuildContext context) {
-    // Chặn nút Back khi đang kiểm tra phiên
     return const PopScope(
       canPop: false,
       child: Scaffold(
         body: Center(
-          child: CircularProgressIndicator(semanticsLabel: 'Đang kiểm tra phiên đăng nhập'),
+          child: CircularProgressIndicator(semanticsLabel: 'Đang kiểm tra phiên đăng nhập...'),
         ),
       ),
     );

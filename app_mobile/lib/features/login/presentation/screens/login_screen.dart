@@ -135,7 +135,7 @@ class _LoginScreenState extends State<LoginScreen> {
           icon: Icons.lock_outline_rounded,
           title: AppStrings.of(context).text('loginFailed'),
           message: '${_loginRejectedMessage(message)}\n${AppStrings.of(context).text('retry')}',
-          buttonText: 'OK',
+          buttonText: AppStrings.of(context).text('ok'),
         );
         _focusPasswordAndSelectAll();
 
@@ -150,7 +150,7 @@ class _LoginScreenState extends State<LoginScreen> {
             message: retryAfterSeconds > 0
                 ? MobileServerMessages.lookup('loginLockedSeconds', params: {'seconds': retryAfterSeconds})!
                 : MobileServerMessages.lookup('loginLocked')!,
-            buttonText: 'OK',
+            buttonText: AppStrings.of(context).text('ok'),
           );
           return;
         }
@@ -177,7 +177,7 @@ class _LoginScreenState extends State<LoginScreen> {
           icon: Icons.devices_other_rounded,
           title: AppStrings.of(context).text('accountInUse'),
           message: _buildBlockedMessage(blocked),
-          buttonText: 'OK',
+          buttonText: AppStrings.of(context).text('ok'),
         );
 
     // Không gọi được server (mất mạng, quá thời gian chờ, lỗi 5xx).
@@ -188,82 +188,17 @@ class _LoginScreenState extends State<LoginScreen> {
           icon: Icons.wifi_off_rounded,
           title: AppStrings.of(context).text('connectionError'),
           message: isNetworkFailure ? AppStrings.of(context).text('network') : message,
-          buttonText: 'OK',
+          buttonText: AppStrings.of(context).text('ok'),
         );
     }
   }
 
   Future<String?> _promptTotpCode(String message) async {
-    final codeController = TextEditingController();
-    String? inlineError;
-    try {
-      return await showDialog<String>(
-        context: context,
-        barrierDismissible: false,
-        builder: (dialogContext) {
-          return StatefulBuilder(
-            builder: (context, setDialogState) {
-              return AlertDialog(
-                title: Text(AppStrings.of(context).text('twoFactor')),
-                content: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      message,
-                      style: TextStyle(fontSize: 14, color: Theme.of(context).colorScheme.onSurface),
-                    ),
-                    const SizedBox(height: 14),
-                    TextField(
-                      controller: codeController,
-                      autofocus: true,
-                      keyboardType: TextInputType.number,
-                      textAlign: TextAlign.center,
-                      style: const TextStyle(fontSize: 24, fontWeight: FontWeight.w700, letterSpacing: 6,
-                          fontFeatures: [FontFeature.tabularFigures()]),
-                      maxLength: 6,
-                      inputFormatters: [
-                        FilteringTextInputFormatter.digitsOnly,
-                        LengthLimitingTextInputFormatter(6),
-                      ],
-                      decoration: InputDecoration(
-                        hintText: '000000',
-                        counterText: '',
-                        errorText: inlineError,
-                        border: OutlineInputBorder(
-                          borderRadius: BorderRadius.circular(8),
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-                actions: [
-                  TextButton(
-                    onPressed: () => Navigator.of(dialogContext).pop(),
-                    child: Text(AppStrings.of(context).text('cancel')),
-                  ),
-                  ElevatedButton(
-                    onPressed: () {
-                      final trimmed = codeController.text.trim();
-                      if (!RegExp(r'^\d{6}$').hasMatch(trimmed)) {
-                        setDialogState(() {
-                          inlineError = AppStrings.of(context).text('enterSix');
-                        });
-                        return;
-                      }
-                      Navigator.of(dialogContext).pop(trimmed);
-                    },
-                    child: Text(AppStrings.of(context).text('verify')),
-                  ),
-                ],
-              );
-            },
-          );
-        },
-      );
-    } finally {
-      codeController.dispose();
-    }
+    return showDialog<String>(
+      context: context,
+      barrierDismissible: false,
+      builder: (_) => _TotpPromptDialog(message: message),
+    );
   }
 
   // Legacy login failures do not carry a machine-readable code. Only override
@@ -691,6 +626,85 @@ class _FieldError extends StatelessWidget {
           ),
         ),
       ),
+    );
+  }
+}
+
+class _TotpPromptDialog extends StatefulWidget {
+  const _TotpPromptDialog({required this.message});
+  final String message;
+
+  @override
+  State<_TotpPromptDialog> createState() => _TotpPromptDialogState();
+}
+
+class _TotpPromptDialogState extends State<_TotpPromptDialog> {
+  final TextEditingController _codeController = TextEditingController();
+  String? _inlineError;
+
+  @override
+  void dispose() {
+    _codeController.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AlertDialog(
+      title: Text(AppStrings.of(context).text('twoFactor')),
+      content: SingleChildScrollView(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              widget.message,
+              style: TextStyle(fontSize: 14, color: Theme.of(context).colorScheme.onSurface),
+            ),
+            const SizedBox(height: 14),
+            TextField(
+              controller: _codeController,
+              autofocus: true,
+              keyboardType: TextInputType.number,
+              textAlign: TextAlign.center,
+              style: const TextStyle(fontSize: 24, fontWeight: FontWeight.w700, letterSpacing: 6,
+                  fontFeatures: [FontFeature.tabularFigures()]),
+              maxLength: 6,
+              inputFormatters: [
+                FilteringTextInputFormatter.digitsOnly,
+                LengthLimitingTextInputFormatter(6),
+              ],
+              decoration: InputDecoration(
+                hintText: '000000',
+                counterText: '',
+                errorText: _inlineError,
+                border: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(8),
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.of(context).pop(),
+          child: Text(AppStrings.of(context).text('cancel')),
+        ),
+        ElevatedButton(
+          onPressed: () {
+            final trimmed = _codeController.text.trim();
+            if (!RegExp(r'^\d{6}$').hasMatch(trimmed)) {
+              setState(() {
+                _inlineError = AppStrings.of(context).text('enterSix');
+              });
+              return;
+            }
+            Navigator.of(context).pop(trimmed);
+          },
+          child: Text(AppStrings.of(context).text('verify')),
+        ),
+      ],
     );
   }
 }

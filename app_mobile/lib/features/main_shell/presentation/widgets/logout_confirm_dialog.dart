@@ -48,14 +48,16 @@ class _LogoutConfirmDialogState extends State<LogoutConfirmDialog> {
       case LogoutRejected():
         await _showError(
           icon: Icons.error_outline_rounded,
-          title: 'Logout failed',
-          message: 'The server could not log you out.\nPlease try again.',
+          title: AppStrings.of(context).text('logoutFailed'),
+          message: AppStrings.of(context).text('unexpected'),
         );
       case LogoutFailure():
         await _showError(
           icon: Icons.wifi_off_rounded,
           title: AppStrings.of(context).text('connectionError'),
-          message: (result as LogoutFailure).isNetworkFailure ? AppStrings.of(context).text('network') : 'The server could not process the request. Please try again.',
+          message: (result as LogoutFailure).isNetworkFailure
+              ? AppStrings.of(context).text('network')
+              : AppStrings.of(context).text('unexpected'),
         );
     }
   }
@@ -70,7 +72,7 @@ class _LogoutConfirmDialogState extends State<LogoutConfirmDialog> {
       icon: icon,
       title: title,
       message: message,
-      buttonText: 'OK',
+      buttonText: AppStrings.of(context).text('ok'),
     );
   }
 

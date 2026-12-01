@@ -334,6 +334,9 @@ class _NewChatScreenState extends State<NewChatScreen> {
     }
     return ListView.separated(
       keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+      physics: const AlwaysScrollableScrollPhysics(
+        parent: BouncingScrollPhysics(),
+      ),
       itemCount: _results.length,
       separatorBuilder: (_, __) => const Divider(height: 1, indent: 76, color: AppColors.border),
       itemBuilder: (context, index) {

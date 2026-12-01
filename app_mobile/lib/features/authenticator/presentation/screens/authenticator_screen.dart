@@ -1,24 +1,18 @@
-import 'dart:ui' show FontFeature;
-
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../../../main_shell/presentation/widgets/app_menu_bar.dart';
-// TOTP code generation class has been separated (in the same folder as this file)
 import '../../data/model/auth_account.dart';
 import '../../data/service/account_store.dart';
 import '../../data/service/enrollment_service.dart';
+import '../widgets/account_tile.dart';
 import '../widgets/activate_key_dialog.dart';
-import '../../../../core/constants/app_colors.dart';
+import '../widgets/app_confirm_delete_dialog.dart';
 import '../../../../core/storage/auth_storage.dart';
 import '../../../../core/widgets/qbank_section_header.dart';
 import '../../../../core/localization/app_strings.dart';
-import '../widgets/app_confirm_delete_dialog.dart';
-import '../widgets/ring_painter.dart';
 import 'totp_generator.dart';
 
-// AuthAccount has been moved to data/model/auth_account.dart. Re-export so other files
-// importing AuthAccount from this file still work normally.
 export '../../data/model/auth_account.dart';
 
 // ============================================================================
@@ -28,8 +22,6 @@ export '../../data/model/auth_account.dart';
 class AuthenticatorScreen extends StatefulWidget {
   const AuthenticatorScreen({super.key, this.auth});
 
-  /// Login session used to call the 2FA activation API (access token + adminId + name).
-  /// If not passed -> read from flutter_secure_storage (see SecureStorageEnrollmentAuth).
   final EnrollmentAuth? auth;
 
   @override
@@ -38,30 +30,19 @@ class AuthenticatorScreen extends StatefulWidget {
 
 class _AuthenticatorScreenState extends State<AuthenticatorScreen>
     with TickerProviderStateMixin, WidgetsBindingObserver {
-  // ---- Colors ----
-
   final GlobalKey<ScaffoldState> _scaffoldKey = GlobalKey<ScaffoldState>();
   final TextEditingController _searchController = TextEditingController();
 
-  // Each period (15 / 30 / 45 / 60 seconds) has a shared clock: runs 0 -> 1,
-  // synchronized with the device's real time. Accounts with the same period share the clock.
   final Map<int, AnimationController> _clocks = {};
 
   late final EnrollmentAuth _auth;
   late final EnrollmentService _enrollment;
 
-  // Current login session. Only TOTP of _adminId is loaded and displayed.
-  // null = not loaded yet / not logged in -> list is empty.
   String? _adminId;
-  AccountStore? _store; // key saved separately by _adminId
+  AccountStore? _store;
 
-  // TOTP of the logged-in admin (activated from server, saved on device). No more demo data.
   final List<AuthAccount> _accounts = [];
-
-  // Current 6-digit code of each account (key = id), recalculated only on a new period
   Map<String, String> _codes = {};
-
-  // id of the row currently swiped open (showing the delete button). Only one at a time.
   String? _openedId;
 
   @override
@@ -86,22 +67,17 @@ class _AuthenticatorScreenState extends State<AuthenticatorScreen>
     super.dispose();
   }
 
-  // Returning to app from background -> clock might be out of sync, resync immediately
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.resumed) _syncAllClocks();
   }
 
-  /// Clock for [period] seconds; if not exists, create and run immediately based on real time.
   AnimationController _clockFor(int period) {
     return _clocks.putIfAbsent(period, () {
-      // Duration(seconds: 0) làm AnimationController hoàn tất ngay lập tức -> gọi lại
-      // _onClockCompleted liên tục (vòng lặp vô hạn). Chặn dưới như _elapsedFraction.
       final clock = AnimationController(
         vsync: this,
         duration: Duration(seconds: period > 0 ? period : TotpGenerator.defaultPeriod),
       )..addStatusListener((status) {
-        // End of 1 period -> recalculate code and run new period (resync based on real time)
         if (status == AnimationStatus.completed) _onClockCompleted(period);
       });
       clock.forward(from: _elapsedFraction(period));
@@ -109,11 +85,6 @@ class _AuthenticatorScreenState extends State<AuthenticatorScreen>
     });
   }
 
-  /// Elapsed time fraction in the current [period] (0.0 -> 1.0)
-  ///
-  /// [period] đến từ dữ liệu đã lưu (có thể do bản cũ/server lỗi ghi ra 0). Giữ chặn dưới ở đây
-  /// dù EnrollmentService đã kiểm: tài khoản đã lưu từ trước sẽ không đi qua bước kiểm đó nữa,
-  /// mà `ms % (period * 1000)` với period = 0 là chia cho 0 -> crash cả tab Xác thực.
   double _elapsedFraction(int period) {
     final safePeriod = period > 0 ? period : TotpGenerator.defaultPeriod;
     final periodMs = safePeriod * 1000;
@@ -146,13 +117,12 @@ class _AuthenticatorScreenState extends State<AuthenticatorScreen>
           algorithm: acc.algorithm,
         );
       } on FormatException {
-        result[acc.id] = '------'; // invalid secret format
+        result[acc.id] = '------';
       }
     }
     return result;
   }
 
-  // Only TOTP of the logged-in admin (account = adminId). Never show other admins' items.
   List<AuthAccount> get _ownAccounts =>
       _accounts.where((a) => a.account == _adminId).toList();
 
@@ -173,7 +143,6 @@ class _AuthenticatorScreenState extends State<AuthenticatorScreen>
     final profile = await _auth.profile();
     if (!mounted || !AuthStorage.isTransitionCurrent(generation)) return;
 
-    // Not logged in: show nothing
     if (profile == null) {
       setState(() {
         _adminId = null;
@@ -187,22 +156,18 @@ class _AuthenticatorScreenState extends State<AuthenticatorScreen>
     final store = AccountStore(adminId: profile.adminId);
     List<AuthAccount> stored;
     try {
-      stored = await store.load(); // only read keys of this admin
+      stored = await store.load();
       final pending = await store.loadPending();
       for (final item in pending) {
-        // Never replace another already-saved key based on an uncertain response.
         if (stored.isNotEmpty && !stored.any((a) =>
             a.credentialId == item.credentialId && a.secret == item.account.secret)) continue;
         if (!await _enrollment.isConfirmedCredential(item.credentialId, item.account)) continue;
         if ((await _auth.profile())?.adminId != profile.adminId ||
             !AuthStorage.isTransitionCurrent(generation)) break;
-        // Re-read and promote under the store's in-isolate queue. A key saved while
-        // the network check was in flight must never be overwritten.
         stored = await store.promotePending(item.credentialId, item.account);
       }
     } catch (_) {
       if (!mounted) return;
-      // Do not allow activation to overwrite an unreadable or damaged key.
       setState(() {
         _adminId = null;
         _store = null;
@@ -213,7 +178,6 @@ class _AuthenticatorScreenState extends State<AuthenticatorScreen>
       return;
     }
     if (!mounted) return;
-    // The logged-in account can change while storage and receipt calls are in flight.
     if ((await _auth.profile())?.adminId != profile.adminId || !mounted ||
         !AuthStorage.isTransitionCurrent(generation)) return;
 
@@ -229,11 +193,9 @@ class _AuthenticatorScreenState extends State<AuthenticatorScreen>
 
   // ---- Actions ----
 
-  /// Tap "+": open popup to enter secret key. Tap Activate -> call server to verify
-  /// key (DB + Redis). If matched, 2FA is fully enabled and the account is added to the list.
   Future<void> _onAddAccount() async {
     final generation = AuthStorage.transitionGeneration;
-    FocusScope.of(context).unfocus(); // close search keyboard (if open)
+    FocusScope.of(context).unfocus();
 
     final store = _store;
     final adminId = _adminId;
@@ -242,16 +204,12 @@ class _AuthenticatorScreenState extends State<AuthenticatorScreen>
       return;
     }
 
-    // Existing keys -> popup used to report duplicates
     final existingSecrets =
     _accounts.map((a) => TotpGenerator.normalizeSecret(a.secret)).toSet();
 
-    // Real parameters (period, digits, algorithm) returned by server upon verification
     EnrolledKey? enrolled;
-
     final secret = await showDialog<String>(
       context: context,
-      // Prevent accidental outside tap from losing entered/pasted key; can still close with Cancel button
       barrierDismissible: false,
       builder: (_) => ActivateKeyDialog(
         existingSecrets: existingSecrets,
@@ -265,9 +223,9 @@ class _AuthenticatorScreenState extends State<AuthenticatorScreen>
               return 'Session changed. Please sign in again.';
             }
             enrolled = result;
-            return null; // success
+            return null;
           } on EnrollmentException catch (e) {
-            return e.userMessage; // show under input, popup remains open
+            return e.userMessage;
           }
         },
       ),
@@ -275,15 +233,13 @@ class _AuthenticatorScreenState extends State<AuthenticatorScreen>
 
     final result = enrolled;
     if (secret == null || result == null || !mounted ||
-        !AuthStorage.isTransitionCurrent(generation)) return; // tap Cancel or session change
+        !AuthStorage.isTransitionCurrent(generation)) return;
 
-    // Server confirms this key belongs to an admin different from the current session: do not add to list
     if (result.adminId != adminId) {
       _showToast(AppStrings.of(context).text('wrongAccount'));
       return;
     }
 
-    // New account: admin name + adminId (instead of email), code changes according to selected period
     final account = AuthAccount(
       id: 'admin_${result.adminId}',
       issuer: result.adminName,
@@ -316,8 +272,6 @@ class _AuthenticatorScreenState extends State<AuthenticatorScreen>
     }
   }
 
-  /// Swipe left -> tap the red trash button -> confirm -> turn off 2FA on the server
-  /// (current TOTP code required) -> only then remove the key from this device.
   Future<void> _onDeleteAccount(AuthAccount acc) async {
     final generation = AuthStorage.transitionGeneration;
     setState(() => _openedId = null);
@@ -331,19 +285,15 @@ class _AuthenticatorScreenState extends State<AuthenticatorScreen>
     );
     if (!confirmed || !mounted || !AuthStorage.isTransitionCurrent(generation)) return;
 
-    // Server first. If it fails, keep the key on the device so the admin can try again.
-    // (Local-only item that was never activated on the server: nothing to call.)
     if (acc.enrolled) {
       final outcome = await _disableOnServer(acc);
-      if (outcome == null || !mounted || !AuthStorage.isTransitionCurrent(generation)) return; // error toast already shown
+      if (outcome == null || !mounted || !AuthStorage.isTransitionCurrent(generation)) return;
     }
 
     try {
       final store = _store;
       if (store == null || store.adminId != acc.account ||
           (await _auth.profile())?.adminId != acc.account || !AuthStorage.isTransitionCurrent(generation)) return;
-      // Re-read the current stored list and delete only the exact confirmed key.
-      // An old in-flight request cannot overwrite a newer local generation.
       final remaining = await store.removeConfirmed(acc);
       if (!mounted || (await _auth.profile())?.adminId != acc.account || !mounted ||
           !AuthStorage.isTransitionCurrent(generation)) return;
@@ -359,7 +309,6 @@ class _AuthenticatorScreenState extends State<AuthenticatorScreen>
     }
   }
 
-  /// Calls POST /2fa/disable with a spinner on top. Returns null (after a toast) on failure.
   Future<DisableOutcome?> _disableOnServer(AuthAccount acc) async {
     // ignore: unawaited_futures
     showDialog<void>(
@@ -388,6 +337,7 @@ class _AuthenticatorScreenState extends State<AuthenticatorScreen>
   }
 
   Future<void> _copyCode(String code) async {
+    HapticFeedback.lightImpact();
     await Clipboard.setData(ClipboardData(text: code));
     if (!mounted) return;
     _showToast(AppStrings.of(context).text('copied'));
@@ -425,6 +375,9 @@ class _AuthenticatorScreenState extends State<AuthenticatorScreen>
               child: accounts.isEmpty
                   ? _buildEmptyState()
                   : ListView.builder(
+                physics: const AlwaysScrollableScrollPhysics(
+                  parent: BouncingScrollPhysics(),
+                ),
                 keyboardDismissBehavior:
                 ScrollViewKeyboardDismissBehavior.onDrag,
                 padding: EdgeInsets.zero,
@@ -440,7 +393,7 @@ class _AuthenticatorScreenState extends State<AuthenticatorScreen>
                       border: Border.all(color: Theme.of(context).dividerColor),
                     ),
                     clipBehavior: Clip.antiAlias,
-                    child: _AccountTile(
+                    child: AccountTile(
                       account: acc,
                       code: _codes[acc.id] ?? '------',
                       clock: _clockFor(acc.periodSeconds),
@@ -461,6 +414,14 @@ class _AuthenticatorScreenState extends State<AuthenticatorScreen>
                         }
                         _copyCode(_codes[acc.id] ?? '');
                       },
+                      onLongPress: () {
+                        if (_openedId != null) {
+                          setState(() => _openedId = null);
+                          return;
+                        }
+                        HapticFeedback.mediumImpact();
+                        _copyCode(_codes[acc.id] ?? '');
+                      },
                       onDelete: () => _onDeleteAccount(acc),
                     ),
                   );
@@ -473,7 +434,6 @@ class _AuthenticatorScreenState extends State<AuthenticatorScreen>
     );
   }
 
-  // Top row: menu | title | "+" button
   Widget _buildTopBar() => QBankSectionHeader(
     title: 'Authenticator',
     onMenu: () => _scaffoldKey.currentState?.openDrawer(),
@@ -482,7 +442,6 @@ class _AuthenticatorScreenState extends State<AuthenticatorScreen>
     onAction: _onAddAccount,
   );
 
-  // Rounded search bar, light gray background
   Widget _buildSearchBar() {
     return Padding(
       padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
@@ -539,318 +498,6 @@ class _AuthenticatorScreenState extends State<AuthenticatorScreen>
               label: Text(AppStrings.of(context).text('addAccount'))),
           ],
         ]),
-      ),
-    );
-  }
-}
-
-// ============================================================================
-//  1 ACCOUNT ROW: avatar | name + email/adminId + 6-digit code + countdown ring
-//  + swipe left to reveal a SQUARE red delete button
-//  + inset divider (starts at the text column, runs to the right screen edge)
-// ============================================================================
-
-class _AccountTile extends StatelessWidget {
-  const _AccountTile({
-    super.key,
-    required this.account,
-    required this.code,
-    required this.clock,
-    required this.period,
-    required this.codeColor,
-    required this.isOpen,
-    required this.onOpenChanged,
-    required this.onTap,
-    required this.onDelete,
-  });
-
-  final AuthAccount account;
-  final String code; // 6 contiguous digits, e.g. "940555"
-  final Animation<double> clock;
-  final int period;
-  final Color codeColor;
-  final bool isOpen;
-  final ValueChanged<bool> onOpenChanged;
-  final VoidCallback onTap;
-  final VoidCallback onDelete;
-
-  static const double _sidePadding = 16;
-  static const double _avatarRadius = 24;
-  static const double _avatarGap = 16;
-
-  // "940555" -> "940 555"
-  String get _formattedCode {
-    if (code.length != 6) return code;
-    return '${code.substring(0, 3)} ${code.substring(3)}';
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    return Column(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        _SwipeToDelete(
-          isOpen: isOpen,
-          onOpenChanged: onOpenChanged,
-          onTap: onTap,
-          onDelete: onDelete,
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(
-              _sidePadding,
-              14,
-              _sidePadding,
-              14,
-            ),
-            child: Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                const CircleAvatar(
-                  radius: _avatarRadius,
-                  backgroundColor: AppColors.primaryBlue,
-                  child: Icon(
-                    Icons.person_rounded,
-                    color: Colors.white,
-                    size: 28,
-                  ),
-                ),
-                const SizedBox(width: _avatarGap),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        account.issuer,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: TextStyle(
-                          fontSize: 16,
-                          fontWeight: FontWeight.w500,
-                          color: Theme.of(context).colorScheme.onSurface,
-                        ),
-                      ),
-                      const SizedBox(height: 2),
-                      Text(
-                        account.account,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(
-                          fontSize: 14,
-                          color: Colors.grey,
-                        ),
-                      ),
-                      const SizedBox(height: 6),
-                      Row(
-                        crossAxisAlignment: CrossAxisAlignment.center,
-                        children: [
-                          Text(
-                            _formattedCode,
-                            style: TextStyle(
-                              fontSize: 28,
-                              fontWeight: FontWeight.w400,
-                              color: codeColor,
-                              letterSpacing: 1,
-                              fontFeatures: const [
-                                FontFeature.tabularFigures(),
-                              ],
-                            ),
-                          ),
-                          const SizedBox(width: 12),
-                          _CountdownRing(
-                            clock: clock,
-                            period: period,
-                            color: codeColor,
-                          ),
-                        ],
-                      ),
-                    ],
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ),
-      ],
-    );
-  }
-}
-
-// ============================================================================
-//  SWIPE LEFT -> REVEAL SQUARE DELETE BUTTON (no extra package needed)
-//  - Button side = row height  => always a perfect SQUARE, flush to the right edge.
-//  - Release past 50% (or fast fling) => snaps open; otherwise snaps closed.
-// ============================================================================
-
-class _SwipeToDelete extends StatefulWidget {
-  const _SwipeToDelete({
-    required this.child,
-    required this.isOpen,
-    required this.onOpenChanged,
-    required this.onTap,
-    required this.onDelete,
-  });
-
-  final Widget child;
-  final bool isOpen; // controlled by parent so only one row stays open
-  final ValueChanged<bool> onOpenChanged;
-  final VoidCallback onTap;
-  final VoidCallback onDelete;
-
-  @override
-  State<_SwipeToDelete> createState() => _SwipeToDeleteState();
-}
-
-class _SwipeToDeleteState extends State<_SwipeToDelete>
-    with SingleTickerProviderStateMixin {
-  static const double _flingVelocity = 300;
-
-  late final AnimationController _ctrl = AnimationController(
-    vsync: this,
-    duration: const Duration(milliseconds: 200),
-  );
-
-  // Side length of the square button = height of the row (measured in layout).
-  double _side = 0;
-
-  @override
-  void didUpdateWidget(covariant _SwipeToDelete oldWidget) {
-    super.didUpdateWidget(oldWidget);
-    // Another row was opened (or user tapped elsewhere) -> close this one.
-    if (oldWidget.isOpen && !widget.isOpen) {
-      _ctrl.animateTo(0, curve: Curves.easeOut);
-    }
-  }
-
-  @override
-  void dispose() {
-    _ctrl.dispose();
-    super.dispose();
-  }
-
-  void _onDragUpdate(DragUpdateDetails d) {
-    if (_side <= 0) return;
-    // Finger moves left (negative dx) -> reveal.
-    _ctrl.value = (_ctrl.value - d.primaryDelta! / _side).clamp(0.0, 1.0);
-  }
-
-  void _onDragEnd(DragEndDetails d) {
-    final v = d.primaryVelocity ?? 0;
-    final bool open;
-    if (v < -_flingVelocity) {
-      open = true;
-    } else if (v > _flingVelocity) {
-      open = false;
-    } else {
-      open = _ctrl.value > 0.5;
-    }
-    _ctrl.animateTo(open ? 1 : 0, curve: Curves.easeOut);
-    widget.onOpenChanged(open);
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    return Stack(
-      children: [
-        // Background: square red delete button, aligned to the right edge.
-        Positioned.fill(
-          child: LayoutBuilder(
-            builder: (context, box) {
-              _side = box.maxHeight;
-              return Align(
-                alignment: Alignment.centerRight,
-                child: SizedBox(
-                  width: _side,
-                  height: _side,
-                  child: Material(
-                    color: AppColors.primaryRed, // square corners (no border radius)
-                    child: InkWell(
-                      onTap: widget.onDelete,
-                      child: const Center(
-                        child: Icon(
-                          Icons.delete_outline_rounded,
-                          color: Colors.white,
-                          size: 30,
-                        ),
-                      ),
-                    ),
-                  ),
-                ),
-              );
-            },
-          ),
-        ),
-        // Foreground: the row itself, slides left.
-        AnimatedBuilder(
-          animation: _ctrl,
-          builder: (context, child) => Transform.translate(
-            offset: Offset(-_ctrl.value * _side, 0),
-            child: child,
-          ),
-          child: GestureDetector(
-            behavior: HitTestBehavior.translucent,
-            onHorizontalDragUpdate: _onDragUpdate,
-            onHorizontalDragEnd: _onDragEnd,
-            child: Material(
-              color: Theme.of(context).colorScheme.surface, // opaque while the row slides
-              child: InkWell(
-                onTap: widget.onTap, // tap to copy code
-                child: widget.child,
-              ),
-            ),
-          ),
-        ),
-      ],
-    );
-  }
-}
-
-// ============================================================================
-//  COUNTDOWN RING (clock effect): blue arc wears down clockwise
-//  + seconds in the middle.
-//  Only this small area is repainted per frame, the list is not rebuilt.
-// ============================================================================
-
-class _CountdownRing extends StatelessWidget {
-  const _CountdownRing({
-    required this.clock,
-    required this.period,
-    required this.color,
-  });
-
-  final Animation<double> clock;
-  final int period;
-  final Color color;
-
-  static const double _size = 28;
-  static const int _warningSeconds = 5; // <= 5s remaining turns red
-
-  @override
-  Widget build(BuildContext context) {
-    return RepaintBoundary(
-      child: AnimatedBuilder(
-        animation: clock,
-        builder: (context, _) {
-          final remaining = 1.0 - clock.value; // 1.0 -> 0.0
-          final seconds = (remaining * period).ceil().clamp(1, period);
-          final ringColor = seconds <= _warningSeconds ? Colors.red : color;
-
-          return SizedBox(
-            width: _size,
-            height: _size,
-            child: CustomPaint(
-              painter: RingPainter(progress: remaining, color: ringColor),
-              child: Center(
-                child: Text(
-                  '$seconds',
-                  style: TextStyle(
-                    fontSize: 11,
-                    fontWeight: FontWeight.w500,
-                    color: ringColor,
-                  ),
-                ),
-              ),
-            ),
-          );
-        },
       ),
     );
   }

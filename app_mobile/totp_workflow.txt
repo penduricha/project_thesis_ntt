@@ -1,0 +1,56 @@
+============================================================================
+  LUỒNG HOẠT ĐỘNG XÁC THỰC HAI YẾU TỐ (TOTP AUTHENTICATOR WORKFLOW)
+============================================================================
+
+Tài liệu này mô tả chi tiết quy trình 3 giai đoạn của tính năng Xác thực hai yếu tố (2FA / TOTP) giữa ứng dụng Mobile Flutter và Spring Boot Backend.
+
+----------------------------------------------------------------------------
+GIAI ĐOẠN 1: KÍCH HOẠT KHÓA BÍ MẬT (ENROLLMENT FLOW)
+----------------------------------------------------------------------------
+1. Người dùng bấm "Kích hoạt" trên giao diện Web quản trị (Web ghi khóa đã mã hóa AES-GCM vào CSDL với trạng thái `confirmed = false`).
+2. Trên ứng dụng Mobile, người dùng bấm nút "+" (Add Account) trong tab Authenticator.
+3. Ứng dụng gọi API lấy thông tin chờ kích hoạt:
+   - GET /api/mobile/admin/2fa/enrollment/pending
+   - Server trả về thông số: `credentialId`, thuật toán (`algorithm`), số chữ số (`digits`), chu kỳ (`periodSeconds`). (Server KHÔNG trả khóa bí mật ở bước này).
+4. Người dùng nhập khóa bí mật (Secret Key dạng Base32, 32 ký tự) vào ô nhập trên Mobile.
+5. Ứng dụng thực hiện sanity check các tham số (`periodSeconds > 0`, `digits` từ 6 đến 9) và tạm lưu (stage) khóa vào `FlutterSecureStorage` kèm theo `credentialId`.
+6. Ứng dụng sinh mã TOTP 6 chữ số dựa trên khóa người dùng nhập và thời gian hiện tại (`TotpGenerator.generate`).
+7. Ứng dụng gọi API xác nhận kích hoạt:
+   - POST /api/mobile/admin/2fa/enrollment/confirm  { "code": "123456", "credentialId": ... }
+8. Server tự giải mã khóa của mình, tính toán mã TOTP và so khớp (chấp nhận sai lệch ±1 chu kỳ).
+   - Nếu ĐÚNG: Server bật `confirmed = true` và `totp_enabled = true`.
+   - Nếu SAI: Trả về mã lỗi (422 / 429). Nhập sai quá 5 lần, server hủy phiên và yêu cầu kích hoạt lại từ đầu trên web.
+9. Khi server xác nhận thành công, Mobile chính thức đưa khóa vào danh sách hoạt động vĩnh viễn trên thiết bị.
+
+----------------------------------------------------------------------------
+GIAI ĐOẠN 2: SINH MÃ VÀ HIỂN THỊ (TOTP GENERATION & CLOCK SYNC)
+----------------------------------------------------------------------------
+1. Các tài khoản TOTP đã lưu được phân loại theo `adminId` hiện tại (`AccountStore`).
+2. Mỗi nhóm tài khoản có chung `periodSeconds` (ví dụ: 30 giây) sẽ được đồng bộ hóa với thời gian thực của thiết bị (`DateTime.now().millisecondsSinceEpoch`).
+3. Giao diện hiển thị:
+   - Mã 6 chữ số định dạng trực quan (ví dụ: `940 555`).
+   - Vòng đếm ngược `_CountdownRing` (vẽ bằng `CustomPaint` bọc trong `RepaintBoundary` để tối ưu CPU).
+   - Khi thời gian còn <= 5 giây, vòng tròn tự động chuyển sang màu đỏ cảnh báo.
+4. Chạm vào thẻ hoặc nhấn giữ (Long Press) để sao chép mã OTP vào Clipboard kèm phản hồi rung nhẹ (`HapticFeedback`).
+
+----------------------------------------------------------------------------
+GIAI ĐOẠN 3: ĐĂNG NHẬP 1 BƯỚC VỚI 2FA (SEAMLESS 1-STEP LOGIN)
+----------------------------------------------------------------------------
+1. Khi quản trị viên thực hiện đăng nhập tại màn hình Login:
+   - `LoginController` tự động kiểm tra xem thiết bị này đã lưu khóa TOTP cho `adminId` đó chưa.
+   - Nếu có, ứng dụng tự động tính toán mã TOTP hiện tại và gửi đính kèm `totpCode` trong request đăng nhập `/admin/auth/login`.
+   - Server xác thực thành công ngay trong 1 bước duy nhất.
+2. Nếu chưa lưu khóa hoặc thiết bị mới:
+   - Server trả về phản hồi `TOTP_REQUIRED`.
+   - Ứng dụng bật hộp thoại yêu cầu nhập mã 6 số từ ứng dụng Authenticator để hoàn tất đăng nhập.
+
+----------------------------------------------------------------------------
+GIAI ĐOẠN 4: TẮT XÁC THỰC 2FA (DISABLE FLOW)
+----------------------------------------------------------------------------
+1. Người dùng vuốt trái (`Swipe-to-delete`) trên thẻ tài khoản và bấm biểu tượng thùng rác.
+2. Hộp thoại xác nhận xuất hiện. Khi người dùng đồng ý:
+   - Ứng dụng sinh mã TOTP từ khóa đang lưu trên thiết bị.
+   - Gọi API tắt 2FA: POST /api/mobile/admin/2fa/disable  { "code": "...", "credentialId": ... }
+   - Server xác thực mã đúng -> xóa credential trên CSDL và tắt `totp_enabled = false`.
+   - Nếu server phản hồi thành công, Mobile mới tiến hành xóa khóa an toàn khỏi `FlutterSecureStorage`.
+   - Nếu gọi server thất bại (ví dụ: 404 không tìm thấy credential), Mobile giữ nguyên khóa lại thiết bị để quản trị viên có thể thử lại.
