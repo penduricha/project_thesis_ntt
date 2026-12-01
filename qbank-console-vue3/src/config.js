@@ -45,5 +45,10 @@ export const REQUEST_TIMEOUT_MS = readNumber('VITE_REQUEST_TIMEOUT_MS', 15000)
 const demoRequested = String(ENV.VITE_DEMO_MODE ?? '').trim().toLowerCase() === 'true'
 if (ENV.PROD && demoRequested) throw new Error('Demo mode must not be enabled in a production build')
 export const DEMO_MODE = demoRequested
-// Opt-in for integration testing only; rollout requires a coordinated server cutover.
-export const TRANSACTIONAL_AUTH = String(ENV.VITE_TRANSACTIONAL_AUTH ?? '').trim().toLowerCase() === 'true'
+// Default to the atomic IDB coordinator. Existing localStorage sessions are not
+// imported; users sign in again. The legacy mode remains an explicit dev-only
+// escape hatch until coordinated backend/old-tab cutover is validated.
+const authMode = String(ENV.VITE_TRANSACTIONAL_AUTH ?? 'true').trim().toLowerCase()
+if (!['true', 'false'].includes(authMode)) throw new Error('Invalid VITE_TRANSACTIONAL_AUTH')
+if (ENV.PROD && authMode !== 'true') throw new Error('Legacy web token storage is not permitted in production builds')
+export const TRANSACTIONAL_AUTH = authMode === 'true'

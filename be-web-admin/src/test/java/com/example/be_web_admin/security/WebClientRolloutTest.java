@@ -17,6 +17,24 @@ import static org.mockito.Mockito.*;
 
 class WebClientRolloutTest {
     @Test
+    void lockoutReturns429AndRetryAfterWithExistingBody() {
+        AdminLoginServiceImpl login = mock(AdminLoginServiceImpl.class);
+        var controller = new AdminControllerMgmtWeb(mock(AdminServiceImpl.class), mock(AdminTokenServiceImpl.class),
+                login, mock(AuthSessionStore.class), mock(SessionLogoutService.class));
+        var request = mock(AdminLoginDTO.class);
+        var http = mock(HttpServletRequest.class);
+        when(http.getRemoteAddr()).thenReturn("peer");
+        when(login.login(any(), any(), any())).thenReturn(LoginOutcome.locked(37));
+        var response = controller.loginAdmin(request, http);
+        assertEquals(429, response.getStatusCode().value());
+        assertEquals("37", response.getHeaders().getFirst("Retry-After"));
+        var body = (java.util.Map<?, ?>) response.getBody();
+        var data = (java.util.Map<?, ?>) body.get("data");
+        assertEquals("LOCKED", data.get("code"));
+        assertEquals(37L, data.get("retryAfterSeconds"));
+    }
+
+    @Test
     void optInGateRejectsLegacyLoginButDoesNotReplaceCredentialChecks() {
         AdminLoginServiceImpl login = mock(AdminLoginServiceImpl.class);
         AdminControllerMgmtWeb controller = new AdminControllerMgmtWeb(mock(AdminServiceImpl.class),

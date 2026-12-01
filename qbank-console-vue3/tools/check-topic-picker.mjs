@@ -36,7 +36,7 @@ try {
   qbankApi.dashboardSummary = async () => null
   qbankApi.dashboardActivity = async () => []
   qbankApi.listSuggestions = async () => ({ content: [] })
-  auth.isAuthenticated = true; auth.isDemo = false; S.role = 'admin'
+  auth.isAuthenticated = true; auth.isDemo = false; auth.role = 'admin'; S.role = 'admin'
   assert.equal(await loadQuestions(), true)
   assert.deepEqual(requests.sort(), [7, 9], 'Both subjects load their topic lists from the API')
   assert.equal(COURSES[0].topics.length, 30)

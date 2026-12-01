@@ -95,7 +95,6 @@ public class AiTaskService {
         String id = UUID.randomUUID().toString();
         AiTask entity = new AiTask(id, type, req.questionId(), req.questionRevisionId(), inputJson, createdBy);
         tasks.saveAndFlush(entity);
-        cache.putStatus(id, type, AiTaskStatus.PENDING, 1, null);
         queue.push(id);
         return TaskView.of(entity, json, List.of());
     }
@@ -125,21 +124,11 @@ public class AiTaskService {
     }
 
     public Optional<AiTaskStatusCache> getTaskStatusFast(String taskId) {
-        Optional<AiTaskStatusCache> cached = cache.getStatus(taskId);
-        if (cached.isPresent()) {
-            return cached;
-        }
-        return tasks.findById(taskId).map(t -> {
-            AiTaskStatusCache built = new AiTaskStatusCache(
-                    t.getTaskId(),
-                    t.getTaskType().getValue(),
-                    t.getStatus().getValue(),
-                    t.getAttemptCount(),
-                    t.getErrorCode(),
-                    System.currentTimeMillis());
-            cache.putStatus(t.getTaskId(), t.getTaskType(), t.getStatus(), t.getAttemptCount(), t.getErrorCode());
-            return built;
-        });
+        // Cache writes cannot be atomically ordered with MariaDB transitions.
+        // Never return a stale Redis state as the authority.
+        return tasks.findById(taskId).map(t -> new AiTaskStatusCache(
+                t.getTaskId(), t.getTaskType().getValue(), t.getStatus().getValue(),
+                t.getAttemptCount(), t.getErrorCode(), System.currentTimeMillis()));
     }
 
     public List<TaskView> recentTasks() {

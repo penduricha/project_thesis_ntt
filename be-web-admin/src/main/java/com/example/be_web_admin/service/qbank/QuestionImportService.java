@@ -6,12 +6,15 @@ import com.example.be_web_admin.dto.qbank.QuestionDetail;
 import com.example.be_web_admin.exception.qbank.QBankException;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
+import org.springframework.beans.factory.annotation.Autowired;
 
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Set;
+import java.util.concurrent.TimeUnit;
+import java.util.function.LongSupplier;
 
 /**
  * Nhận nội dung file đã chuẩn hóa từ Vue. Mỗi câu dùng đúng transaction create hiện có,
@@ -22,13 +25,24 @@ import java.util.Set;
 @Service
 public class QuestionImportService {
     private static final long MAX_CHARACTERS = 2L * 1024 * 1024;
+    // Cooperative budget: no new transaction starts after this point. It cannot
+    // forcibly interrupt an in-flight JDBC operation or undo earlier commits.
+    static final long START_BUDGET_NANOS = TimeUnit.SECONDS.toNanos(15);
     private final QuestionService questions;
+    private final LongSupplier nanoTime;
 
+    @Autowired
     public QuestionImportService(QuestionService questions) {
+        this(questions, System::nanoTime);
+    }
+
+    QuestionImportService(QuestionService questions, LongSupplier nanoTime) {
         this.questions = questions;
+        this.nanoTime = nanoTime;
     }
 
     public ImportQuestionsResult importQuestions(ImportQuestionsRequest request, Long adminId) {
+        long started = nanoTime.getAsLong();
         // @Valid chạy tại controller; các kiểm tra liên bản ghi phải hoàn tất trước khi ghi.
         long length = 0;
         Set<String> titles = new HashSet<>();
@@ -49,6 +63,11 @@ public class QuestionImportService {
         }
         List<QuestionDetail> saved = new ArrayList<>();
         for (ImportQuestionsRequest.Row row : request.questions()) {
+            if (nanoTime.getAsLong() - started >= START_BUDGET_NANOS) {
+                // The rows in saved have already committed. Never retry them automatically.
+                return new ImportQuestionsResult(saved.size(), saved.size() + 1, false,
+                        408, "IMPORT_TIME_BUDGET", saved);
+            }
             try {
                 // QuestionService là Spring proxy: mỗi create tự commit/rollback trước khi trả về.
                 saved.add(questions.create(row.toCreate(request.subjectId(), request.topicId(), request.difficulty()), adminId));

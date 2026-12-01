@@ -3,13 +3,14 @@ import { t as tr } from '../i18n/index.js'
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]))
 const cd = t => `<text><![CDATA[${String(t).replace(/\]\]>/g, ']]]]><![CDATA[>')}]]></text>`
 
-/* Xuất: mỗi câu kèm cây danh mục $course$/top/Môn học/Chương */
+/* Export question text as literal plain text in Moodle HTML fields. CDATA only
+   protects XML syntax; HTML escaping is still required for the recipient. */
 export function buildXml(list, { COURSES, code, topicName }) {
   return '<?xml version="1.0" encoding="UTF-8"?>\n<quiz>\n' + list.map(q => {
     const crs = COURSES[q.c]
     const catPath = `$course$/top/${crs ? crs.id + ' - ' + crs.name : 'Chung'}/${topicName(q.c, q.tp)}`
-    return `  <question type="category">\n    <category><text>${esc(catPath)}</text></category>\n  </question>\n  <question type="multichoice">\n    <name>${cd(q.title || code(q))}</name>\n    <questiontext format="html">${cd(q.text)}</questiontext>\n    <generalfeedback format="html">${cd(q.fb || '')}</generalfeedback>\n    <defaultgrade>1.0000000</defaultgrade>\n    <single>true</single>\n    <shuffleanswers>true</shuffleanswers>\n    <answernumbering>ABCD</answernumbering>\n`
-      + q.o.map((o, i) => `    <answer fraction="${i === q.a ? 100 : 0}" format="html">${cd(o)}</answer>`).join('\n') + '\n  </question>'
+    return `  <question type="category">\n    <category><text>${esc(catPath)}</text></category>\n  </question>\n  <question type="multichoice">\n    <name>${cd(q.title || code(q))}</name>\n    <questiontext format="html">${cd(esc(q.text))}</questiontext>\n    <generalfeedback format="html">${cd(esc(q.fb || ''))}</generalfeedback>\n    <defaultgrade>1.0000000</defaultgrade>\n    <single>true</single>\n    <shuffleanswers>true</shuffleanswers>\n    <answernumbering>ABCD</answernumbering>\n`
+      + q.o.map((o, i) => `    <answer fraction="${i === q.a ? 100 : 0}" format="html">${cd(esc(o))}</answer>`).join('\n') + '\n  </question>'
   }).join('\n') + '\n</quiz>'
 }
 export const isValidXml = s => !new DOMParser().parseFromString(s, 'application/xml').querySelector('parsererror')

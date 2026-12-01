@@ -1,11 +1,12 @@
 <script setup>
-import { ref, computed } from 'vue'
+import { ref, computed, watch } from 'vue'
 import { COURSES, S, code, topicName, log, toast, openDialog } from '../store.js'
 import { buildXml, isValidXml } from '../services/moodleXml.js'
 import { t } from '../i18n/index.js'
 
 const picked = computed(() => S.q.filter(q => S.sel.has(q.id)))
 const meta = ref(null)
+watch(() => S.xml, value => { if (!value) meta.value = null }, { flush: 'sync' })
 
 function pickAll() {
   const all = () => S.q.forEach(q => S.sel.add(q.id))

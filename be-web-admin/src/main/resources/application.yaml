@@ -6,9 +6,8 @@ server:
       charset: UTF-8
       force: true
     context-path: /api
-  # Backend chạy sau nginx/proxy thì bật để request.getRemoteAddr() trả IP thật (X-Forwarded-For).
-  # Nếu client gọi thẳng vào Spring Boot (không qua proxy) thì XÓA dòng này, vì header có thể bị giả mạo.
-  forward-headers-strategy: native
+  # Ignore forwarded headers by default. Enable only with an explicitly trusted proxy chain.
+  forward-headers-strategy: ${SERVER_FORWARD_HEADERS_STRATEGY:none}
   tomcat:
     threads:
       max: 20

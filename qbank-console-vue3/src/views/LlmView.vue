@@ -1,6 +1,6 @@
 <script setup>
 import { reactive, ref, computed } from 'vue'
-import { S, log, toast } from '../store.js'
+import { S, log, toast, sessionStamp, sessionCurrent } from '../store.js'
 import { t } from '../i18n/index.js'
 import { DEMO_MODE } from '../config.js'
 
@@ -39,8 +39,9 @@ const st = computed(() => (S.api.busy ? ['wa', t('llmState.connecting')] : S.api
 const show = reactive({}), flash = ref([]), paste = ref(''), tg = ref('free')
 function set(i, f, v) { const c = S.lm[i]; c[f] = v; c.ok = null; c.note = ''; c.nk = '' }
 function check(i) {
-  const c = S.lm[i]; c.busy = true; c.note = ''
+  const stamp = sessionStamp(), c = S.lm[i]; c.busy = true; c.note = ''
   setTimeout(() => {
+    if (!sessionCurrent(stamp)) return
     c.busy = false; const up = S.colab; c.ok = up; c.nk = up ? 'ok' : 'er'
     c.latency = (.3 + Math.random() * .6).toFixed(1)
     c.note = up ? 'llmState.nodeHealthy' : 'llmState.nodeTimeout'
@@ -66,7 +67,8 @@ function conn() {
   a.base = a.base.trim(); a.jwt = a.jwt.trim()
   if (!/^https?:\/\//i.test(a.base)) return toast(t('llmState.invalidApi'), 'er')
   if (!a.jwt) return toast(t('llmState.tokenRequired'), 'er')
-  a.busy = true; setTimeout(() => { a.busy = false; a.on = true; log(t('llmState.logConnected'), 'ok'); toast(t('llmState.serverConnected'), 'ok') }, 700)
+  const stamp = sessionStamp()
+  a.busy = true; setTimeout(() => { if (!sessionCurrent(stamp)) return; a.busy = false; a.on = true; log(t('llmState.logConnected'), 'ok'); toast(t('llmState.serverConnected'), 'ok') }, 700)
 }
 function parse(t) {
   const u = [], k = []

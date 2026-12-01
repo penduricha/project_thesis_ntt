@@ -147,23 +147,14 @@ public class AiDispatcher implements SmartLifecycle {
             int maxAttempts = Math.min(5, Math.max(1, props.getOrchestrator().getMaxAttempts()));
             List<String> stuckIds = tasks.findStuckRunningIds(stuckSec);
             for (String id : stuckIds) {
-                AiTask t = tasks.findById(id).orElse(null);
-                if (t == null) {
-                    continue;
-                }
-                if (t.getAttemptCount() < maxAttempts) {
-                    if (tasks.requeue(id, AiErrorCode.LLM_TIMEOUT.name(),
-                            "Tác vụ kẹt ở running quá " + stuckSec + "s, quét trả lại hàng đợi",
-                            maxAttempts) > 0) {
-                        queue.push(id);
-                        log.warn("Quét task kẹt {} (lần {}), đẩy lại hàng đợi", id, t.getAttemptCount());
-                    }
-                } else {
-                    if (tasks.markFailed(id, AiErrorCode.MAX_ATTEMPTS.name(),
-                            "Tác vụ kẹt sau khi hết " + maxAttempts + " lần thử", null, null) > 0) {
-                        queue.publishDone(id, "failed");
-                        log.warn("Quét task kẹt {} hết lượt thử -> failed", id);
-                    }
+                if (tasks.requeueExpired(id, stuckSec, maxAttempts, AiErrorCode.LLM_TIMEOUT.name(),
+                        "Tác vụ kẹt ở running quá " + stuckSec + "s, quét trả lại hàng đợi") == 1) {
+                    queue.push(id);
+                    log.warn("Quét task kẹt {} và đẩy lại hàng đợi", id);
+                } else if (tasks.failExpired(id, stuckSec, maxAttempts, AiErrorCode.MAX_ATTEMPTS.name(),
+                        "Tác vụ kẹt sau khi hết " + maxAttempts + " lần thử") == 1) {
+                    queue.publishDone(id, "failed");
+                    log.warn("Quét task kẹt {} hết lượt thử -> failed", id);
                 }
             }
         } catch (Exception e) {
@@ -188,8 +179,6 @@ public class AiDispatcher implements SmartLifecycle {
             AiTask snapshot = tasks.findById(id).orElse(null);
             // The UPDATE repeats status and deadline predicates to race safely with claim.
             if (snapshot != null && tasks.expirePending(id, seconds) == 1) {
-                cache.putStatus(id, snapshot.getTaskType(), AiTaskStatus.FAILED,
-                        snapshot.getAttemptCount(), AiErrorCode.QUEUE_TIMEOUT.name());
                 queue.publishDone(id, AiTaskStatus.FAILED.getValue());
             }
         }

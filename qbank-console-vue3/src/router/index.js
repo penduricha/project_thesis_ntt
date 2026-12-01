@@ -1,5 +1,5 @@
 import { createRouter, createWebHashHistory } from 'vue-router'
-import { S, resetFilters } from '../store.js'
+import { S, resetFilters, isUiAdmin } from '../store.js'
 import { auth } from '../auth/authStore.js'
 const Dashboard = () => import('../views/DashboardView.vue')
 const Bank = () => import('../views/QuestionBankView.vue')
@@ -42,6 +42,6 @@ router.beforeEach((to, from) => {
   if (!auth.isAuthenticated) return { name: 'login' }
   if (to.name !== from.name && to.name !== 'bank') resetFilters()
   if (to.name === 'course') S.ci = +to.params.ci
-  if (/^(admin|llm)$/.test(to.name) && S.role !== 'admin') return { name: 'dash' }
+  if (/^(admin|llm)$/.test(to.name) && !isUiAdmin()) return { name: 'dash' }
 })
 export default router

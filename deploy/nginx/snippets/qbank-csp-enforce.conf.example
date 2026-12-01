@@ -1,0 +1,3 @@
+# STAGING ONLY: thay snippet Report-Only bằng snippet này sau khi kiểm thử.
+# Không include đồng thời; cross-origin API/WebSocket cần allowlist chính xác.
+add_header Content-Security-Policy "default-src 'self'; script-src 'self' 'sha256-mJOFpabZhW/Hpp4BGWAW+EYocyoluSQD49kTxR9r7Y4='; script-src-attr 'none'; style-src 'self' 'unsafe-inline'; font-src 'self' data:; img-src 'self' data: blob:; connect-src 'self'; object-src 'none'; form-action 'self'; base-uri 'self'; frame-ancestors 'self'" always;

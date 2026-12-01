@@ -1,40 +1,48 @@
 <script setup>
-import { ref, computed } from 'vue'
+import { ref, computed, onBeforeUnmount } from 'vue'
 import BaseModal from './BaseModal.vue'
 import CourseCombobox from './CourseCombobox.vue'
 import TopicCombobox from './TopicCombobox.vue'
 import { LV } from '../data/mock.js'
 import { COURSES, S, topicName, importQuestions, log, toast } from '../store.js'
-import { parseMoodleXml } from '../services/moodleXml.js'
+import { parseQuestionFile, MAX_IMPORT_BYTES } from '../services/courseQuestionImport.js'
 import { t } from '../i18n/index.js'
 
 const emit = defineEmits(['close'])
 const xml = ref(''), err = ref(''), chipErr = ref(''), res = ref(null), dirty = ref(false), busy = ref(false)
 const crs = computed(() => COURSES[S.imp.c])
+let alive = true, fileSequence = 0
+onBeforeUnmount(() => { alive = false; fileSequence++ })
 const ph = '<quiz>\n  <question type="multichoice">...</question>\n</quiz>'
 
 function pickCourse(v) { const next = +v; if (next === S.imp.c) return; S.imp.c = next; S.imp.tp = 0; chipErr.value = '' }
 function onFile(e) {
   const f = e.target.files[0]; if (!f) return
-  dirty.value = true
+  const sequence = ++fileSequence
+  dirty.value = true; xml.value = ''; res.value = null
   if (!/\.xml$/i.test(f.name)) { err.value = t('importXml.extension'); e.target.value = ''; return }
+  if (!f.size || f.size > MAX_IMPORT_BYTES) { err.value = t('courseImport.fileSize', { max: 2 }); e.target.value = ''; return }
   err.value = ''
-  const r = new FileReader(); r.onload = () => { xml.value = r.result }; r.readAsText(f)
+  const r = new FileReader(); r.onload = () => { if (alive && sequence === fileSequence) xml.value = r.result }; r.readAsText(f)
 }
 function cancel() { if (dirty.value && !confirm(t('validation.discard'))) return; emit('close') }
 async function save() {
   err.value = chipErr.value = ''; res.value = null
-  const p = parseMoodleXml(xml.value)
-  if (!p) { err.value = t('importXml.invalid'); return }
   if (!crs.value?.topics[S.imp.tp]) { chipErr.value = t('importXml.noChapter'); return }
   busy.value = true
   try {
+    const file = new File([xml.value], 'input.xml', { type: 'text/xml' })
+    const parsed = await parseQuestionFile(file)
+    if (!alive) return
+    if (parsed.errors.length) { err.value = t(parsed.errors[0].key, parsed.errors[0].params); return }
+    const p = { items: parsed.items.map(row => ({ text: row.stem, o: [row.optionA, row.optionB, row.optionC, row.optionD], a: 'ABCD'.indexOf(row.correctLabel) })), reasons: [] }
     const ok = await importQuestions(p.items)
+    if (!alive) return
     dirty.value = false
     log(t('importXml.logResult', { saved: ok, skipped: p.reasons.length }), ok ? 'ok' : 'wa')
     if (ok && !p.reasons.length) { emit('close'); return toast(t('importXml.savedTo', { n: ok, id: crs.value.id, name: crs.value.name }), 'ok') }
     res.value = { ok, reasons: p.reasons }
-  } catch { err.value = t('importXml.saveFailed') }
+  } catch (e) { err.value = e?.key ? t(e.key, e.params) : t('importXml.saveFailed') }
   finally { busy.value = false }
 }
 </script>

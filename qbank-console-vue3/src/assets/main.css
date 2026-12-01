@@ -1,3 +1,4 @@
+@import "bootstrap/dist/css/bootstrap.min.css" layer(bootstrap);
 /* v10: chuẩn hóa để giao diện giống nhau dù Bootstrap có tải được hay không.
    Các giá trị dưới đây trùng với phần reboot của Bootstrap 5.3 mà thiết kế đã dựa vào; các luật sau chúng trong file vẫn ghi đè được. */
 button,input,select,textarea{margin:0;font-family:inherit;font-size:inherit;line-height:inherit}

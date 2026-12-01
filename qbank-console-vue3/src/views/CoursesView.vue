@@ -1,7 +1,7 @@
 <script setup>
 import { computed } from 'vue'
 import { useRouter } from 'vue-router'
-import { COURSES, S, blankF, openDialog, askDeleteCourse, subjOk } from '../store.js'
+import { COURSES, S, blankF, openDialog, askDeleteCourse, subjOk, isUiAdmin } from '../store.js'
 import { norm } from '../utils.js'
 import { t } from '../i18n/index.js'
 
@@ -24,7 +24,7 @@ const focusQ = () => document.getElementById('cq')?.focus()
 <template>
   <div v-if="!COURSES.length" class="empty-box">
     <p class="mut">{{ $t('course.empty') }}</p>
-    <button v-if="S.role === 'admin'" class="btn pri" @click="openDialog('course', { index: -1 })">{{ $t('course.addFirst') }}</button>
+    <button v-if="isUiAdmin()" class="btn pri" @click="openDialog('course', { index: -1 })">{{ $t('course.addFirst') }}</button>
   </div>
   <template v-else>
     <div class="csb">
@@ -54,7 +54,7 @@ const focusQ = () => document.getElementById('cq')?.focus()
             <span v-else class="b n">{{ $t('bank.empty') }}</span>
           </span>
         </button>
-        <div v-if="S.role === 'admin'" class="tcard__foot">
+        <div v-if="isUiAdmin()" class="tcard__foot">
           <button type="button" class="btn sm" @click="openDialog('course', { index: i })">{{ $t('course.editShort') }}</button>
           <button v-if="c.active !== false" type="button" class="btn sm dan" @click="askDeleteCourse(i)">{{ $t('subject.archiveButton') }}</button>
         </div>

@@ -4,6 +4,7 @@ import com.example.be_web_admin.security.AuthSessionStore;
 import com.example.be_web_admin.security.SessionLogoutService;
 import com.example.be_web_admin.dto.AdminLoginDTO;
 import com.example.be_web_admin.dto.LoginOutcome;
+import com.example.be_web_admin.enums.LoginStatus;
 import com.example.be_web_admin.security.jwt.user.AdminJwtTokenProvider;
 import com.example.be_web_admin.service.jpa.impl.AdminLoginServiceImpl;
 import com.example.be_web_admin.service.redis.impl.AdminTokenServiceImpl;
@@ -276,6 +277,11 @@ public class AdminControllerMgmtWeb {
                     .body(Map.of("success", false, "code", "WEB_CLIENT_UPGRADE_REQUIRED", "message", "Update the web client and sign in again."));
         }
         LoginOutcome outcome = adminLoginService.login(req, http.getRemoteAddr(), http.getHeader("User-Agent"));
+        if (outcome.status() == LoginStatus.LOCKED) {
+            return ResponseEntity.status(HttpStatus.TOO_MANY_REQUESTS)
+                    .header("Retry-After", String.valueOf(Math.max(1, outcome.retryAfterSeconds())))
+                    .body(buildLoginResponse(outcome, req.getAdminId()));
+        }
         return ResponseEntity.ok(buildLoginResponse(outcome, req.getAdminId()));
     }
 

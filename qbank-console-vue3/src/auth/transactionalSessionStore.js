@@ -1,5 +1,4 @@
-// Opt-in Vue integration only. The default build still uses legacy token keys;
-// coordinated rollout and real Spring/Redis tests are required before enabling.
+// Default QBank Vue integration; real Spring/Redis testing and coordinated rollout remain required.
 //
 // One IndexedDB readwrite transaction owns both the decision and the write.
 // No localStorage lock, lease timeout, or BroadcastChannel message is trusted

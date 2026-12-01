@@ -68,6 +68,7 @@ export default {
   "courseImport.saved": "已保存 {n}/{total} 道题。",
   "courseImport.uncertain": "无法确认第 {n} 题的结果。该题可能已保存；重新导入前请检查列表。",
   "courseImport.rejected": "服务器拒绝了第 {n} 题（HTTP {status}）。",
+  "courseImport.timeBudget": "处理启动时间已用完：第 {n} 题及之后的题目未处理。导入剩余题目前请检查已保存的题目。",
   "courseImport.stopped": "导入已停止，后续题目未发送。请检查列表并修正文件后再导入。",
   "courseImport.saving": "正在导入…",
   "courseImport.submit": "导入题目",

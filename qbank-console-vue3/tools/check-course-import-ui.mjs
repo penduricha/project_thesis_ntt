@@ -29,7 +29,7 @@ try {
     component.render = new Function('Vue', compiled.code)(vue)
   }
   COURSES.splice(0, COURSES.length, { id: 'DB', name: 'Database', subjectId: 7, topics: ['Basics', 'Intermediate', 'Advanced'], topicIds: [42, 43, 44], active: true })
-  S.q = []; S.dataMode = 'real'; S.role = 'admin'; auth.isAuthenticated = true; auth.isDemo = false
+  S.q = []; S.dataMode = 'real'; S.role = 'admin'; auth.isAuthenticated = true; auth.isDemo = false; auth.role = 'admin'
   const posted = []
   let finishBatch
   qbankApi.importQuestions = payload => {
@@ -103,6 +103,7 @@ try {
 
   const failureCases = [
     { name: 'partial', value: { saved: 1, failedAt: 2, uncertain: false, status: 409, questions: [{ questionId: 100, subjectId: 7, topicId: 42, ...row }] }, rows: [row, row] },
+    { name: 'cooperative time budget', value: { saved: 1, failedAt: 2, uncertain: false, status: 408, errorCode: 'IMPORT_TIME_BUDGET', questions: [{ questionId: 102, subjectId: 7, topicId: 42, ...row }] }, rows: [row, row] },
     { name: 'uncertain response', value: { saved: 0, failedAt: 1, uncertain: true, questions: [] }, rows: [row] },
     { name: 'network timeout', error: new Error('timeout'), rows: [row] },
     { name: 'rejected batch', error: { response: { status: 400 } }, rows: [row] },
@@ -122,6 +123,7 @@ try {
     assert.equal(isOpen.value, true, `${test.name} keeps the dialog open`)
     assert.equal(S.toast.on, false, `${test.name} does not show a success toast`)
     assert.ok(document.querySelector('.import-result .err'), `${test.name} shows an error`)
+    if (test.name === 'cooperative time budget') assert.ok(document.querySelector('.import-result').textContent.includes(t('courseImport.timeBudget', { n: 2 })))
     assert.equal(submit().disabled, true, `${test.name} cannot be retried accidentally`)
     isOpen.value = false
     await vue.nextTick()

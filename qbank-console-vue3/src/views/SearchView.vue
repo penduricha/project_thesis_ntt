@@ -1,9 +1,9 @@
 <script setup>
-import { ref, computed } from 'vue'
+import { ref, computed, onBeforeUnmount } from 'vue'
 import { t } from '../i18n/index.js'
 import { useRouter } from 'vue-router'
 import { LV } from '../data/mock.js'
-import { COURSES, S, code, topicName, editQuestion } from '../store.js'
+import { COURSES, S, code, topicName, editQuestion, sessionStamp, sessionCurrent } from '../store.js'
 import { qbankApi, apiErrorMessage } from '../api/qbankApi.js'
 import { detailToQuestion } from '../api/mappers.js'
 import { resolveSampleQuery } from '../services/searchExamples.js'
@@ -18,7 +18,8 @@ const sampleQueries = [
   ['search.exampleNetwork', 'câu hỏi môn mạng chứa "HTTP"'],
 ]
 const samples = computed(() => sampleQueries.map(([key, query]) => ({ key, query, label: t(key) })))
-let selectedSample = null
+let selectedSample = null, alive = true
+onBeforeUnmount(() => { alive = false })
 const RULES = [[/java|spring|int3306/, 0], [/cơ sở dữ liệu|sql|mariadb|redis|int3202/, 1], [/mạng|http|rest|int3304/, 2], [/trí tuệ|llm|transformer|qwen|int3401/, 3], [/triết|bas1150/, 4]]
 
 /* Dùng API thật khi đã đăng nhập thật và dữ liệu đến từ Spring Boot */
@@ -29,9 +30,11 @@ function run(relax = false) {
   const s = resolveSampleQuery(displayed, selectedSample)
   if (!S.colab) { res.value = { off: true }; return }
   busy.value = true
+  const stamp = sessionStamp()
   setTimeout(async () => {
+    if (!alive || !sessionCurrent(stamp)) return
     analyzeRules(s, relax)          // phân tích câu lệnh -> bộ lọc (luôn chạy: cho thấy ý định)
-    if (useReal()) await runReal(s, relax)   // nếu có backend thì lấy dữ liệu thật
+    if (useReal()) await runReal(s, relax, stamp)   // nếu có backend thì lấy dữ liệu thật
     busy.value = false
   }, 450)
 }
@@ -41,7 +44,7 @@ function run(relax = false) {
  * @RequestParam(name = "q")), KHÔNG phải `keyword` — gửi sai tên sẽ bị bỏ qua im lặng.
  * Lọc thêm theo môn/độ khó ở phía client vì API hiện chưa nhận `difficulty`.
  */
-async function runReal(s, relax) {
+async function runReal(s, relax, stamp) {
   const intent = lastIntent
   try {
     // includeOptions=true: một lượt gọi là đủ 4 phương án, không cần GET /questions/{id} từng câu.
@@ -51,6 +54,7 @@ async function runReal(s, relax) {
       if (course?.subjectId !== null) params.subjectId = course.subjectId
     }
     const page = await qbankApi.listQuestions(params)
+    if (!alive || !sessionCurrent(stamp)) return
     const items = page?.content || []
     let rows = items.map((it) => {
       const detail = {
@@ -72,6 +76,7 @@ async function runReal(s, relax) {
     res.value = { ...res.value, rows, real: true, total: page?.totalElements ?? rows.length }
     S.nlKw = intent.keyword || s
   } catch (e) {
+    if (!alive || !sessionCurrent(stamp)) return
     res.value = { ...res.value, real: false, apiError: apiErrorMessage(e, t('search.serverFallback')) }
   }
 }

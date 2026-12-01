@@ -68,6 +68,7 @@ export default {
   "courseImport.saved": "Saved {n}/{total} questions.",
   "courseImport.uncertain": "The result of question {n} could not be confirmed. It may have been saved; check the list before importing again.",
   "courseImport.rejected": "The server rejected question {n} (HTTP {status}).",
+  "courseImport.timeBudget": "The processing start budget expired: question {n} and later questions were not processed. Check saved questions before importing the remainder.",
   "courseImport.stopped": "Import stopped; later questions were not sent. Check the list and correct the file before importing again.",
   "courseImport.saving": "Importing…",
   "courseImport.submit": "Import questions",

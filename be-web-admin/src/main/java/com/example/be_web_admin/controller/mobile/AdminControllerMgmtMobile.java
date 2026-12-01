@@ -103,6 +103,11 @@ public class AdminControllerMgmtMobile {
             Optional<SessionLoginMobile> existing = sessions.mobileInfo(adminId);
             return ResponseEntity.status(HttpStatus.CONFLICT).body(buildAlreadyLoggedInWarning(existing.orElse(null)));
         }
+        if (outcome.status() == LoginStatus.LOCKED) {
+            return ResponseEntity.status(HttpStatus.TOO_MANY_REQUESTS)
+                    .header("Retry-After", String.valueOf(Math.max(1, outcome.retryAfterSeconds())))
+                    .body(buildLoginFailure(outcome));
+        }
         if (outcome.status() != LoginStatus.OK) return ResponseEntity.ok(buildLoginFailure(outcome));
 
         return ResponseEntity.ok(buildLoginSuccess(adminId, outcome));

@@ -18,10 +18,8 @@ export const auth = reactive({
   isDemo: false,
   adminId: null,
   adminName: '',
-  // 'admin' | 'gv' — map từ Role ADMIN/LECTURER của backend (Admin.role).
-  // Backend /information/basic hiện KHÔNG trả role, nên mặc định 'admin' và
-  // giảng viên dùng "Chế độ xem theo vai trò" ở Cài đặt để xem thử (chỉ đổi UI).
-  role: 'admin',
+  // Unknown until the server returns a recognized role.
+  role: null,
   basic: null,   // GET /information/basic -> { adminId, adminName, gender, dateOfBirthAdmin }
   detail: null,  // GET /information/detail -> { address, idCard, faculty, industry, ... }
   booted: false, // đã chạy auto-login lúc khởi động chưa
@@ -43,7 +41,7 @@ function detachSession() {
   auth.isDemo = false
   auth.adminId = null
   auth.adminName = ''
-  auth.role = 'admin'
+  auth.role = null
   auth.basic = null
   auth.detail = null
 }
@@ -105,7 +103,10 @@ export async function login(adminId, password, totpCode = null, { signal } = {})
     applyDemoSession()
     return new LoginResult(REQUEST_STATUS.OK)
   }
-  const result = await adminRepository.getLoginResult(Number(adminId), String(password), totpCode || null, { signal })
+  if (typeof adminId === 'number' && !Number.isSafeInteger(adminId)) return new LoginResult(REQUEST_STATUS.FAILED)
+  const canonicalId = String(adminId).replace(/^0+/, '')
+  if (!/^[1-9][0-9]{0,18}$/.test(canonicalId) || BigInt(canonicalId) > 9223372036854775807n) return new LoginResult(REQUEST_STATUS.FAILED)
+  const result = await adminRepository.getLoginResult(canonicalId, String(password), totpCode || null, { signal })
   if (result.getStatus() === REQUEST_STATUS.OK) {
     const nextSession = result.getSessionIdentity()
     if (signal?.aborted) {
@@ -120,7 +121,7 @@ export async function login(adminId, password, totpCode = null, { signal } = {})
     auth.reauthRequired = false
     auth.isAuthenticated = true
     auth.isDemo = false
-    auth.adminId = Number(adminId)
+    auth.adminId = canonicalId
     silentRefresher.start()
     // The HTTP login may already have succeeded while profile loading is still
     // pending. If the screen times out/unmounts, remove only this session.
@@ -166,20 +167,19 @@ export async function logout() {
 export async function loadMe() {
   if (auth.isDemo) return
   const expected = boundSession
+  auth.role = null
   const current = () => expected && boundSession === expected && storedIdentity() === expected && auth.isAuthenticated
   try {
     const basic = await adminRepository.getAdminInformationBasicByAdminId()
     if (!current()) return
     if (basic) {
       auth.basic = basic
-      auth.adminId = basic.adminId ?? auth.adminId
       auth.adminName = basic.adminName ?? ''
       // Backend trả 'ADMIN' | 'LECTURER' (cột ntt_admins.role). Giao diện dùng 'admin' | 'gv'.
-      // Không có trường role (backend cũ) thì giữ nguyên giá trị hiện tại — không hạ quyền
-      // ngầm, tránh trường hợp giảng viên bị khoá oan khỏi màn hình họ vẫn được dùng.
       const backendRole = String(basic.role ?? '').toUpperCase()
       if (backendRole === 'ADMIN') auth.role = 'admin'
       else if (backendRole === 'LECTURER') auth.role = 'gv'
+      else auth.role = null
     }
   } catch (e) {
     console.warn('[auth] Không tải được thông tin cơ bản.')

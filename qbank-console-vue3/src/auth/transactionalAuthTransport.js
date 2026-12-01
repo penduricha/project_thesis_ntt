@@ -1,4 +1,4 @@
-// Opt-in Spring HTTP adapter for TransactionalAuthCoordinator; real backend
+// Spring HTTP adapter for TransactionalAuthCoordinator; real backend
 // integration/rollout is not yet validated. Protocol header is not security.
 import axios from 'axios'
 import { API_BASE, REQUEST_TIMEOUT_MS } from '../config.js'

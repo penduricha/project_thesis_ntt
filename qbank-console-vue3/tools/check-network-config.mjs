@@ -3,20 +3,24 @@ import { runInNewContext } from 'node:vm'
 import assert from 'node:assert/strict'
 
 const src = readFileSync(new URL('../src/config.js', import.meta.url), 'utf8')
-function base(env) {
+function config(env) {
   const code = src.replace('const ENV = import.meta.env', 'const ENV = testEnv')
-    .replaceAll('export const ', 'const ') + '\nresult = { API_BASE, DEMO_MODE }'
+    .replaceAll('export const ', 'const ') + '\nresult = { API_BASE, DEMO_MODE, TRANSACTIONAL_AUTH }'
   const context = { testEnv: env, result: null, URL }
   runInNewContext(code, context)
-  return context.result.API_BASE
+  return context.result
 }
-assert.equal(base({ PROD: true }), '/api/web')
-assert.equal(base({ PROD: true, VITE_API_BASE_URL: '/api/web/' }), '/api/web')
-assert.equal(base({ PROD: true, VITE_API_BASE_URL: 'https://qbank.example/api/web' }), 'https://qbank.example/api/web')
+assert.equal(config({ PROD: true }).API_BASE, '/api/web')
+assert.equal(config({ PROD: true }).TRANSACTIONAL_AUTH, true)
+assert.equal(config({ PROD: false, VITE_TRANSACTIONAL_AUTH: 'false' }).TRANSACTIONAL_AUTH, false)
+assert.equal(config({ PROD: true, VITE_API_BASE_URL: '/api/web/' }).API_BASE, '/api/web')
+assert.equal(config({ PROD: true, VITE_API_BASE_URL: 'https://qbank.example/api/web' }).API_BASE, 'https://qbank.example/api/web')
 for (const url of ['http://example.org/api/web', '//evil.example/api', 'https://u:p@example.org/api', 'https://example.org/api?token=x', '/api?token=x', '/api#fragment']) {
-  assert.throws(() => base({ PROD: true, VITE_API_BASE_URL: url }), undefined, url)
+  assert.throws(() => config({ PROD: true, VITE_API_BASE_URL: url }), undefined, url)
 }
-assert.equal(base({ PROD: false }), 'http://localhost:8080/api/web')
-assert.equal(base({ PROD: false, VITE_DEMO_MODE: 'true' }), 'http://localhost:8080/api/web')
-assert.throws(() => base({ PROD: true, VITE_DEMO_MODE: ' TRUE ' }), /Demo mode/)
+assert.equal(config({ PROD: false }).API_BASE, 'http://localhost:8080/api/web')
+assert.equal(config({ PROD: false, VITE_DEMO_MODE: 'true' }).API_BASE, 'http://localhost:8080/api/web')
+assert.throws(() => config({ PROD: true, VITE_DEMO_MODE: ' TRUE ' }), /Demo mode/)
+assert.throws(() => config({ PROD: true, VITE_TRANSACTIONAL_AUTH: 'false' }), /Legacy web token/)
+assert.throws(() => config({ PROD: false, VITE_TRANSACTIONAL_AUTH: 'invalid' }), /Invalid VITE_TRANSACTIONAL_AUTH/)
 console.log('Production same-origin/HTTPS and demo-mode configuration checks passed')

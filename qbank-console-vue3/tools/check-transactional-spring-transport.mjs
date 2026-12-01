@@ -21,6 +21,8 @@ try {
   assert.equal((await transport.login({ adminId: 7, password: 'p', totpCode: '001234' })).data.code, 'TOTP_INVALID')
   assert.equal(calls[1].path, '/admin/auth/login/totp')
   assert.equal(calls[1].body.totpCode, '001234')
+  handler = () => Promise.reject({ response: { status: 429, data: { success: false, data: { code: 'LOCKED', retryAfterSeconds: 30 } } } })
+  assert.equal((await transport.login({ adminId: 7, password: 'p' })).data.retryAfterSeconds, 30)
   handler = () => Promise.reject({ response: { status: 426, data: { success: false } } })
   await assert.rejects(transport.login({ adminId: 7, password: 'p' }), error => error.code === 'AUTH_CLIENT_UPGRADE_REQUIRED')
   handler = () => Promise.reject({ response: { status: 503, data: { success: false } } })

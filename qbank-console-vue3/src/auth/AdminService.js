@@ -173,7 +173,18 @@ export class AdminService {
         }
 
         assertSession(sessionIdentity(accessToken), localStorage.getItem('accessToken') || localStorage.getItem('refreshToken'));
-        this.#saveAdminId(response.data.data.adminId);
+        // The server accepted this exact token; its subject avoids JSON BIGINT rounding.
+        // Decoding alone never authenticates or authorizes a user.
+        const marker = sessionIdentity(accessToken);
+        let id = null;
+        try { const claims = JSON.parse(marker); if (Array.isArray(claims) && claims.length === 3 && claims[1] === 'WEB') id = claims[0]; } catch { /* opaque/legacy token */ }
+        if (!id) {
+            const returned = response.data.data.adminId;
+            if (typeof returned === 'number' && !Number.isSafeInteger(returned)) throw new Error('Unsafe account identifier');
+            id = String(returned ?? '');
+        }
+        if (!/^[1-9][0-9]{0,18}$/.test(String(id)) || BigInt(id) > 9223372036854775807n) throw new Error('Invalid account identifier');
+        this.#saveAdminId(String(id));
         return true;
     }
 
@@ -210,7 +221,7 @@ export class AdminService {
     }
 
     #saveAdminId(adminId) {
-        this.adminLocalStorage.setAdminIdToLocalStorage(Number(adminId));
+        this.adminLocalStorage.setAdminIdToLocalStorage(String(adminId));
     }
 
 }

@@ -65,6 +65,7 @@ export default {
   "courseImport.saved": "Se han guardado {n}/{total} preguntas.",
   "courseImport.uncertain": "No se ha podido confirmar el resultado de la pregunta {n}. Puede que se haya guardado; comprueba la lista antes de volver a importar.",
   "courseImport.rejected": "El servidor ha rechazado la pregunta {n} (HTTP {status}).",
+  "courseImport.timeBudget": "Se agotó el tiempo para iniciar el procesamiento: la pregunta {n} y las siguientes no se procesaron. Comprueba las guardadas antes de importar el resto.",
   "courseImport.stopped": "Se ha detenido la importación; las preguntas siguientes no se han enviado. Revisa la lista y corrige el archivo antes de volver a importar.",
   "courseImport.saving": "Importando…",
   "courseImport.submit": "Importar preguntas",

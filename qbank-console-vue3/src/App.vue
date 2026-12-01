@@ -4,7 +4,7 @@ import { useRoute, useRouter } from 'vue-router'
 import { NAV, EXTRA, SUB, ICO } from './data/mock.js'
 import ModalHost from './components/ModalHost.vue'
 import Ico from './components/Ico.vue'
-import { COURSES, S, act, busy, list, toast, notYet, loadQuestions, resetQuestionSession, runAI, removeQuestions, editQuestion, openDialog, askDeleteCourse, toastHold, toastRelease } from './store.js'
+import { COURSES, S, act, busy, list, toast, notYet, isUiAdmin, loadQuestions, resetQuestionSession, runAI, removeQuestions, editQuestion, openDialog, askDeleteCourse, toastHold, toastRelease } from './store.js'
 import { auth, logout } from './auth/authStore.js'
 import { REQUEST_STATUS } from './auth/AdminRepository.js'
 import { net, isOffline, watchBrowserNetwork, startHealthCheck, probe } from './netStatus.js'
@@ -32,7 +32,7 @@ const groupKey = k => ({ bank: 'questions', courses: 'questions', search: 'quest
 const title = computed(() => page.value === 'course' && crs.value ? `${crs.value.id} – ${crs.value.name}` : cur.value ? tr('nav.' + navKey(page.value)) : '')
 const subtitle = computed(() => page.value === 'courses' ? tr('page.coursesCount', { n: COURSES.length })
   : page.value === 'course' && crs.value ? tr('page.courseScope', { dept: crs.value.dept || tr('page.noDescription'), n: crs.value.topics.length }) : SUB[page.value] ? tr('page.' + page.value) : '')
-const menu = computed(() => NAV.filter(n => !/^(admin|llm)$/.test(n[0]) || S.role === 'admin'))
+const menu = computed(() => NAV.filter(n => !/^(admin|llm)$/.test(n[0]) || isUiAdmin()))
 const badge = k => (k === 'review' ? S.sug.length : k === 'tasks' ? act() : 0)
 const ini = computed(() => { const w = S.name.split(' '); return (w.length > 1 ? w[0][0] + w[w.length - 1][0] : S.name.slice(0, 2)).toUpperCase() })
 const shown = computed(() => (onBank.value ? list(page.value === 'course').length : 0))
@@ -90,8 +90,11 @@ async function doLogout() {
   }
 }
 // Đồng bộ tên/vai trò thật từ backend vào store dùng chung (App.vue + các view đang đọc S.name/S.role)
-watch(() => auth.adminName, (v) => { if (v) S.name = v }, { immediate: true })
-watch(() => auth.role, (v) => { if (v) S.role = v }, { immediate: true })
+watch(() => auth.adminName, (v) => { S.name = v || '' }, { immediate: true })
+watch(() => auth.role, (v) => { S.role = v || null }, { immediate: true })
+watch([isUiAdmin, () => route.name], ([allowed, name]) => {
+  if (!allowed && /^(admin|llm)$/.test(name || '')) void router.replace('/dash')
+})
 
 let booted = false
 watch(() => route.fullPath, async () => {
@@ -139,6 +142,8 @@ onMounted(() => {
 watch(() => [auth.isAuthenticated, auth.adminId, auth.isDemo], ([ok, adminId], _old, onCleanup) => {
   resetQuestionSession()
   if (!ok || adminId == null) return
+  S.name = auth.adminName || ''
+  S.role = auth.role || null
   const controller = new AbortController()
   onCleanup(() => { controller.abort(); resetQuestionSession() })
   void loadQuestions({ signal: controller.signal })
@@ -199,7 +204,7 @@ async function retryConnection() {
       <div class="acct" id="acct-wrap" @focusout="e => { if (!e.currentTarget.contains(e.relatedTarget)) amOpen = false }">
         <button class="acct__btn" id="ab" aria-haspopup="menu" :aria-expanded="String(amOpen)" aria-controls="am" :aria-label="$t('admin.accountMenu')" @click="amOpen = !amOpen" @keydown.down.prevent="amOpen = true"><span class="av js-av">{{ ini }}</span><span class="acct__chev" aria-hidden="true"></span></button>
         <div class="acct__menu" id="am" role="menu" :aria-label="$t('nav.accountMenu')" :hidden="!amOpen" @keydown="menuKey">
-          <div class="acct__head"><div class="who"><span class="av av--lg js-av">{{ ini }}</span><div><b id="acn">{{ S.name }}</b><small id="acr">{{ S.role === 'admin' ? $t('admin.roleAdmin') : $t('admin.roleLecturer') }}</small></div></div></div>
+          <div class="acct__head"><div class="who"><span class="av av--lg js-av">{{ ini }}</span><div><b id="acn">{{ S.name }}</b><small id="acr">{{ auth.role === 'admin' ? $t('admin.roleAdmin') : auth.role === 'gv' ? $t('admin.roleLecturer') : '—' }}</small></div></div></div>
           <button role="menuitem" class="acct__item" @click="go('account')">{{ $t('nav.account') }}</button>
           <button role="menuitem" class="acct__item" @click="go('settings')">{{ $t('nav.settings') }}</button>
           <button role="menuitem" class="acct__item" @click="amOpen = false; openDialog('keys')">{{ $t('dialog.shortcuts') }}</button>
@@ -234,8 +239,8 @@ async function retryConnection() {
           <div><h1 class="page__title" id="ttl">{{ title }}</h1><p class="page__sub" id="sub">{{ subtitle }}</p></div>
           <div id="pact">
             <button v-if="page === 'dash'" class="btn pri" @click="editQuestion(0)">{{ $t('bank.addQuestion') }}</button>
-            <button v-else-if="page === 'courses' && S.role === 'admin'" class="btn pri" @click="openDialog('course', { index: -1 })">{{ $t('course.addCourse') }}</button>
-            <template v-else-if="page === 'course' && S.role === 'admin'">
+            <button v-else-if="page === 'courses' && isUiAdmin()" class="btn pri" @click="openDialog('course', { index: -1 })">{{ $t('course.addCourse') }}</button>
+            <template v-else-if="page === 'course' && isUiAdmin()">
               <button class="btn sm" @click="openDialog('course', { index: S.ci })">{{ $t('course.editCourse') }}</button>
               <button v-if="crs?.active !== false" class="btn sm dan" @click="askDeleteCourse(S.ci, () => go('courses'))">{{ $t('subject.archiveButton') }}</button>
             </template>

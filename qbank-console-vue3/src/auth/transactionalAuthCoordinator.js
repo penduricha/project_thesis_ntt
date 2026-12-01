@@ -1,4 +1,4 @@
-// Opt-in Vue coordinator; not yet validated against real Spring/Redis.
+// QBank coordinator; not yet validated against real Spring/Redis.
 // Transport calls the existing server and returns parsed response bodies;
 // IndexedDB remains the sole authority for transition/commit decisions.
 import { sessionIdentity } from './sessionIdentity.js'

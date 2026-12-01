@@ -65,8 +65,8 @@ void main() {
     expect(serverError.isRetryable, isTrue);
   });
 
-  test('login retains server outcome and lock duration', () async {
-    final adapter = _ResponseAdapter(200, {
+  test('login retains 429 server outcome and lock duration without retrying', () async {
+    final adapter = _ResponseAdapter(429, {
       'success': false, 'message': 'Original server message',
       'data': {'code': 'LOCKED', 'retryAfterSeconds': 77},
     });

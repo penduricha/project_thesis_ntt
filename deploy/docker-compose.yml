@@ -227,9 +227,9 @@ services:
     #   - "8095:8080"
     #
     # CẢNH BÁO khi mở cổng này: client gọi thẳng vào Spring Boot thì tự đặt
-    # được header X-Forwarded-For giả, làm sai audit log và vượt rate-limit
-    # (vì application.yaml bật forward-headers-strategy: native). Chỉ mở
-    # khi thật sự cần debug.
+    # có thể bỏ qua các kiểm soát tại NGINX. Forwarded headers mặc định
+    # bị Spring bỏ qua; chỉ bật sau khi cấu hình trusted proxy cụ thể.
+    # Chỉ mở khi thật sự cần debug.
     #
     # Truy cập bình thường luôn qua NGINX: http://admin.local:8085
     depends_on:

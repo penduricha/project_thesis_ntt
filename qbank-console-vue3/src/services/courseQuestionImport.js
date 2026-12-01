@@ -56,6 +56,8 @@ function rowsFromTable(table) {
 
 function parseXml(text) {
   if (/<!DOCTYPE|<!ENTITY/i.test(text)) fail('invalidXml')
+  // Bound DOM node complexity as well as bytes before parsing untrusted XML.
+  if ((text.match(/</g) || []).length > 20000) fail('invalidXml')
   const doc = new DOMParser().parseFromString(text, 'application/xml')
   if (doc.querySelector('parsererror') || doc.documentElement?.tagName !== 'quiz') fail('invalidXml')
   const questions = [...doc.documentElement.children].filter(el => el.tagName === 'question' && el.getAttribute('type') !== 'category')

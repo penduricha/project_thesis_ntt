@@ -68,6 +68,7 @@ export default {
   "courseImport.saved": "{n}/{total}問を保存しました。",
   "courseImport.uncertain": "問題 {n} の結果を確認できませんでした。保存されている可能性があるため、再インポート前に一覧を確認してください。",
   "courseImport.rejected": "サーバーが問題 {n} を拒否しました（HTTP {status}）。",
+  "courseImport.timeBudget": "処理開始の制限時間に達したため、問題 {n} 以降は処理されませんでした。残りをインポートする前に保存済みの問題を確認してください。",
   "courseImport.stopped": "インポートを停止し、以降の問題は送信していません。一覧とファイルを確認してから再インポートしてください。",
   "courseImport.saving": "インポート中…",
   "courseImport.submit": "問題をインポート",

@@ -76,6 +76,7 @@ export default {
   "courseImport.saved": "Đã lưu {n}/{total} câu.",
   "courseImport.uncertain": "Không xác nhận được kết quả câu {n}. Câu này có thể đã được lưu; hãy kiểm tra danh sách trước khi nhập lại.",
   "courseImport.rejected": "Máy chủ từ chối câu {n} (HTTP {status}).",
+  "courseImport.timeBudget": "Hết thời gian bắt đầu xử lý: câu {n} và các câu sau chưa được xử lý. Kiểm tra các câu đã lưu trước khi nhập phần còn lại.",
   "courseImport.stopped": "Đã dừng; các câu sau chưa được gửi. Kiểm tra danh sách và sửa file trước khi nhập lại.",
   "courseImport.saving": "Đang nhập…",
   "courseImport.submit": "Nhập câu hỏi",

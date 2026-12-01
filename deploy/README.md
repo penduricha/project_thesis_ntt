@@ -462,11 +462,14 @@ Nếu healthcheck gọi endpoint đó thì nó **thất bại mãi mãi** và
 
 ### 3. `X-Forwarded-For` và thế đánh đổi bảo mật
 
-Backend bật `forward-headers-strategy: native` để lấy IP thật. Nhưng header
-này **giả mạo được**: nếu client gọi thẳng cổng 8080, nó tự đặt
-`X-Forwarded-For: 1.2.3.4` và làm sai audit log + vượt rate-limit.
+Backend mặc định bỏ qua forwarded headers (`forward-headers-strategy: none`),
+vì header do client gửi có thể giả mạo. Sau NGINX, IP ở audit và giới hạn login
+sẽ là IP proxy; nhiều người có thể dùng chung bucket. Compose không publish cổng
+backend, nhưng các container cùng mạng vẫn có thể kết nối trực tiếp.
 
-→ Cổng backend **không mở ra ngoài**. Chỉ `nginx` gọi tới được qua mạng nội bộ.
+→ Trước khi bật xử lý forwarded headers, phải thiết kế và kiểm thử trusted proxy
+cụ thể, chặn mọi đường bypass và xử lý CDN/LB theo topology. Xem
+[NETWORK-SECURITY.md](NETWORK-SECURITY.md); không chỉ bật `native`.
 
 ### 4. `add_header` không cộng dồn
 

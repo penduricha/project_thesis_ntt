@@ -43,6 +43,14 @@ server {
         include /etc/nginx/snippets/proxy-common.conf;
         proxy_pass http://be_web_admin:8080;
     }
+    # Cap the import request before Spring deserializes JSON (also applies to chunked requests).
+    # Global 32 MiB still applies to other routes; tune for legitimate imports in staging.
+    location = /api/web/admin/questions/import {
+        client_max_body_size 16m;
+        limit_req zone=api_zone burst=60 nodelay;
+        include /etc/nginx/snippets/proxy-common.conf;
+        proxy_pass http://be_web_admin:8080;
+    }
     location /api/ {
         limit_req zone=api_zone burst=60 nodelay;
         proxy_set_header Connection "";

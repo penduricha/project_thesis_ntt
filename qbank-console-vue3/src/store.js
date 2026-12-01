@@ -27,15 +27,16 @@ function lmInit() {
   })
 }
 export const blankF = (hideAns = false) => ({ q: '', c: '', tp: '', l: '', s: '', sort: 'id', page: 1, hideAns })
+const initialUsers = () => USERS.map((u, i) => ({ ...u, idCard: u.adminId === MY_ADMIN_ID ? '060203000027' : '0792010' + String(10000 + i),
+    subjects: ({ 'Giảng viên A': ['INT3306', 'INT3202'], 'Giảng viên B': ['INT3304', 'INT3401'], 'Giảng viên C': ['INT3306'] })[u.name] || [] }))
 export const S = reactive({
   ci: 0, n: 12, cq: '', rf: 'all', tf: 'all', rsel: new Set(),
-  notifyTasks: true, confirmDelete: true, nl: '', nlKw: '', imp: { c: 0, tp: 0, l: 1 }, xmlName: 'qbank-export-2026-11-18.xml', xml: '',
+  notifyTasks: true, confirmDelete: true, nl: '', nlKw: '', imp: { c: 0, tp: 0, l: 1 }, xmlName: '', xml: '',
   asId: null, userQuery: '', userStatus: '', meReady: false, idShow: false,
   tfa: { st: 'NOT_ENABLED', until: 0 }, tfaSec: '', tfaGeneration: null, tfaRecoveryGeneration: null, tfaPeriod: 30, tfaKeyExpiresAt: 0, tfaBusy: false, now: Date.now(),
-  users: USERS.map((u, i) => ({ ...u, idCard: u.adminId === MY_ADMIN_ID ? '060203000027' : '0792010' + String(10000 + i),
-    subjects: ({ 'Giảng viên A': ['INT3306', 'INT3202'], 'Giảng viên B': ['INT3304', 'INT3401'], 'Giảng viên C': ['INT3306'] })[u.name] || [] })),
+  users: initialUsers(),
   api: { base: '', jwt: '', on: DEMO_MODE, busy: false },
-  lm: lmInit(), dlg: { kind: null, props: {}, n: 0 }, role: 'admin', name: 'Từ Quang Nhật', colab: true, tn: 1, status: 'idle',
+  lm: lmInit(), dlg: { kind: null, props: {}, n: 0 }, role: null, name: '', colab: true, tn: 1, status: 'idle',
   q: [], sug: [], tasks: [], sel: new Set(), f: blankF(),
   // Chế độ dữ liệu: 'real' = gọi Spring Boot, 'mock' = dữ liệu mẫu (demo hoặc backend chưa sẵn sàng).
   dataMode: 'unavailable', dashboard: null, activity: [], suggestionsStatus: 'idle',
@@ -92,8 +93,8 @@ let questionController = null
 let sessionController = new AbortController()
 const activeWrites = new Set()
 const uncertainSubjects = new Set()
-const sessionStamp = () => sessionGeneration
-const sessionCurrent = stamp => stamp === sessionGeneration && auth.isAuthenticated
+export const sessionStamp = () => sessionGeneration
+export const sessionCurrent = stamp => stamp === sessionGeneration && auth.isAuthenticated
 const hasCurrentWrites = () => [...activeWrites].some(key => key.startsWith(`${sessionGeneration}:`))
 function invalidateQuestionReads() {
   questionGeneration++; suggestionGeneration++; dashboardGeneration++
@@ -114,10 +115,15 @@ export function resetQuestionSession() {
   invalidateQuestionReads()
   dashboardGeneration++; suggestionGeneration++
   S.q = []; S.sug = []; S.tasks = []; S.dashboard = null; S.activity = []
+  // These can contain questions, names, identifiers or demo node credentials.
+  S.xml = ''; S.xmlName = ''; S.log = []; S.name = ''; S.nl = ''; S.nlKw = ''; S.cq = ''
+  S.users = initialUsers(); S.rf = 'all'; S.tf = 'all'; S.imp.l = 1; S.colab = true; S.tn = 1
+  S.role = null; S.asId = null; S.userQuery = ''; S.userStatus = ''; S.meReady = false; S.idShow = false
+  S.api = { base: '', jwt: '', on: DEMO_MODE, busy: false }; S.lm = lmInit()
   S.sel.clear(); S.rsel.clear(); S.status = 'idle'; S.suggestionsStatus = 'idle'
   S.dataMode = 'unavailable'; S.ci = 0; S.f = blankF(S.f.hideAns); S.imp.c = 0; S.imp.tp = 0
   S.dlg.kind = null; S.dlg.props = {}
-  S.toast.on = false; S.toast.cb = null
+  S.toast.on = false; S.toast.cb = null; S.toast.msg = ''; S.toast.label = ''
   COURSES.splice(0, COURSES.length)
 }
 
@@ -264,6 +270,7 @@ function setTaskMessage(task, key, params = {}) { task.msg = ''; task.msgKey = k
 export function runAI(ids) {
   if (useRealApi() && S.dataMode === 'real') return runAiReal(ids)
   if (auth.isAuthenticated && !auth.isDemo) return toast(tr('operation.loadFailed'), 'er')
+  const stamp = sessionStamp()
   let n = 0
   ids.forEach(id => {
     const q = S.q.find(x => x.id === id)
@@ -271,8 +278,9 @@ export function runAI(ids) {
     n++
     const t = reactive({ id: 'T-' + String(S.tn++).padStart(4, '0'), qid: id, st: 'pending', ms: 0, t0: Date.now(), started: new Date().toLocaleTimeString('vi-VN'), msg: '' })
     S.tasks.unshift(t); if (S.tasks.length > 50) S.tasks.length = 50
-    setTimeout(() => { t.st = 'running' }, 600)
+    setTimeout(() => { if (sessionCurrent(stamp)) t.st = 'running' }, 600)
     setTimeout(() => {
+      if (!sessionCurrent(stamp)) return
       t.ms = Date.now() - t.t0
       if (!S.colab) {
         t.st = 'failed'; setTaskMessage(t, 'job.llmTimeout')
@@ -759,19 +767,33 @@ export async function bulkDecide(ok) {
 
 /* ---------- Nhập Moodle XML ---------- */
 export async function importQuestions(items) {
+  // This repository is only a demo; never report successful persistence in real mode.
+  if (!auth.isAuthenticated || !auth.isDemo) throw new Error('Demo import unavailable')
+  const stamp = sessionStamp()
   const { c, tp, l } = S.imp
   for (const it of items) {
+    if (!sessionCurrent(stamp) || !auth.isDemo) throw new Error('Session changed')
     const q = { id: S.n++, text: it.text, o: it.o, a: it.a, c, tp, l, st: 'draft', updatedAt: nowStr(), by: S.name + ' (Moodle)', src: 'moodle_import', ver: 1 }
-    await repo.upsert(q); S.q.push(q)
+    await repo.upsert(q)
+    if (!sessionCurrent(stamp) || !auth.isDemo) throw new Error('Session changed')
+    S.q.push(q)
   }
   return items.length
 }
 
 /* ---------- Vai trò xem thử và phạm vi môn của giảng viên ---------- */
 export const asUser = () => S.users.find(u => u.adminId === S.asId) || S.users.find(u => u.role === 'Giảng viên')
-export const myScope = () => (S.role === 'admin' ? null : new Set(asUser()?.subjects || []))
+// Preview can only reduce UI privileges for a real ADMIN. It never grants them.
+// The server remains the sole authorization boundary.
+export const isUiAdmin = () => auth.isAuthenticated && S.role === 'admin' && (auth.isDemo || auth.role === 'admin')
+export const myScope = () => {
+  if (!auth.isAuthenticated || (!auth.isDemo && !auth.role)) return new Set()
+  if (!auth.isDemo && auth.role !== 'admin') return null // server supplies the allowed scope
+  return S.role === 'admin' ? null : new Set(asUser()?.subjects || [])
+}
 export const subjOk = ci => { const sc = myScope(); return !sc || sc.has(COURSES[ci]?.id) }
 export function previewRole(v) {
+  if (!auth.isAuthenticated || (!auth.isDemo && auth.role !== 'admin')) return
   const [r, id] = String(v).split(':'); if (!['admin', 'gv'].includes(r)) return
   S.role = r; S.asId = r === 'gv' ? id : null; S.cq = ''; toast(tr('operation.previewChanged'), 'ok')
 }
@@ -794,7 +816,7 @@ export function resetPassword(id) {
 }
 export function saveRole(id, r, subs) {
   if (!auth.isAuthenticated || !auth.isDemo) return tr('admin.realUnavailable')
-  const u = userBy(id); if (!u || S.role !== 'admin') return ''
+  const u = userBy(id); if (!u || !isUiAdmin()) return ''
   if (u.role === 'Quản trị viên' && r !== u.role && adminCount() < 2) return tr('operation.lastAdmin')
   const s = r === 'Giảng viên' ? subs : [], chg = r !== u.role || s.join() !== (u.subjects || []).join()
   if (r !== u.role) { u.role = r; log('Đổi vai trò của ' + u.name + ' thành ' + r, 'info') }

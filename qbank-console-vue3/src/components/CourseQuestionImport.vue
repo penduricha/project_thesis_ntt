@@ -113,8 +113,9 @@ defineExpose({ canSave, save })
       <p v-if="result.batchUncertain" class="err">{{ $t('courseImport.batchUncertain') }}</p>
       <p v-if="result.batchRejected" class="err">{{ $t('courseImport.batchRejected', { status: result.status }) }}</p>
       <p v-if="result.errorCode">{{ $t('courseImport.serverCode', { code: result.errorCode }) }}</p>
-      <p v-if="result.failedAt" class="err">{{ $t(result.uncertain ? 'courseImport.uncertain' : 'courseImport.rejected', { n: result.failedAt, status: result.status || '' }) }}</p>
-      <p v-if="result.failedAt">{{ $t('courseImport.stopped') }}</p>
+      <p v-if="result.errorCode === 'IMPORT_TIME_BUDGET'" class="err">{{ $t('courseImport.timeBudget', { n: result.failedAt }) }}</p>
+      <p v-else-if="result.failedAt" class="err">{{ $t(result.uncertain ? 'courseImport.uncertain' : 'courseImport.rejected', { n: result.failedAt, status: result.status || '' }) }}</p>
+      <p v-if="result.failedAt && result.errorCode !== 'IMPORT_TIME_BUDGET'">{{ $t('courseImport.stopped') }}</p>
       <p v-if="result.localUpdateFailure" class="err">{{ $t('courseImport.refreshNeeded') }}</p>
     </div>
   </section>

@@ -97,6 +97,11 @@ public class AiTask implements Persistable<String> {
     @Column(name = "created_at", nullable = false, updatable = false, columnDefinition = "datetime(6)")
     private Instant createdAt;
 
+    @Column(name = "claim_token", insertable = false, columnDefinition = "char(36)", length = 36)
+    private String claimToken;
+
+    public String getClaimToken() { return claimToken; }
+
     @Column(name = "started_at", columnDefinition = "datetime(6)")
     private Instant startedAt;
 

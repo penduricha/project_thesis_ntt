@@ -68,6 +68,7 @@ export default {
   "courseImport.saved": "{n}/{total}개 문항을 저장했습니다.",
   "courseImport.uncertain": "{n}번 문항의 결과를 확인할 수 없습니다. 저장되었을 수 있으므로 다시 가져오기 전에 목록을 확인하세요.",
   "courseImport.rejected": "서버가 {n}번 문항을 거부했습니다 (HTTP {status}).",
+  "courseImport.timeBudget": "처리 시작 시간이 만료되어 {n}번 이후 문항은 처리되지 않았습니다. 나머지를 가져오기 전에 저장된 문항을 확인하세요.",
   "courseImport.stopped": "가져오기가 중지되어 이후 문항은 전송되지 않았습니다. 목록과 파일을 확인한 후 다시 가져오세요.",
   "courseImport.saving": "가져오는 중…",
   "courseImport.submit": "문항 가져오기",

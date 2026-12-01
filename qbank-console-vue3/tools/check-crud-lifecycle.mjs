@@ -64,7 +64,7 @@ try {
   oldRead.resolve({ content: [listItem(3)], totalPages: 1 }); await pending
   assert.equal(S.q.length, 0); assert.equal(COURSES.length, 0)
 
-  auth.isAuthenticated = true
+  auth.isAuthenticated = true; auth.role = 'admin'; S.role = 'admin'
   qbankApi.subjects = async () => { throw new Error('offline') }
   await loadQuestions()
   assert.equal(S.status, 'error'); assert.equal(S.dataMode, 'unavailable'); assert.equal(S.q.length, 0, 'no mock fallback for real login')

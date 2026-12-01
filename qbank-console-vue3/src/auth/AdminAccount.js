@@ -1,12 +1,12 @@
 export class AdminAccount {
-    /** @type {number} */
+    /** @type {string} */
     #adminId;
 
     /** @type {string} */
     #password;
 
     /**
-     * @returns {number}
+     * @returns {string}
      */
     getAdminId(){
         return this.#adminId;
@@ -16,7 +16,7 @@ export class AdminAccount {
      * @returns {void}
      */
     setAdminId(adminId) {
-        this.#adminId = Number(adminId);
+        this.#adminId = String(adminId);
     }
 
     /**
@@ -35,7 +35,7 @@ export class AdminAccount {
 
     /**
      * Khởi tạo đối tượng TokenLogin.
-     * @param {number} [adminId] - Mã access token.
+     * @param {string} [adminId] - Mã access token.
      * @param {string} [password] - Mã refresh token.
      */
     constructor(adminId, password) {

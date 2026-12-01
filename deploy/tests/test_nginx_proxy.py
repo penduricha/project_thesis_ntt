@@ -155,6 +155,30 @@ with tempfile.TemporaryDirectory(prefix='ntt-nginx-') as temp:
             body, status, rh = r.read(), r.status, dict(r.getheaders())
             conn.close()
             return status, rh, body
+        # NGINX must reject an oversized import before forwarding its body to Spring.
+        for host in ('qbank.local', 'admin.local'):
+            conn = http.client.HTTPConnection('127.0.0.1', port, timeout=5)
+            conn.putrequest('POST', '/api/web/admin/questions/import', skip_host=True)
+            conn.putheader('Host', f'{host}:{port}')
+            conn.putheader('Content-Length', str(16 * 1024 * 1024 + 1))
+            conn.putheader('Expect', '100-continue')
+            conn.endheaders()
+            result = conn.getresponse()
+            assert result.status == 413, (host, result.status)
+            result.read()
+            conn.close()
+        # Chunked transfer must not bypass the import cap either. NGINX buffers the
+        # body by default; the fake upstream must never be handed this request.
+        conn = http.client.HTTPConnection('127.0.0.1', port, timeout=20)
+        chunk = b'x' * (1024 * 1024)
+        conn.request('POST', '/api/web/admin/questions/import',
+                     body=iter([chunk] * 17),
+                     headers={'Host': f'qbank.local:{port}', 'Transfer-Encoding': 'chunked'},
+                     encode_chunked=True)
+        result = conn.getresponse()
+        assert result.status == 413, result.status
+        result.read()
+        conn.close()
         status, headers, body = request('/index.html')
         assert status == 200 and body == b'test qbank', (status, body)
         assert headers.get('X-Content-Type-Options') == 'nosniff', headers

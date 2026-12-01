@@ -1,4 +1,4 @@
-// Opt-in Vue integration: IndexedDB is the sole token authority.
+// IndexedDB is the sole token authority in the default QBank build.
 import { reactive } from 'vue'
 import { DEMO_MODE } from '../config.js'
 import { REQUEST_STATUS } from './AdminRepository.js'
@@ -9,12 +9,12 @@ import { sessionStore, coordinatorForSession, currentIdentity, bindSession, read
 import { ME } from '../data/account.js'
 
 const DEMO_KEY = 'qbank.demoSession'
-export const auth = reactive({ isAuthenticated: false, isDemo: false, adminId: null, adminName: '', role: 'admin', basic: null, detail: null, booted: false, reauthRequired: false })
+export const auth = reactive({ isAuthenticated: false, isDemo: false, adminId: null, adminName: '', role: null, basic: null, detail: null, booted: false, reauthRequired: false })
 let installed = false, loggingOutIdentity = null, loginSequence = 0
 function detach() {
   stopAutoRefresh()
   bindSession(null)
-  Object.assign(auth, { isAuthenticated: false, isDemo: false, adminId: null, adminName: '', role: 'admin', basic: null, detail: null })
+  Object.assign(auth, { isAuthenticated: false, isDemo: false, adminId: null, adminName: '', role: null, basic: null, detail: null })
 }
 function detachAndNavigate(uncertain = false) {
   if (uncertain) auth.reauthRequired = true
@@ -67,8 +67,9 @@ export async function login(adminId, password, totpCode = null, { signal } = {})
     localStorage.setItem(DEMO_KEY, '1'); demo(); return new LoginResult(REQUEST_STATUS.OK)
   }
   // Keep BIGINT identifiers as strings; Number() loses precision above 2^53.
+  if (typeof adminId === 'number' && !Number.isSafeInteger(adminId)) return new LoginResult(REQUEST_STATUS.FAILED)
   const canonicalId = String(adminId).replace(/^0+/, '')
-  if (!/^[1-9][0-9]{0,18}$/.test(canonicalId)) return new LoginResult(REQUEST_STATUS.FAILED)
+  if (!/^[1-9][0-9]{0,18}$/.test(canonicalId) || BigInt(canonicalId) > 9223372036854775807n) return new LoginResult(REQUEST_STATUS.FAILED)
   const sequence = ++loginSequence
   let installedIdentity = null
   try {
@@ -138,6 +139,7 @@ export async function loadMe() {
   if (auth.isDemo) return
   const expected = currentIdentity()
   if (!expected) return
+  auth.role = null
   const client = new SpringConfigHeader().getAuthorizedAPIClient(expected)
   for (const part of ['basic', 'detail']) {
     try {
@@ -153,6 +155,7 @@ export async function loadMe() {
         auth.adminName = value.adminName ?? ''
         if (String(value.role).toUpperCase() === 'ADMIN') auth.role = 'admin'
         else if (String(value.role).toUpperCase() === 'LECTURER') auth.role = 'gv'
+        else auth.role = null
       }
     } catch { /* network failure does not prove logout */ }
   }

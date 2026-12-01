@@ -77,7 +77,7 @@ function setOpt(k, on, msg) { S[k] = on; log(msg, 'info'); toast(tr('settings.op
         </div>
       </div>
     </section>
-    <section class="set__row" aria-labelledby="role-t">
+    <section v-if="auth.isDemo || auth.role === 'admin'" class="set__row" aria-labelledby="role-t">
       <div class="set__intro"><h3 id="role-t" class="set__t">{{ $t('admin.previewRole') }}</h3><p class="set__d">{{ $t('admin.previewRoleHint') }}</p></div>
       <div class="set__body">
         <label for="preview-role">{{ $t('admin.previewRoleLabel') }}</label>

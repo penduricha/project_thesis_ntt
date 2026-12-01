@@ -43,7 +43,8 @@ public class SecurityConfig {
             HttpSecurity http,
             AdminJwtTokenProvider tokenProvider,
             AdminTokenService adminTokenService,
-            AdminRepository adminRepository) throws Exception {
+            AdminRepository adminRepository,
+            AuthenticationRateLimiter authenticationRateLimiter) throws Exception {
         http
                 .cors(Customizer.withDefaults())
                 .csrf(AbstractHttpConfigurer::disable)
@@ -83,7 +84,8 @@ public class SecurityConfig {
                     response.getWriter().write("{\"success\":false,\"message\":\"Unauthorized\",\"data\":null}");
                 }))
                 .addFilterBefore(new JwtAuthenticationFilter(tokenProvider, adminTokenService, adminRepository),
-                        UsernamePasswordAuthenticationFilter.class);
+                        UsernamePasswordAuthenticationFilter.class)
+                .addFilterAfter(new QbankRequestLimitFilter(authenticationRateLimiter), JwtAuthenticationFilter.class);
 
         return http.build();
     }
@@ -100,7 +102,7 @@ public class SecurityConfig {
         config.setAllowedOrigins(origins);
         config.setAllowedMethods(List.of("GET", "POST", "PUT", "DELETE", "OPTIONS", "PATCH"));
         config.setAllowedHeaders(List.of("Authorization", "Content-Type", "X-Requested-With", "Accept", "Origin", "X-Qbank-Session-Protocol"));
-        config.setExposedHeaders(List.of("Authorization"));
+        config.setExposedHeaders(List.of("Authorization", "Retry-After"));
         config.setAllowCredentials(true);
 
         UrlBasedCorsConfigurationSource source = new UrlBasedCorsConfigurationSource();

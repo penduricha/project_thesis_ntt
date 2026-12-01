@@ -1,4 +1,4 @@
-// Keep the experimental migration opt-in until coordinated rollout is verified.
+// IDB is the default; legacy is a dev-only compatibility path.
 import { TRANSACTIONAL_AUTH } from '../config.js'
 import * as legacy from './authStoreLegacy.js'
 import * as transactional from './transactionalAuthStore.js'
