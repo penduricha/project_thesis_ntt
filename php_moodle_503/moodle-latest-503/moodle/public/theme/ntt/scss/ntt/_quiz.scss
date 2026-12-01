@@ -145,8 +145,13 @@
 // Đây là lỗi rất dễ mắc vì CSS gốc của Moodle lại viết đúng (chúng đứng ở cấp ngoài cùng).
 
 // Trang LÀM BÀI: tách từng câu, dễ đọc.
+// Vạch ngăn chỉ nằm GIỮA các câu (câu nào còn có câu đứng sau). Câu cuối đã được ngăn khỏi hàng nút bằng
+// vạch `border-top` của .submitbtns bên dưới; nếu câu cuối cũng có viền dưới thì hai vạch nằm liền nhau.
 #page-mod-quiz-attempt .que {
     margin-bottom: 1.5rem;
+}
+
+#page-mod-quiz-attempt .que:has(~ .que) {
     padding-bottom: 1rem;
     border-bottom: 1px solid var(--ntt-border);
 }

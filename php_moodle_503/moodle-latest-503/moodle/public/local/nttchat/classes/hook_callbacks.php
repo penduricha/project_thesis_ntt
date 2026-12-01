@@ -17,7 +17,6 @@
 namespace local_nttchat;
 
 use core\hook\output\before_footer_html_generation;
-use core\output\pix_icon;
 use core\url;
 use core_user\hook\extend_user_menu;
 use local_nttchat\ws\endpoint;
@@ -90,17 +89,16 @@ class hook_callbacks {
         $title = get_string('chatmenuitem', 'local_nttchat');
         if (method_exists($hook, 'add_menu_item')) {
             // Moodle 5.3 trở lên.
-            $hook->add_menu_item(new \core_user\output\user_action_menu\link($url, $title, null, new pix_icon('t/message', '')));
+            // Không có icon: các mục khác của menu (Profile, Grades, Calendar...) đều là chữ thuần, một icon riêng làm lệch lề.
+            $hook->add_menu_item(new \core_user\output\user_action_menu\link($url, $title));
             return;
         }
-        // Moodle 5.0 - 5.2: mục menu là đối tượng đơn giản.
+        // Moodle 5.0 - 5.2: mục menu là đối tượng đơn giản (cũng không icon).
         $hook->add_navitem((object) [
             'itemtype' => 'link',
             'url' => $url,
             'title' => $title,
             'titleidentifier' => 'chatmenuitem,local_nttchat',
-            'pix' => 't/message',
-            'pixicon' => 't/message',
         ]);
     }
 }
