@@ -68,11 +68,19 @@ body.nttchat-app-page #page-header {
     display: none;
 }
 
-body.nttchat-app-page #topofscroll.main-inner {
+/* Theme ntt vẽ thẻ trắng có viền + bóng bằng `:root:not([data-bs-theme="dark"]) #page.drawers > .main-inner` (độ ưu tiên 1-4-0),
+   nên luật ở đây phải cao hơn (2-3-1) thì mới bỏ được; trước đây thấp hơn nên khung ngoài vẫn còn, tạo viền đôi quanh app. */
+body.nttchat-app-page #page.drawers > #topofscroll.main-inner {
     padding: 0;
     border-radius: 0;
     background: transparent;
     box-shadow: none;
+}
+
+/* Boost chừa 15px hai bên quanh nội dung chính (`#page.drawers div[role="main"]`): bỏ để khung chat chạm đúng lề trang. */
+body.nttchat-app-page #page.drawers div[role="main"] {
+    padding-left: 0;
+    padding-right: 0;
 }
 
 body.nttchat-app-page #page.drawers {
