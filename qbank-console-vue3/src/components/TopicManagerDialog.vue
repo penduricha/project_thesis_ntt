@@ -1,60 +1,119 @@
 <script setup>
-import { ref, computed } from 'vue'
+import { ref, computed, nextTick } from 'vue'
 import BaseModal from './BaseModal.vue'
-import { COURSES, S, log, toast } from '../store.js'
+import { COURSES, S, isUiAdmin, loadQuestions, renameTopic, sessionCurrent, sessionStamp, topicNeedsRefresh, toast, useRealApi } from '../store.js'
+import { cleanTopicName, validateTopicList } from '../services/subjectValidation.js'
 import { t } from '../i18n/index.js'
 
 const props = defineProps({ ci: Number })
 const emit = defineEmits(['close'])
-const crs = computed(() => COURSES[props.ci])
-const name = ref(''), err = ref('')
-const clean = v => v.trim().replace(/\s+/g, ' ')
-/* So trùng phải chuẩn hoá cả hai phía: tên chương đã lưu có thể còn khoảng trắng thừa. */
-const key = v => clean(String(v || '')).toLowerCase()
-const same = (a, b) => key(a) === key(b)
-const count = idx => S.q.filter(q => q.c === props.ci && q.tp === idx).length
+const initial = COURSES[props.ci]
+const subjectId = initial?.subjectId
+const title = initial ? t('topics.title', { id: initial.id, name: initial.name }) : ''
+const stamp = sessionStamp()
+const rows = ref([])
+const editing = ref(null), draft = ref(''), error = ref(''), notice = ref('')
+const busy = ref(false), needsRefresh = ref(topicNeedsRefresh(subjectId))
+const canEdit = computed(() => useRealApi() && isUiAdmin() && S.dataMode === 'real' && subjectId != null)
+const dirty = computed(() => editing.value !== null && draft.value !== rows.value.find(r => r.key === editing.value)?.name)
 
-function add() {
-  const v = clean(name.value)
-  if (!v) { err.value = t('topics.nameRequired'); return }
-  if (crs.value.topics.some(t => same(t, v))) { err.value = t('topics.duplicate'); return }
-  crs.value.topics.push(v); name.value = ''; err.value = ''
-  log(t('topics.logAdd', { name: v, course: crs.value.id }), 'ok'); toast(t('topics.added'), 'ok')
+function syncRows() {
+  const course = subjectId == null ? COURSES[props.ci] : COURSES.find(c => c.subjectId === subjectId)
+  if (!course) return false
+  rows.value = course.topics.map((name, i) => ({ key: course.topicIds[i] ?? `demo-${i}`, id: course.topicIds[i], name }))
+  return true
 }
-function rename(idx, e) {
-  const v = clean(e.target.value), t = crs.value.topics
-  if (!v) { e.target.value = t[idx]; return toast(t('topics.nameRequired'), 'wa') }
-  if (t.some((x, k) => k !== idx && same(x, v))) { e.target.value = t[idx]; return toast(t('topics.duplicate'), 'wa') }
-  t[idx] = v; e.target.value = v
-  log(t('topics.logRename', { name: v, course: crs.value.id }), 'info'); toast(t('topics.renamed'), 'ok')
+syncRows()
+async function edit(row) {
+  if (!canEdit.value || busy.value || needsRefresh.value || row.id == null) return
+  editing.value = row.key; draft.value = row.name; error.value = ''; notice.value = ''
+  await nextTick()
+  document.getElementById(`topic-edit-${row.key}`)?.focus()
 }
-function remove(idx) {
-  const c = crs.value; if (c.topics.length <= 1) return
-  const nm = c.topics[idx]
-  S.q.forEach(q => { if (q.c === props.ci) { if (q.tp === idx) q.tp = 0; else if (q.tp > idx) q.tp-- } })
-  // S.f.tp là CHUỖI (chip gán String(idx)), idx là SỐ -> so sánh thẳng sẽ luôn sai
-  if (S.f.tp === String(idx)) S.f.tp = ''
-  c.topics.splice(idx, 1)
-  log(t('topics.logRemove', { name: nm, course: c.id }), 'wa'); toast(t('topics.removed'), 'wa')
+function cancel() { editing.value = null; draft.value = ''; error.value = '' }
+function close() {
+  if (dirty.value && !window.confirm(t('validation.discard'))) return
+  emit('close')
+}
+async function save(row) {
+  if (busy.value || editing.value !== row.key || needsRefresh.value || !canEdit.value) return
+  const value = cleanTopicName(draft.value)
+  if (!value) { error.value = t('topics.nameRequired'); return }
+  const names = rows.value.map(r => r.key === row.key ? value : r.name)
+  const index = rows.value.findIndex(r => r.key === row.key)
+  // Duplicate validation reports the later row; check against all other rows as well.
+  if (rows.value.some(r => r.key !== row.key && cleanTopicName(r.name).toLowerCase() === value.toLowerCase())) {
+    error.value = t('topics.duplicate'); return
+  }
+  const invalid = validateTopicList(names)[index]
+  if (invalid) { error.value = t(invalid); return }
+  if (value === row.name) { cancel(); return }
+  busy.value = true; error.value = ''; notice.value = ''
+  try {
+    const result = await renameTopic(subjectId, row.id, row.name, value)
+    if (!sessionCurrent(stamp) || result.abandoned) return
+    if (result.refresh) needsRefresh.value = true
+    if (!result.ok) { error.value = result.message || t('topics.saveFailed'); return }
+    editing.value = null; draft.value = ''
+    if (!result.refresh && !syncRows()) { needsRefresh.value = true; notice.value = t('topics.reloadRequired'); return }
+    notice.value = result.message || t('topics.renamed')
+    if (!result.refresh) toast(t('topics.renamed'), 'ok')
+  } finally { busy.value = false }
+}
+async function reload() {
+  if (busy.value) return
+  busy.value = true; error.value = ''; notice.value = ''
+  try {
+    const ok = await loadQuestions()
+    if (!sessionCurrent(stamp)) return
+    if (!ok || !syncRows()) { needsRefresh.value = true; error.value = t('topics.reloadFailed'); return }
+    needsRefresh.value = false; cancel(); notice.value = t('topics.reloaded')
+  } finally { busy.value = false }
 }
 </script>
 
 <template>
-  <BaseModal :title="$t('topics.title', { id: crs.id, name: crs.name })" footer-style="grid-template-columns:1fr" @close="emit('close')">
-    <div class="bar">
-      <input id="new-tp-name" class="grow" maxlength="80" :placeholder="$t('course.newTopicPlaceholder')" v-model="name"
-             :class="{ invalid: err }" :aria-invalid="err ? 'true' : null" @input="err = ''" @keydown.enter.prevent.stop="add">
-      <button type="button" class="btn pri" @click="add">{{ $t('common.add') }}</button>
+  <BaseModal :title="title" :dirty="dirty" :locked="busy" footer-style="grid-template-columns:1fr" @close="emit('close')">
+    <p class="topic-intro">{{ $t('topics.editHint') }}</p>
+    <p v-if="!canEdit" class="topic-info" role="status">{{ $t('topics.realOnly') }}</p>
+    <div v-if="needsRefresh" class="topic-info" role="status">
+      <span>{{ $t('topics.reloadRequired') }}</span>
+      <button type="button" class="btn sm" :disabled="busy" @click="reload">{{ $t('topics.reload') }}</button>
     </div>
-    <small v-if="err" class="fe" role="alert">{{ err }}</small>
-    <div class="topic-list-mgr">
-      <div v-for="(t, idx) in crs.topics" :key="idx" class="topic-item">
-        <input :value="t" :aria-label="$t('course.topicName')" @change="rename(idx, $event)">
-        <span class="b n">{{ $t('bank.questionCount', { n: count(idx) }) }}</span>
-        <button v-if="crs.topics.length > 1" type="button" class="btn sm del" @click="remove(idx)">{{ $t('common.delete') }}</button>
+    <p v-if="notice" class="topic-notice" role="status">{{ notice }}</p>
+    <p v-if="error && editing === null" class="fe" role="alert">{{ error }}</p>
+    <div v-if="rows.length" class="topic-list-mgr">
+      <div v-for="(row, idx) in rows" :key="row.key" class="topic-row">
+        <label :for="`topic-edit-${row.key}`">{{ $t('course.chapterNumber', { n: idx + 1 }) }}</label>
+        <div class="topic-controls">
+          <input :id="`topic-edit-${row.key}`" :value="editing === row.key ? draft : row.name" maxlength="150" autocomplete="off"
+                 :disabled="editing !== row.key || busy || needsRefresh" :aria-invalid="editing === row.key && error ? 'true' : null"
+                 :aria-describedby="editing === row.key && error ? 'topic-edit-error' : null"
+                 @input="draft = $event.target.value; error = ''" @keydown.enter.prevent.stop="save(row)">
+          <template v-if="editing === row.key">
+            <button type="button" class="btn pri sm" :disabled="busy || needsRefresh" @click="save(row)">{{ busy ? $t('topics.saving') : $t('common.save') }}</button>
+            <button type="button" class="btn sm" :disabled="busy" @click="cancel">{{ $t('common.cancel') }}</button>
+          </template>
+          <button v-else type="button" class="btn sm" :disabled="!canEdit || busy || needsRefresh || editing !== null || row.id == null" @click="edit(row)">{{ $t('common.edit') }}</button>
+        </div>
+        <small v-if="editing === row.key && error" id="topic-edit-error" class="fe" role="alert">{{ error }}</small>
       </div>
     </div>
-    <small>{{ $t('course.deleteTopicWarn') }}</small>
-    <template #footer><button type="button" class="btn pri" @click="emit('close')">{{ $t('common.done') }}</button></template>
+    <p v-else class="topic-info">{{ $t('topics.empty') }}</p>
+    <template #footer><button type="button" class="btn pri" :disabled="busy" @click="close">{{ $t('common.done') }}</button></template>
   </BaseModal>
 </template>
+
+<style scoped>
+.topic-intro { color: var(--text-muted); line-height: 1.5; margin: 0 0 1rem; }
+.topic-list-mgr { display: flex; flex-direction: column; gap: 1rem; }
+.topic-row label { display: block; margin-bottom: .35rem; font-weight: 600; }
+.topic-controls { display: flex; align-items: stretch; gap: .5rem; }
+.topic-controls input { flex: 1 1 auto; min-width: 0; width: 100%; }
+.topic-controls input:disabled { opacity: 1; color: var(--text-muted); cursor: default; }
+.topic-controls button { flex: 0 0 auto; }
+.topic-row small { display: block; margin-top: .35rem; }
+.topic-info { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: .5rem; margin: 0 0 1rem; line-height: 1.5; color: var(--text-muted); }
+.topic-notice { margin: 0 0 1rem; color: var(--primary-ink); }
+@media (max-width: 480px) { .topic-controls { flex-wrap: wrap; } .topic-controls input { flex-basis: 100%; } }
+</style>

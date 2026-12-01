@@ -780,6 +780,18 @@ export default {
   "topics.logRemove": "已删除章节“{name}”（{course}），题目已移至第一章",
   "topics.removed": "章节已删除，题目已保留",
   "topics.title": "{id} – {name} 的章节 / 主题",
+  "topics.editHint": "选择“编辑”更改章节名称，题目仍保留在原章节。",
+  "topics.realOnly": "只有连接系统的管理员才能编辑章节。",
+  "topics.reloadRequired": "继续前请重新加载章节列表。",
+  "topics.reload": "重新加载列表",
+  "topics.savedRefreshFailed": "已保存但无法刷新列表，请重新加载并检查。",
+  "topics.saveUncertain": "保存结果未知，请重新加载并检查后再试。",
+  "topics.changedReload": "章节已更改或不存在，请重新加载列表。",
+  "topics.saveFailed": "无法保存章节。",
+  "topics.reloadFailed": "无法重新加载列表，请重试。",
+  "topics.reloaded": "章节列表已重新加载。",
+  "topics.saving": "保存中…",
+  "topics.empty": "暂无章节。",
 
   // Question operations
   "operation.loadFailed": "无法加载题库",

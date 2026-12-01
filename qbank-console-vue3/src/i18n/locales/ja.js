@@ -780,6 +780,18 @@ export default {
   "topics.logRemove": "章「{name}」を削除（{course}）。問題を最初の章に移動",
   "topics.removed": "章を削除し、問題は保持しました",
   "topics.title": "{id} – {name} の章 / トピック",
+  "topics.editHint": "編集を選択して章名を変更します。問題は同じ章に残ります。",
+  "topics.realOnly": "システムに接続した管理者のみ編集できます。",
+  "topics.reloadRequired": "続行する前に章を再読み込みしてください。",
+  "topics.reload": "一覧を再読み込み",
+  "topics.savedRefreshFailed": "保存しましたが一覧を更新できません。再読み込みして確認してください。",
+  "topics.saveUncertain": "保存結果が不明です。再読み込みして確認してください。",
+  "topics.changedReload": "章が変更または削除されました。一覧を再読み込みしてください。",
+  "topics.saveFailed": "章を保存できませんでした。",
+  "topics.reloadFailed": "一覧を再読み込みできません。再試行してください。",
+  "topics.reloaded": "章の一覧を再読み込みしました。",
+  "topics.saving": "保存中…",
+  "topics.empty": "章はまだありません。",
 
   // Question operations
   "operation.loadFailed": "問題バンクを読み込めませんでした",

@@ -53,6 +53,10 @@ export const qbankApi = {
     const { data } = await client().get(url(`/catalog/subjects/${subjectId}/topics`), options)
     return data
   },
+  async updateTopic(subjectId, topicId, body) {
+    const { data } = await client().put(url(`/catalog/subjects/${subjectId}/topics/${topicId}`), body)
+    return data
+  },
   async issueTypes() {
     const { data } = await client().get(url('/catalog/issue-types'))
     return data

@@ -93,6 +93,7 @@ let questionController = null
 let sessionController = new AbortController()
 const activeWrites = new Set()
 const uncertainSubjects = new Set()
+const uncertainTopics = new Set()
 export const sessionStamp = () => sessionGeneration
 export const sessionCurrent = stamp => stamp === sessionGeneration && auth.isAuthenticated
 const hasCurrentWrites = () => [...activeWrites].some(key => key.startsWith(`${sessionGeneration}:`))
@@ -111,7 +112,7 @@ export function resetQuestionSession() {
   tfaOwner = null
   Object.assign(S, { tfa: { st: 'NOT_ENABLED', until: 0 }, tfaSec: '', tfaGeneration: null,
     tfaRecoveryGeneration: null, tfaPeriod: 30, tfaKeyExpiresAt: 0, tfaBusy: false })
-  uncertainSubjects.clear()
+  uncertainSubjects.clear(); uncertainTopics.clear()
   invalidateQuestionReads()
   dashboardGeneration++; suggestionGeneration++
   S.q = []; S.sug = []; S.tasks = []; S.dashboard = null; S.activity = []
@@ -247,7 +248,7 @@ export async function loadQuestions(options = {}) {
     if (catalogChanged) S.f = blankF(S.f.hideAns)
     COURSES.splice(0, COURSES.length, ...courses)
     S.ci = Math.min(S.ci, Math.max(0, courses.length - 1))
-    S.q = mapped; S.dataMode = 'real'; S.status = 'ready'; uncertainSubjects.clear()
+    S.q = mapped; S.dataMode = 'real'; S.status = 'ready'; uncertainSubjects.clear(); uncertainTopics.clear()
     await Promise.all([loadDashboard({ signal: controller.signal }), loadSuggestions({ signal: controller.signal })])
     return current()
   } catch (e) {
@@ -468,10 +469,40 @@ export async function removeQuestions(ids) {
   }
 }
 
+// A rename uses stable database IDs and a compare-and-set original name. Never retry
+// an ambiguous write; a fresh catalog read must reconcile it first.
+export const topicNeedsRefresh = subjectId => uncertainTopics.has(String(subjectId))
+export async function renameTopic(subjectId, topicId, expectedName, topicName) {
+  if (!useRealApi() || !isUiAdmin() || S.dataMode !== 'real') return { ok: false, message: tr('topics.realOnly') }
+  const stamp = sessionStamp(), key = `${stamp}:topic:${subjectId}`
+  if (topicNeedsRefresh(subjectId) || activeWrites.has(key)) return { ok: false, refresh: true, message: tr('topics.reloadRequired') }
+  activeWrites.add(key); invalidateQuestionReads()
+  try {
+    const result = await qbankApi.updateTopic(subjectId, topicId, { topicName, expectedName })
+    if (!sessionCurrent(stamp)) return { ok: false, abandoned: true }
+    if (!result || String(result.subjectId) !== String(subjectId) || String(result.topicId) !== String(topicId) || result.topicName !== topicName) throw new Error('Invalid topic response')
+    activeWrites.delete(key)
+    const refreshed = await loadQuestions()
+    if (!sessionCurrent(stamp)) return { ok: false, abandoned: true }
+    if (!refreshed) { uncertainTopics.add(String(subjectId)); return { ok: true, refresh: true, message: tr('topics.savedRefreshFailed') } }
+    return { ok: true }
+  } catch (error) {
+    if (!sessionCurrent(stamp)) return { ok: false, abandoned: true }
+    const status = error?.response?.status, code = error?.response?.data?.code
+    const uncertain = !error?.response || status >= 500
+    const conflict = code === 'TOPIC_VERSION_CONFLICT' || status === 404
+    if (uncertain || conflict) uncertainTopics.add(String(subjectId))
+    return { ok: false, refresh: uncertain || conflict, message: uncertain ? tr('topics.saveUncertain')
+      : conflict ? tr('topics.changedReload')
+        : code === 'TOPIC_NAME_DUPLICATED' || code === 'DB_CONSTRAINT' ? tr('topics.duplicate')
+          : apiErrorMessage(error, tr('topics.saveFailed')) }
+  } finally { activeWrites.delete(key) }
+}
+
 /* ---------- Hộp thoại ---------- */
 export const nowStr = () => { const d = new Date(); return String(d.getDate()).padStart(2, '0') + '/' + String(d.getMonth() + 1).padStart(2, '0') + ' ' + d.toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' }) }
 export const openDialog = (kind, props = {}) => {
-  if (auth.isAuthenticated && !auth.isDemo && ['topics', 'import'].includes(kind)) return toast(tr('crud.catalogUnsupported'), 'wa')
+  if (auth.isAuthenticated && !auth.isDemo && ['import'].includes(kind)) return toast(tr('crud.catalogUnsupported'), 'wa')
   if ((!auth.isAuthenticated || !auth.isDemo) && ['user-new', 'user-detail', 'user-confirm', 'pw'].includes(kind)) return toast(tr('admin.realUnavailable'), 'wa')
   S.dlg.n++; S.dlg.kind = kind; S.dlg.props = props
 }

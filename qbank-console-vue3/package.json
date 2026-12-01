@@ -19,7 +19,8 @@
     "test:topic-picker": "node tools/check-topic-picker.mjs",
     "test:icon-security": "node tools/check-icon-xss.mjs",
     "test:vue-security": "node tools/check-vue-security.mjs && node tools/check-csp-config.mjs",
-    "test:token-rollout-browser": "node tools/check-token-rollout-browser.mjs"
+    "test:token-rollout-browser": "node tools/check-token-rollout-browser.mjs",
+    "test:topic-manager-browser": "node tools/check-topic-manager-browser.mjs"
   },
   "dependencies": {
     "@fontsource/be-vietnam-pro": "5.2.7",

@@ -15,6 +15,7 @@ import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import com.example.be_web_admin.dto.qbank.TopicView;
+import com.example.be_web_admin.dto.qbank.TopicUpdateRequest;
 import com.example.be_web_admin.service.qbank.CatalogService;
 import com.example.be_web_admin.service.qbank.SubjectScope;
 import org.springframework.transaction.annotation.Transactional;
@@ -82,6 +83,15 @@ public class CatalogController {
     public List<TopicView> topics(@PathVariable("subjectId") Long subjectId, Authentication authentication) {
         subjectScope.forActor(WebPrincipal.adminId(authentication)).requireSubject(subjectId);
         return catalogService.topics(subjectId);
+    }
+
+    /** Rename a single topic; IDs and question references are preserved. */
+    @PutMapping("/subjects/{subjectId}/topics/{topicId}")
+    @PreAuthorize(WebRoles.ADMIN)
+    public TopicView updateTopic(@PathVariable("subjectId") Long subjectId,
+                                 @PathVariable("topicId") Long topicId,
+                                 @Valid @RequestBody TopicUpdateRequest request) {
+        return catalogService.updateTopic(subjectId, topicId, request);
     }
 
     @GetMapping("/issue-types")

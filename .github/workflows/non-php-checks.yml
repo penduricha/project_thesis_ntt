@@ -51,5 +51,5 @@ jobs:
         with:
           distribution: temurin
           java-version: '21'
-      - run: bash gradlew test --no-daemon --tests '*AiWorkerClientRedactionTest' --tests '*RequestLimitTest' --tests '*WebClientRolloutTest' --tests '*MobileLoginStatusTest' --tests '*ImportTimeBudgetTest' --tests '*QuestionImportServiceTest'
+      - run: bash gradlew test --no-daemon --tests '*AiWorkerClientRedactionTest' --tests '*RequestLimitTest' --tests '*WebClientRolloutTest' --tests '*MobileLoginStatusTest' --tests '*ImportTimeBudgetTest' --tests '*QuestionImportServiceTest' --tests '*TopicUpdateTest'
         working-directory: be-web-admin

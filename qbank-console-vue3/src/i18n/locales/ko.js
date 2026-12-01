@@ -780,6 +780,18 @@ export default {
   "topics.logRemove": "단원 “{name}” 삭제 ({course}), 문제를 첫 단원으로 이동",
   "topics.removed": "단원을 삭제하고 문제는 보존했습니다",
   "topics.title": "{id} – {name}의 단원 / 주제",
+  "topics.editHint": "수정을 눌러 챕터 이름을 변경하세요. 문제는 해당 챕터에 유지됩니다.",
+  "topics.realOnly": "시스템에 연결된 관리자만 챕터를 수정할 수 있습니다.",
+  "topics.reloadRequired": "계속하기 전에 목록을 새로고침하세요.",
+  "topics.reload": "목록 새로고침",
+  "topics.savedRefreshFailed": "저장했지만 목록을 갱신하지 못했습니다. 새로고침 후 확인하세요.",
+  "topics.saveUncertain": "저장 결과를 확인할 수 없습니다. 새로고침 후 확인하세요.",
+  "topics.changedReload": "챕터가 변경되었거나 삭제되었습니다. 목록을 새로고침하세요.",
+  "topics.saveFailed": "챕터를 저장할 수 없습니다.",
+  "topics.reloadFailed": "목록을 새로고침할 수 없습니다. 다시 시도하세요.",
+  "topics.reloaded": "챕터 목록을 새로고침했습니다.",
+  "topics.saving": "저장 중…",
+  "topics.empty": "챕터가 없습니다.",
 
   // Question operations
   "operation.loadFailed": "문제은행을 불러올 수 없습니다",

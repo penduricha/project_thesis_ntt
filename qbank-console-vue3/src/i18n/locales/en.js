@@ -780,6 +780,18 @@ export default {
   "topics.logRemove": "Deleted chapter “{name}” ({course}); questions moved to the first chapter",
   "topics.removed": "Chapter deleted; questions retained",
   "topics.title": "Chapters / topics for {id} – {name}",
+  "topics.editHint": "Select Edit to rename a chapter. Questions remain in their chapter.",
+  "topics.realOnly": "Only administrators connected to the system can edit chapters.",
+  "topics.reloadRequired": "Reload the chapters before continuing.",
+  "topics.reload": "Reload list",
+  "topics.savedRefreshFailed": "Saved, but the list could not be refreshed. Reload and check.",
+  "topics.saveUncertain": "The save result is unknown. Reload and check before trying again.",
+  "topics.changedReload": "The chapter changed or no longer exists. Reload the list.",
+  "topics.saveFailed": "Could not save the chapter.",
+  "topics.reloadFailed": "Could not reload the list. Please try again.",
+  "topics.reloaded": "Chapter list reloaded.",
+  "topics.saving": "Saving…",
+  "topics.empty": "No chapters yet.",
 
   // Question operations
   "operation.loadFailed": "Could not load the question bank",

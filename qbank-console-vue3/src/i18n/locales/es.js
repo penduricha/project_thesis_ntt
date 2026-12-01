@@ -748,6 +748,18 @@ export default {
   "topics.logRemove": "Capítulo «{name}» eliminado ({course}); preguntas trasladadas al primer capítulo",
   "topics.removed": "Capítulo eliminado; se han conservado las preguntas",
   "topics.title": "Capítulos / temas de {id} – {name}",
+  "topics.editHint": "Seleccione Editar para cambiar el nombre. Las preguntas permanecen en el capítulo.",
+  "topics.realOnly": "Solo los administradores conectados al sistema pueden editar capítulos.",
+  "topics.reloadRequired": "Recargue los capítulos antes de continuar.",
+  "topics.reload": "Recargar lista",
+  "topics.savedRefreshFailed": "Se guardó, pero no se actualizó la lista. Recargue y compruebe.",
+  "topics.saveUncertain": "Se desconoce el resultado. Recargue y compruebe antes de reintentar.",
+  "topics.changedReload": "El capítulo cambió o ya no existe. Recargue la lista.",
+  "topics.saveFailed": "No se pudo guardar el capítulo.",
+  "topics.reloadFailed": "No se pudo recargar la lista. Inténtelo de nuevo.",
+  "topics.reloaded": "Lista de capítulos recargada.",
+  "topics.saving": "Guardando…",
+  "topics.empty": "Todavía no hay capítulos.",
 
   // Question operations
   "operation.loadFailed": "No se ha podido cargar el banco de preguntas",

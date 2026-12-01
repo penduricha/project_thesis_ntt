@@ -9,6 +9,7 @@ import com.example.be_web_admin.exception.qbank.QBankException;
 import com.example.be_web_admin.model.jpa.qbank.Subject;
 import com.example.be_web_admin.model.jpa.qbank.Topic;
 import com.example.be_web_admin.dto.qbank.TopicView;
+import com.example.be_web_admin.dto.qbank.TopicUpdateRequest;
 import com.example.be_web_admin.repository.jpa.ai.IssueTypeRepository;
 import com.example.be_web_admin.repository.jpa.qbank.SubjectRepository;
 import com.example.be_web_admin.repository.jpa.qbank.TopicRepository;
@@ -209,6 +210,31 @@ public class CatalogService {
     private static SubjectView toView(Subject subject) {
         return new SubjectView(subject.getSubjectId(), subject.getSubjectCode(), subject.getSubjectName(),
                 subject.getDescription(), Boolean.TRUE.equals(subject.getIsActive()), micros(subject.getUpdatedAt()));
+    }
+
+    @Transactional
+    public TopicView updateTopic(Long subjectId, Long topicId, TopicUpdateRequest request) {
+        // Serialize catalog writes within a subject without changing the schema or question references.
+        lockSubject(subjectId);
+        Topic topic = topics.findBySubjectIdAndTopicId(subjectId, topicId)
+                .orElseThrow(() -> QBankException.notFound("TOPIC_NOT_FOUND", "Không tìm thấy chương trong môn học."));
+        if (!Objects.equals(topic.getTopicName(), request.expectedName())) {
+            throw QBankException.conflict("TOPIC_VERSION_CONFLICT", "Chương đã thay đổi. Hãy tải lại trước khi sửa.");
+        }
+        String value = request.topicName() == null ? "" : request.topicName()
+                .replaceAll("^[\\p{javaWhitespace}\\p{Z}\\uFEFF]+|[\\p{javaWhitespace}\\p{Z}\\uFEFF]+$", "");
+        if (value.length() > 150 || !NAME.matcher(value).matches()) {
+            throw QBankException.badRequest("TOPIC_NAME_INVALID", "Tên chương không hợp lệ hoặc vượt quá 150 ký tự.");
+        }
+        boolean duplicate = topics.findBySubjectIdOrderBySortOrderAscTopicNameAsc(subjectId).stream()
+                .anyMatch(other -> !Objects.equals(other.getTopicId(), topicId)
+                        && other.getTopicName().strip().equalsIgnoreCase(value));
+        if (duplicate) throw QBankException.conflict("TOPIC_NAME_DUPLICATED", "Tên chương bị trùng.");
+        topic.setTopicName(value);
+        Topic saved = topics.saveAndFlush(topic);
+        evictAfterCommit(subjectId);
+        return new TopicView(saved.getTopicId(), saved.getSubjectId(), saved.getParentId(),
+                saved.getTopicName(), saved.getSortOrder());
     }
 
     @Transactional(readOnly = true)

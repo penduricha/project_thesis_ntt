@@ -59,7 +59,7 @@ watch(() => locale.code, () => nextTick(fitSearch))
   <template v-if="isCourse && crs && S.status === 'ready' && !courseQ.length">
     <div class="subtopic-bar">
       <div class="chips"><span class="mut" style="font-size:var(--fs-sm)">{{ $t('course.subtitle') }} <b>{{ crs.topics.length }}</b> {{ $t('moodle.category') }}</span><span v-for="(t, i) in crs.topics" :key="i" class="b n">{{ t }}</span></div>
-      <button type="button" class="btn sm" @click="openDialog('topics', { ci: S.ci })">{{ $t('course.manageTopics') }}</button>
+      <button type="button" class="btn pri sm" @click="openDialog('topics', { ci: S.ci })">{{ $t('course.manageTopics') }}</button>
     </div>
     <div class="empty-box"><p class="mut">{{ $t('nav.courses') }} <b>{{ crs.id }} – {{ crs.name }}</b> {{ $t('ai.emptyQuestion') }}</p><button class="btn pri" @click="addQ">{{ $t('bank.addFirst') }}</button></div>
   </template>
@@ -69,7 +69,7 @@ watch(() => locale.code, () => nextTick(fitSearch))
       <TopicCombobox uid="filter-topic" :course="crs" :model-value="S.f.tp" :counts="topicCounts" :total-count="courseQ.length" all
                      @update:model-value="v => { S.f.tp = v === '' ? '' : String(v); setPage() }" />
     </div>
-    <button type="button" class="btn sm" @click="openDialog('topics', { ci: S.ci })">{{ $t('bank.manageTopicsCount') + crs.topics.length + ($locale.code === 'zh' || $locale.code === 'ja' ? '）' : ')') }}</button>
+    <button type="button" class="btn pri sm" @click="openDialog('topics', { ci: S.ci })">{{ $t('bank.manageTopicsCount') + crs.topics.length + ($locale.code === 'zh' || $locale.code === 'ja' ? '）' : ')') }}</button>
   </div>
 
   <div class="card tools">

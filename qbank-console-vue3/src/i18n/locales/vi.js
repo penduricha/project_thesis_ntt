@@ -805,6 +805,18 @@ export default {
   "topics.logRemove": "Xóa chương “{name}” ({course}), chuyển câu hỏi về chương đầu",
   "topics.removed": "Đã xóa chương và bảo toàn câu hỏi",
   "topics.title": "Chương / Chủ đề của môn {id} – {name}",
+  "topics.editHint": "Chọn Sửa để thay đổi tên chương. Các câu hỏi vẫn được giữ nguyên trong chương.",
+  "topics.realOnly": "Chỉ quản trị viên trong chế độ kết nối hệ thống có thể sửa chương.",
+  "topics.reloadRequired": "Cần tải lại danh sách chương trước khi tiếp tục.",
+  "topics.reload": "Tải lại danh sách",
+  "topics.savedRefreshFailed": "Đã lưu nhưng chưa tải lại được danh sách. Hãy tải lại và kiểm tra.",
+  "topics.saveUncertain": "Không xác định được kết quả lưu. Hãy tải lại và kiểm tra trước khi thử lại.",
+  "topics.changedReload": "Chương đã thay đổi hoặc không còn tồn tại. Hãy tải lại danh sách.",
+  "topics.saveFailed": "Không thể lưu chương.",
+  "topics.reloadFailed": "Không tải lại được danh sách. Vui lòng thử lại.",
+  "topics.reloaded": "Đã tải lại danh sách chương.",
+  "topics.saving": "Đang lưu…",
+  "topics.empty": "Chưa có chương nào.",
 
   // Question operations
   "operation.loadFailed": "Không tải được ngân hàng câu hỏi",
