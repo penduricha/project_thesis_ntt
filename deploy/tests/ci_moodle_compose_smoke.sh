@@ -22,7 +22,7 @@ if docker ps -a --format '{{.Names}}' | grep -qE '^ntt_(mariadb|moodle_php|nginx
   echo 'Refusing to reuse existing named containers' >&2; exit 1
 fi
 trap 'rm -f "$probe"' EXIT
-printf '%s\n' '<?php header("Content-Type: application/json"); echo json_encode(["sapi" => PHP_SAPI, "db_env_ok" => getenv("MOODLE_DB_HOST") === "mariadb" && getenv("MOODLE_DB_PASS") === "ci-db-only-34Fxa9", "path_info" => $_SERVER["PATH_INFO"] ?? ""]);' > "$probe"
+printf '%s\n' '<?php header("Content-Type: application/json"); echo json_encode(["sapi" => PHP_SAPI, "db_env_ok" => getenv("MOODLE_DB_HOST") === "mariadb" && getenv("MOODLE_DB_PASS") === "ci-db-only-34Fxa9", "server_port" => $_SERVER["SERVER_PORT"] ?? "", "path_info" => $_SERVER["PATH_INFO"] ?? ""]);' > "$probe"
 "${compose[@]}" config --quiet
 "${compose[@]}" up -d --wait mariadb
 "${compose[@]}" up -d --build --no-deps moodle_php

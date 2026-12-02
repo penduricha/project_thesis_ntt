@@ -21,7 +21,7 @@ def get(path):
 status, _, body = get('/__ntt_ci_probe.php/check/file.jpg')
 assert status == 200, (status, body[:200])
 probe = json.loads(body)
-assert probe == {'sapi': 'fpm-fcgi', 'db_env_ok': True, 'path_info': '/check/file.jpg'}, probe
+assert probe == {'sapi': 'fpm-fcgi', 'db_env_ok': True, 'server_port': '8001', 'path_info': '/check/file.jpg'}, probe
 
 status, url, body = get('/login/index.php')
 if status != 200:

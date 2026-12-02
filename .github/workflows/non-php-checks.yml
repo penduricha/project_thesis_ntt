@@ -59,7 +59,7 @@ jobs:
         run: |
           if ! bash gradlew test --no-daemon > "$RUNNER_TEMP/ai-tests.log" 2>&1; then
             python3 ../deploy/tests/annotate_junit_failures.py build/test-results/test
-            tail -n 7 "$RUNNER_TEMP/ai-tests.log" | while IFS= read -r line; do echo "::error::$line"; done
+            grep -Ei "could not|failed|status code|failure|what went wrong|repository|requires" "$RUNNER_TEMP/ai-tests.log" | tail -n 7 | while IFS= read -r line; do echo "::error::$line"; done || true
             exit 1
           fi
           tail -n 12 "$RUNNER_TEMP/ai-tests.log"
