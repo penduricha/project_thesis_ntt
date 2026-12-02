@@ -1,0 +1,24 @@
+name: Moodle isolated Compose smoke
+
+on:
+  pull_request:
+  push:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  moodle-smoke:
+    # Fresh GitHub-hosted runner only: the script creates a disposable database.
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install and test Moodle through NGINX and PHP-FPM
+        run: |
+          if ! bash deploy/tests/ci_moodle_compose_smoke.sh > "$RUNNER_TEMP/moodle-smoke.log" 2>&1; then
+            tail -n 25 "$RUNNER_TEMP/moodle-smoke.log" | while IFS= read -r line; do echo "::error::$line"; done
+            exit 1
+          fi
+          tail -n 15 "$RUNNER_TEMP/moodle-smoke.log"

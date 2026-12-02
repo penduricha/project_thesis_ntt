@@ -1,0 +1,38 @@
+#!/usr/bin/env bash
+# GitHub-hosted, disposable runner only. Never point this at a developer's
+# existing Docker engine: installation creates a Moodle database and data.
+set -euo pipefail
+[[ "${GITHUB_ACTIONS:-}" == true && "${CI:-}" == true && -n "${GITHUB_RUN_ID:-}" ]] || {
+  echo 'This destructive smoke test is restricted to a disposable GitHub Actions runner.' >&2; exit 1;
+}
+export COMPOSE_PROJECT_NAME="ntt-ci-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT:-1}"
+export MARIADB_PASSWORD='ci-db-only-34Fxa9'
+export REDIS_PASSWORD='ci-redis-only-a8DT2p'
+export JWT_SECRET='ci-only-jwt-secret-32-bytes-long-test-value'
+export TOTP_MASTER_KEY_V2='Y2ktb25seS0zMi1ieXRlLWtleS0wMDAwMDAwMDAwMDA='
+export AI_INTERNAL_TOKEN='ci-only-internal-token-not-a-secret'
+export MOODLE_WWWROOT='http://moodle.local:8001'
+export MOODLE_UID="$(id -u)" MOODLE_GID="$(id -g)"
+compose=(docker compose -f deploy/docker-compose.yml)
+public=php_moodle_503/moodle-latest-503/moodle/public
+probe="$public/__ntt_ci_probe.php"
+[[ ! -e "$probe" ]] || { echo 'Refusing to overwrite an existing probe' >&2; exit 1; }
+# Compose has fixed container_name values. Refuse collisions, even on CI.
+if docker ps -a --format '{{.Names}}' | grep -qE '^ntt_(mariadb|moodle_php|nginx)$'; then
+  echo 'Refusing to reuse existing named containers' >&2; exit 1
+fi
+trap 'rm -f "$probe"' EXIT
+printf '%s\n' '<?php header("Content-Type: application/json"); echo json_encode(["sapi" => PHP_SAPI, "db_env_ok" => getenv("MOODLE_DB_HOST") === "mariadb" && getenv("MOODLE_DB_PASS") === "ci-db-only-34Fxa9", "path_info" => $_SERVER["PATH_INFO"] ?? ""]);' > "$probe"
+"${compose[@]}" config --quiet
+"${compose[@]}" up -d --wait mariadb
+"${compose[@]}" up -d --build --no-deps moodle_php
+"${compose[@]}" exec -T -u www-data moodle_php php /var/www/moodle/admin/cli/install_database.php \
+    --agree-license --adminuser=admin --adminpass='Ci-only-Admin123!' \
+    --adminemail=ci@example.invalid --fullname='CI test site' --shortname='CITest'
+# NGINX's unrelated QBank upstream must resolve even though Spring is not part
+# of this targeted smoke test. A disposable stub is never exposed to clients.
+docker run -d --name ntt-ci-http-stub --network "${COMPOSE_PROJECT_NAME}_edge" \
+    --network-alias be_web_admin nginx:1.27-alpine > /dev/null
+"${compose[@]}" up -d --build --no-deps nginx
+printf '127.0.0.1 moodle.local\n' | sudo tee -a /etc/hosts >/dev/null
+python3 deploy/tests/test_moodle_compose_http.py
