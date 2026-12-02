@@ -23,8 +23,11 @@ assert status == 200, (status, body[:200])
 probe = json.loads(body)
 assert probe == {'sapi': 'fpm-fcgi', 'db_env_ok': True, 'path_info': '/check/file.jpg'}, probe
 
-status, _, body = get('/login/index.php')
-assert status == 200, (status, body[:200])
+status, url, body = get('/login/index.php')
+if status != 200:
+    # Reveal only cookie names and a redirect URL, never cookie values.
+    links = re.findall(r'(?:href|content)=["\']([^"\']+)', body)
+    raise AssertionError((status, url, [cookie.name for cookie in jar], links[:3]))
 match = re.search(r'<input[^>]*name=["\']logintoken["\'][^>]*value=["\']([^"\']+)', body)
 assert match, 'Moodle login token missing'
 request = urllib.request.Request(BASE + '/login/index.php', data=urllib.parse.urlencode({

@@ -57,10 +57,12 @@ jobs:
       - name: AI unit tests
         working-directory: server-ai-worker
         run: |
-          if ! bash gradlew test --no-daemon; then
+          if ! bash gradlew test --no-daemon > "$RUNNER_TEMP/ai-tests.log" 2>&1; then
             python3 ../deploy/tests/annotate_junit_failures.py build/test-results/test
+            tail -n 7 "$RUNNER_TEMP/ai-tests.log" | while IFS= read -r line; do echo "::error::$line"; done
             exit 1
           fi
+          tail -n 12 "$RUNNER_TEMP/ai-tests.log"
 
   backend-unit:
     runs-on: ubuntu-latest
