@@ -1,7 +1,7 @@
 import 'package:dio/dio.dart';
 
 import '../../../../core/storage/auth_storage.dart';
-import '../../../config/network/spring_config_header.dart';
+import '../../../../core/network/spring_config_header.dart';
 import '../model/auto_login_result.dart';
 
 /// Gọi 2 API auto login của Spring Boot (token gửi trong header Bearer):

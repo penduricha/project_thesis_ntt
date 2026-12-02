@@ -1,5 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:my_flutter_app/features/config/network/network_configuration.dart';
+import 'package:my_flutter_app/core/network/network_configuration.dart';
 
 void main() {
   test('release Spring URL requires HTTPS and rejects local emulator defaults', () {

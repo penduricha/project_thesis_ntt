@@ -406,29 +406,29 @@ class _LoginScreenState extends State<LoginScreen> {
 
                             const SizedBox(height: 20),
 
-                            Center(
-                              child: TextButton(
-                                onPressed: isLoading
-                                    ? null
-                                    : () {
-                                  Navigator.push(
-                                    context,
-                                    MaterialPageRoute(
-                                      builder: (context) =>
-                                      const CreateAccountScreen(),
-                                    ),
-                                  );
-                                },
-                                child: Text(
-                                  AppStrings.of(context).text('createAccount'),
-                                  style: TextStyle(
-                                    color: Theme.of(context).colorScheme.primary,
-                                    fontSize: 15,
-                                    fontWeight: FontWeight.w500,
-                                  ),
-                                ),
-                              ),
-                            ),
+                            // Center(
+                            //   child: TextButton(
+                            //     onPressed: isLoading
+                            //         ? null
+                            //         : () {
+                            //       Navigator.push(
+                            //         context,
+                            //         MaterialPageRoute(
+                            //           builder: (context) =>
+                            //           const CreateAccountScreen(),
+                            //         ),
+                            //       );
+                            //     },
+                            //     child: Text(
+                            //       AppStrings.of(context).text('createAccount'),
+                            //       style: TextStyle(
+                            //         color: Theme.of(context).colorScheme.primary,
+                            //         fontSize: 15,
+                            //         fontWeight: FontWeight.w500,
+                            //       ),
+                            //     ),
+                            //   ),
+                            // ),
                           ],
                         );
                       },

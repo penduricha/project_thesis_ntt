@@ -46,6 +46,13 @@ class AppColors {
   static const Color borderStrong = Color(0xFF8596AD); // --border-strong
   static const Color borderCancel = Color(0xFFCFCFCF); // viền nút Cancel của dialog
 
+  // ---- Chat Colors ----
+  static const Color chatBgLight = Color(0xFFF0F2F5);
+  static const Color chatBgDark = Color(0xFF0E1621);
+  static const Color chatReadCheck = Color(0xFF34B7F1);
+  static const Color actionMute = Color(0xFFFF9800);
+  static const Color actionMore = Color(0xFF78909C);
+
   // ---- Chữ (text) từ UI_Accept_v11.html ----
   static const Color textDark = Color(0xFF1B2A41); // --text
   static const Color textTitle = Color(0xFF1B2A41); // tiêu đề dialog

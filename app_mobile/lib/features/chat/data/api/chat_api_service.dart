@@ -5,7 +5,7 @@ import '../../../../core/storage/auth_storage.dart';
 
 import '../../../authenticator/data/service/enrollment_service.dart'
     show EnrollmentAuth, SecureStorageEnrollmentAuth, AuthenticationUnavailable;
-import '../../../config/network/spring_config_header.dart';
+import '../../../../core/network/spring_config_header.dart';
 import '../model/chat_admin_brief.dart';
 import '../model/chat_conversation.dart';
 import '../model/chat_message.dart';

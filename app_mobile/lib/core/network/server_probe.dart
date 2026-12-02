@@ -1,5 +1,5 @@
 import 'package:dio/dio.dart';
-import '../../features/config/network/spring_config_header.dart';
+import 'spring_config_header.dart';
 import 'server_connection.dart';
 
 /// A read-only request to Spring's public auto-login endpoint without credentials.

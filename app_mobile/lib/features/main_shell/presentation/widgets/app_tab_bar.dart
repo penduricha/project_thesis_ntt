@@ -1,11 +1,16 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import '../../../../core/appearance/app_preferences.dart';
 import '../../../../core/localization/app_strings.dart';
+import '../../../../core/security/biometric_auth_service.dart';
+import '../../../../core/security/pin_service.dart';
+import '../../../../core/security/screen_security_service.dart';
 
 import '../../../authenticator/presentation/screens/authenticator_screen.dart';
 import '../../../chat/application/chat_controller.dart';
 import '../../../chat/presentation/screens/chat_list_screen.dart';
+import '../../../settings/presentation/screens/pin_unlock_screen.dart';
 
 // ============================================================================
 //  DANH SÁCH TAB: nhãn + icon (thường / đang chọn)
@@ -78,7 +83,7 @@ class AppTabBar extends StatefulWidget {
   State<AppTabBar> createState() => AppTabBarState();
 }
 
-class AppTabBarState extends State<AppTabBar> {
+class AppTabBarState extends State<AppTabBar> with WidgetsBindingObserver {
   late AppTab _currentTab;
 
   // Chỉ dựng tab khi người dùng mở lần đầu (tiết kiệm tài nguyên lúc khởi động)
@@ -92,13 +97,58 @@ class AppTabBarState extends State<AppTabBar> {
 
   AppTab get currentTab => _currentTab;
 
+  bool _isObscured = false;
+
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     _currentTab = widget.initialTab;
     _visited.add(_currentTab);
+    
+    // Áp dụng bảo mật màn hình theo preferences
+    ScreenSecurityService.apply(AppPreferences.instance.screenSecurityEnabled);
+
     // Chat: nối WebSocket + tải danh sách ngay khi vào app để tin mới và số chưa đọc luôn cập nhật.
     ChatController.instance.start();
+
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _checkPinLockIfNeeded();
+    });
+  }
+
+  Future<void> _checkPinLockIfNeeded() async {
+    final pinService = PinService();
+    if (await pinService.isPinEnabled()) {
+      if (!mounted) return;
+      await Navigator.push<bool>(
+        context,
+        MaterialPageRoute<bool>(
+          fullscreenDialog: true,
+          builder: (_) => const PinUnlockScreen(),
+        ),
+      );
+    }
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.paused || state == AppLifecycleState.inactive) {
+      setState(() => _isObscured = true);
+    } else if (state == AppLifecycleState.resumed) {
+      setState(() => _isObscured = false);
+      ScreenSecurityService.apply(AppPreferences.instance.screenSecurityEnabled);
+      _checkPinLockIfNeeded();
+      if (AppPreferences.instance.biometricLockEnabled) {
+        BiometricAuthService.authenticate('Xác thực sinh trắc học để tiếp tục');
+      }
+    }
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
   }
 
   // ---- Hành động ----
@@ -146,18 +196,33 @@ class AppTabBarState extends State<AppTabBar> {
     return PopScope(
       canPop: false, // tự xử lý nút Back ở _onBack
       onPopInvokedWithResult: _onBack,
-      child: Scaffold(
-        backgroundColor: Theme.of(context).scaffoldBackgroundColor,
-        body: IndexedStack(
-          index: _currentTab.index,
-          children: [
-            for (final tab in AppTab.values)
-              _visited.contains(tab)
-                  ? _buildTabNavigator(tab)
-                  : const SizedBox.shrink(),
-          ],
-        ),
-        bottomNavigationBar: _buildBottomBar(),
+      child: Stack(
+        children: [
+          Scaffold(
+            backgroundColor: Theme.of(context).scaffoldBackgroundColor,
+            body: IndexedStack(
+              index: _currentTab.index,
+              children: [
+                for (final tab in AppTab.values)
+                  _visited.contains(tab)
+                      ? _buildTabNavigator(tab)
+                      : const SizedBox.shrink(),
+              ],
+            ),
+            bottomNavigationBar: _buildBottomBar(),
+          ),
+          if (_isObscured)
+            Container(
+              color: Theme.of(context).colorScheme.surface,
+              child: Center(
+                child: Icon(
+                  Icons.shield_outlined,
+                  size: 64,
+                  color: Theme.of(context).colorScheme.primary,
+                ),
+              ),
+            ),
+        ],
       ),
     );
   }

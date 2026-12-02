@@ -5,7 +5,7 @@ import '../../../../core/localization/app_strings.dart';
 import '../../../settings/presentation/settings_screen.dart';
 import '../../../../core/storage/auth_storage.dart';
 import '../../../authenticator/data/service/enrollment_service.dart';
-import '../../../config/network/spring_config_header.dart';
+import '../../../../core/network/spring_config_header.dart';
 import 'logout_confirm_dialog.dart';
 
 class AppMenuBar extends StatefulWidget {

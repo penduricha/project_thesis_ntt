@@ -7,7 +7,7 @@ import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import '../../../../core/storage/auth_storage.dart';
 import '../../../../core/localization/mobile_server_messages.dart';
 import '../../../../core/network/server_connection.dart';
-import '../../../config/network/network_configuration.dart';
+import '../../../../core/network/network_configuration.dart';
 import '../../presentation/screens/totp_generator.dart';
 import '../model/auth_account.dart';
 import 'account_store.dart';

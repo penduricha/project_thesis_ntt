@@ -1,3 +1,4 @@
+import 'dart:ui';
 import 'package:flutter/material.dart';
 import 'package:flutter_dotenv/flutter_dotenv.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
@@ -11,8 +12,21 @@ import 'features/login/presentation/screens/splash_screen.dart';
 import 'features/login/presentation/screens/login_screen.dart';
 import 'features/main_shell/presentation/widgets/app_tab_bar.dart';
 
+import 'core/logging/error_logger.dart';
+
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
+
+  // Global Error Boundary: Bắt mọi ngoại lệ UI và Uncaught Async Exceptions
+  FlutterError.onError = (details) {
+    ErrorLogger.logFlutterError(details);
+  };
+
+  PlatformDispatcher.instance.onError = (error, stack) {
+    ErrorLogger.logError(error, stack, reason: 'PlatformDispatcher.onError');
+    return true;
+  };
+
   await dotenv.load(fileName: '.env', isOptional: true);
   await AppPreferences.instance.load();
   runApp(const MyApp());
