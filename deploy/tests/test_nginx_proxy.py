@@ -87,6 +87,7 @@ with tempfile.TemporaryDirectory(prefix='ntt-nginx-') as temp:
         (d / sub).mkdir()
     (d / 'html/index.html').write_text('test qbank')
     (d / 'html/index.php').write_text('<?php // fake file; no PHP is executed')
+    (d / 'html/pluginfile.php').write_text('<?php // fake file; no PHP is executed')
     # Dummy sensitive-looking files exercise regex location precedence.
     (d / 'html/.env.png').write_text('SHOULD_NOT_BE_SERVED')
     (d / 'html/Gruntfile.js').write_text('SHOULD_NOT_BE_SERVED')
@@ -125,6 +126,10 @@ with tempfile.TemporaryDirectory(prefix='ntt-nginx-') as temp:
     moodle = moodle.replace('include fastcgi_params;', f'include {fastcgi_params};')
     (d / 'conf.d/moodle.conf').write_text(moodle)
     main = (ROOT / 'deploy/nginx/nginx.conf').read_text()
+    # Use only temporary paths, including when testing an OS-packaged nginx as
+    # an unprivileged user (whose defaults may point at /run and /var/lib).
+    main = f'pid {d}/nginx.pid;\n' + main
+    main = main.replace('http {', f'http {{\n    client_body_temp_path {d}/client_temp;\n    proxy_temp_path {d}/proxy_temp;\n    fastcgi_temp_path {d}/fastcgi_temp;\n    uwsgi_temp_path {d}/uwsgi_temp;\n    scgi_temp_path {d}/scgi_temp;', 1)
     main = main.replace('/etc/nginx/conf.d/*.conf', f'{d}/conf.d/*.conf')
     main = main.replace('/var/log/nginx/', f'{d}/logs/')
     # The test binary may have been built without gzip, but production includes it.
@@ -199,7 +204,16 @@ with tempfile.TemporaryDirectory(prefix='ntt-nginx-') as temp:
         assert status == 200 and forwarded['HTTP_X_FORWARDED_FOR'] == '127.0.0.1', forwarded
         for key in ('HTTP_FORWARDED', 'HTTP_X_FORWARDED_PORT', 'HTTP_X_FORWARDED_PREFIX', 'HTTP_PROXY'):
             assert not forwarded.get(key), (key, forwarded)
-        for path in ('/.env.png', '/Gruntfile.js', '/local/test/cli/private.js'):
+        # Moodle slasharguments, including an asset extension, must execute the
+        # PHP script, not be swallowed by the static-file regex.
+        status, _, body = request('/pluginfile.php/123/mod_resource/content/1/file.jpg',
+                                  {'Host': f'moodle.local:{port}'})
+        params = json.loads(body)
+        assert status == 200 and params['SCRIPT_FILENAME'] == str(d / 'html/pluginfile.php'), params
+        assert params['PATH_INFO'] == '/123/mod_resource/content/1/file.jpg', params
+        status, _, _ = request('/missing.php/123/file.jpg', {'Host': f'moodle.local:{port}'})
+        assert status == 404, status
+        for path in ('/.env.png', '/Gruntfile.js', '/config.php/file.jpg', '/local/test/cli/private.js'):
             status, _, body = request(path, {'Host': f'moodle.local:{port}'})
             assert status == 404 and b'SHOULD_NOT_BE_SERVED' not in body, (path, status, body)
         status, _, body = request('/safe.js', {'Host': f'moodle.local:{port}'})

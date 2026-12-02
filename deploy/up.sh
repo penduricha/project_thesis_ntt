@@ -7,7 +7,7 @@
 #  Script này làm 3 việc mà nếu quên sẽ gây lỗi khó hiểu:
 #   1. Kiểm tra có deploy/.env chưa (thiếu là Compose dừng ngay).
 #   2. Kiểm tra biến BẮT BUỘC đã điền chưa (rỗng thì báo rõ biến nào).
-#   3. Cảnh báo nếu $CFG->wwwroot của Moodle không khớp tên miền đang dùng.
+#   3. Nhắc kiểm tra URL Moodle được cấu hình cho Compose.
 # =============================================================================
 
 set -euo pipefail
@@ -60,29 +60,9 @@ if [[ ${#missing[@]} -gt 0 ]]; then
 fi
 ok "Đã điền đủ biến bắt buộc"
 
-# -----------------------------------------------------------------------------
-# 3) wwwroot của Moodle
-# -----------------------------------------------------------------------------
-# Moodle lưu wwwroot vào CSDL lúc cài đặt. Nếu config.php trên đĩa ghi một
-# URL khác với URL người dùng mở, Moodle sẽ hiện trang lỗi "Site not found"
-# hoặc vòng lặp chuyển hướng. Kiểm tra sớm để không mất thời gian debug.
-MOODLE_CFG="../php_moodle_503/moodle-latest-503/moodle/config.php"
-if [[ -f "$MOODLE_CFG" ]]; then
-    DISK_WWWROOT="$(grep -oE "\\\$CFG->wwwroot\s*=\s*'[^']*'" "$MOODLE_CFG" | head -1 | sed "s/.*'\(.*\)'/\1/" || true)"
-    ENV_WWWROOT="$(grep -E '^MOODLE_WWWROOT=' .env | head -1 | cut -d= -f2- || true)"
-    if [[ -n "$DISK_WWWROOT" && -n "$ENV_WWWROOT" && "$DISK_WWWROOT" != "$ENV_WWWROOT" ]]; then
-        warn "wwwroot của Moodle KHÔNG khớp:"
-        echo "      config.php trên đĩa : $DISK_WWWROOT"
-        echo "      deploy/.env         : $ENV_WWWROOT"
-        echo "      Moodle sẽ báo lỗi hoặc chuyển hướng sai. Sửa MỘT trong hai"
-        echo "      cho khớp — nhưng ĐỪNG sửa config.php nếu người khác đang"
-        echo "      chỉnh theme; hãy sửa MOODLE_WWWROOT trong .env cho khớp"
-        echo "      với config.php hiện tại (xem deploy/README.md)."
-        echo
-    else
-        ok "wwwroot của Moodle khớp ($DISK_WWWROOT)"
-    fi
-fi
+# Moodle Compose uses deploy/moodle/config.docker.php, not the host's config.php.
+# The operator must set MOODLE_WWWROOT to the exact URL used by the browser.
+warn "Compose dùng config Moodle riêng từ deploy/.env; kiểm tra MOODLE_WWWROOT khớp URL truy cập."
 
 # -----------------------------------------------------------------------------
 # 4) Khởi động

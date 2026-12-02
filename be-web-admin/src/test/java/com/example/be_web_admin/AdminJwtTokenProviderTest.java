@@ -71,4 +71,28 @@ class AdminJwtTokenProviderTest {
         assertTrue(provider.isUsingEphemeralDevKey());
         guard.validateOnStartup();
     }
+    @Test
+    void mixedProductionAndDevProfilesFailClosedWithBlankSecret() {
+        MockEnvironment env = new MockEnvironment();
+        env.setActiveProfiles("prod", "dev");
+        AdminJwtTokenProvider provider = new AdminJwtTokenProvider("", env);
+        assertThrows(IllegalStateException.class, new JwtSecretGuard(provider, env)::validateOnStartup);
+    }
+
+    @Test
+    void multipleDevelopmentProfilesAllowEphemeralKey() {
+        MockEnvironment env = new MockEnvironment();
+        env.setActiveProfiles("dev", "local");
+        AdminJwtTokenProvider provider = new AdminJwtTokenProvider("", env);
+        assertTrue(provider.isUsingEphemeralDevKey());
+        new JwtSecretGuard(provider, env).validateOnStartup();
+    }
+
+    @Test
+    void mixedProfilesWithConfiguredSecretStillStart() {
+        MockEnvironment env = new MockEnvironment();
+        env.setActiveProfiles("prod", "dev");
+        new JwtSecretGuard(new AdminJwtTokenProvider(VALID_TEST_SECRET, env), env).validateOnStartup();
+    }
+
 }

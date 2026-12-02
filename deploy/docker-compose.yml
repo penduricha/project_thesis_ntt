@@ -107,6 +107,8 @@ services:
     volumes:
       # Log ra ngoài để xem bằng `ls deploy/logs/` thay vì `docker logs`.
       - ./logs/nginx:/var/log/nginx
+      # NGINX checks try_files and serves public assets itself. Never mount config or moodledata here.
+      - ../php_moodle_503/moodle-latest-503/moodle/public:/var/www/moodle/public:ro
 
   # ===========================================================================
   # MariaDB — CSDL dùng chung cho be-web-admin, ai-worker và Moodle
@@ -344,21 +346,21 @@ services:
     networks:
       - edge            # để nginx gọi PHP-FPM
       - data            # để gọi mariadb
-    environment:
+    environment: &moodle_environment
       MOODLE_DB_HOST: mariadb
       MOODLE_DB_PORT: "3306"
       MOODLE_DB_NAME: ${MOODLE_DB_NAME:-moodle_503}
-      MOODLE_DB_USER: ${MARIADB_USERNAME:-root}
-      MOODLE_DB_PASS: ${MARIADB_PASSWORD}
-      # wwwroot PHẢI khớp chính xác tên miền người dùng mở.
-      # Trong file này nó KHÔNG ghi vào config.php của repo (xem Dockerfile):
-      # config.php hiện có giữ nguyên $CFG->wwwroot = http://localhost:8000
-      # cho môi trường chạy tay. Nếu muốn Moodle chạy qua NGINX thì đổi
-      # wwwroot — đó là việc của chủ project, xem deploy/README.md.
-      MOODLE_WWWROOT: ${MOODLE_WWWROOT:-http://moodle.local}
+      MOODLE_DB_USER: ${MOODLE_DB_USER:-${MARIADB_USERNAME:-root}}
+      MOODLE_DB_PASS: ${MOODLE_DB_PASS:-${MARIADB_PASSWORD:?MARIADB_PASSWORD required}}
+      MOODLE_WWWROOT: ${MOODLE_WWWROOT:-http://moodle.local:8001}
     volumes:
       - ../php_moodle_503/moodle-latest-503/moodle:/var/www/moodle:rw
+      # Container-only config; does not overwrite the repository's local config.php.
+      - ./moodle/config.docker.php:/var/www/moodle/config.php:ro
       - moodle_data:/var/www/moodledata
+    depends_on:
+      mariadb:
+        condition: service_healthy
     # KHÔNG publish cổng của service này. Lý do quan trọng:
     # Cổng 9000 của container này là FastCGI (giao thức nhị phân của PHP-FPM),
     # KHÔNG phải HTTP. Nếu publish "9000:9000" và mở
@@ -401,6 +403,7 @@ services:
     # tệp tạm, log trong moodledata) thuộc root, còn web ghi bằng www-data
     # -> lỗi "permission denied" ngẫu nhiên, rất khó tìm nguyên nhân.
     user: www-data
+    environment: *moodle_environment
     entrypoint: >
       sh -c 'while true; do
                php /var/www/moodle/admin/cli/cron.php > /proc/1/fd/1 2>&1 || true;
@@ -408,6 +411,7 @@ services:
              done'
     volumes:
       - ../php_moodle_503/moodle-latest-503/moodle:/var/www/moodle:rw
+      - ./moodle/config.docker.php:/var/www/moodle/config.php:ro
       - moodle_data:/var/www/moodledata
     depends_on:
       mariadb:

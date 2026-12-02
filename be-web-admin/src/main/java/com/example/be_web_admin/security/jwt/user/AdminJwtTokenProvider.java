@@ -46,7 +46,7 @@ public class AdminJwtTokenProvider {
         this.configuredSecret = configuredSecret == null ? "" : configuredSecret.trim();
         if (this.configuredSecret.isEmpty()) {
             String[] activeProfiles = environment == null ? new String[0] : environment.getActiveProfiles();
-            boolean isDevLike = Arrays.stream(activeProfiles).anyMatch(DEV_PROFILES::contains);
+            boolean isDevLike = activeProfiles.length > 0 && Arrays.stream(activeProfiles).allMatch(DEV_PROFILES::contains);
             if (!isDevLike) {
                 log.warn("JWT_SECRET chưa được cấu hình; JwtSecretGuard sẽ chặn khởi động ngoài profile dev/test/local.");
             } else {

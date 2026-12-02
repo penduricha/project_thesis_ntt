@@ -34,7 +34,8 @@ FROM php:8.3-fpm-alpine
 #   - pdo_mysql: kết nối MariaDB.
 #   - soap: một số plugin (điểm thi, LTI) cần.
 #   - opcache: tăng tốc đáng kể, bắt buộc cho production.
-RUN apk add --no-cache \
+RUN apk add --no-cache libpng libjpeg-turbo freetype libzip icu-libs libxml2 oniguruma \
+    && apk add --no-cache \
         libpng-dev \
         libjpeg-turbo-dev \
         freetype-dev \
@@ -45,6 +46,7 @@ RUN apk add --no-cache \
     && docker-php-ext-configure gd --with-freetype --with-jpeg \
     && docker-php-ext-install -j"$(nproc)" \
         pdo_mysql \
+        mysqli \
         mbstring \
         intl \
         gd \
@@ -97,6 +99,19 @@ RUN sed -i 's/^listen = 127.0.0.1:9000/listen = 0.0.0.0:9000/' /usr/local/etc/ph
          # nếu không Moodle không biết IP thật của sinh viên.
          echo '# Header chuyển tiếp từ reverse proxy'; \
        } >> /usr/local/etc/php-fpm.d/www.conf
+
+# Image defaults may disable clear_env. Override after zz-docker.conf and
+# explicitly allow only configuration needed by Moodle.
+RUN { \
+      echo '[www]'; \
+      echo 'clear_env = yes'; \
+      echo 'env[MOODLE_DB_HOST] = $MOODLE_DB_HOST'; \
+      echo 'env[MOODLE_DB_PORT] = $MOODLE_DB_PORT'; \
+      echo 'env[MOODLE_DB_NAME] = $MOODLE_DB_NAME'; \
+      echo 'env[MOODLE_DB_USER] = $MOODLE_DB_USER'; \
+      echo 'env[MOODLE_DB_PASS] = $MOODLE_DB_PASS'; \
+      echo 'env[MOODLE_WWWROOT] = $MOODLE_WWWROOT'; \
+    } > /usr/local/etc/php-fpm.d/zzz-moodle-env.conf
 
 # -----------------------------------------------------------------------------
 # Công cụ phụ trợ

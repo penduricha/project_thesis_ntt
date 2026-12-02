@@ -1,5 +1,11 @@
 > **Cảnh báo (cập nhật hardening mạng):** Compose mặc định chỉ dùng cho dev, không phải cấu hình production. DB/Redis/AI worker không còn publish port; NGINX HTTP mặc định chỉ bind loopback và Redis bắt buộc mật khẩu. Debug cục bộ cần overlay riêng. Tài khoản DB root mặc định vẫn là fallback tương thích, không dùng production. Xem [NETWORK-SECURITY.md](NETWORK-SECURITY.md) trước khi làm theo các hướng dẫn/cổng bên dưới; các đoạn cũ trong file này có thể chưa phản ánh thay đổi.
 
+> **Compose Moodle:** NGINX mount chỉ `public/` read-only; PHP-FPM và cron mount
+> `deploy/moodle/config.docker.php` thay cho `config.php` trong container và dùng
+> cùng biến môi trường. Cấu hình chạy tay trên host không bị thay đổi. Đây là
+> cấu hình dev, cần kiểm thử Docker thực tế trước sử dụng; WebSocket/Redis của
+> plugin Moodle chưa được bật trong Compose. Các phần cũ bên dưới có thể lỗi thời.
+
 # Triển khai — NGINX + Docker Compose
 
 Hạ tầng cho đồ án tốt nghiệp: **mọi thứ đi qua NGINX**, mỗi giao diện một cổng
@@ -348,43 +354,23 @@ không thể hoàn tác. Mã nguồn trong repo không bị ảnh hưởng.
 
 ## Moodle — phần cần lưu ý nhất
 
-### `$CFG->wwwroot` phải khớp tuyệt đối
+### Cấu hình Moodle trong Compose
 
-Moodle lưu `wwwroot` **vào CSDL** lúc cài đặt, không chỉ trong `config.php`.
-Nếu URL trên trình duyệt khác với giá trị đã lưu, Moodle hiện trang lỗi
-*"Site not found"* hoặc chuyển hướng vòng.
-
-Trong repo hiện tại `config.php` ghi:
-
-```php
-$CFG->wwwroot = 'http://localhost:8000';
-```
-
-**Tôi không sửa file này** (anh đang chỉnh theme trong cùng thư mục). Có 3 lựa chọn:
-
-**A. Giữ nguyên, chạy Moodle tay như trước** (không qua Docker)
-```bash
-cd php_moodle_503/moodle-latest-503/moodle
-php -S localhost:8000 -t public router.php
-```
-`deploy/` không ảnh hưởng gì tới cách này. NGINX chỉ phục vụ Vue + API.
-
-**B. Cho Moodle chạy qua NGINX** — đổi `config.php`:
-```php
-$CFG->wwwroot = 'http://moodle.local:8001';
-```
-Rồi xoá cache:
-```bash
-docker compose -f deploy/docker-compose.yml exec moodle_php \
-    php /var/www/moodle/admin/cli/purge_caches.php
-```
-
-**C. Đổi tên miền trong NGINX cho khớp `localhost:8000`** — không khuyến nghị,
-vì `localhost:8000` không đi qua cổng 80 nên phải map `8000:80` và sẽ vướng
-`$CFG->wwwroot` không có cổng.
-
-> Nếu chọn B, **báo tôi biết** trước khi tôi commit: tôi sẽ không tự sửa
-> `php_moodle_503/` cho tới khi anh xác nhận đã xong phần theme.
+1. `MOODLE_WWWROOT` trong `deploy/.env` phải là URL chính xác trên trình duyệt,
+   ví dụ `http://moodle.local:8001`. Sử dụng đúng tên miền, không thay bằng
+   `localhost`: cả ba cổng host đều chuyển tới cùng cổng NGINX và phân biệt
+   ứng dụng theo hostname, không phải cổng host.
+2. Config Docker dùng `MOODLE_DB_NAME`, `MOODLE_DB_USER`, `MOODLE_DB_PASS` và
+   mặc định user/password từ cấu hình MariaDB demo. DB tên mặc định được tạo
+   khi volume mới; DB/user tùy chỉnh cần được người vận hành provision trước.
+   Với production phải cấp tài khoản riêng tối thiểu và mật khẩu mạnh.
+3. Moodledata là volume riêng; cron và web dùng cùng config và dữ liệu. Bản
+   Moodle mới cần hoàn tất cài đặt theo Moodle. Import dữ liệu cũ phải backup
+   và thực hiện theo hướng dẫn Moodle, không đổi `wwwroot` tùy tiện trên site
+   đang sử dụng; thử di chuyển/restore trên bản sao trước.
+4. Cấu hình Compose không sửa file `php_moodle_503/.../config.php` trên host.
+   File đó vẫn đang được Git theo dõi: kiểm tra và thu hồi credential nếu có
+   giá trị thật; không coi việc mount config mới là xóa secret khỏi Git/history.
 
 ### Phân quyền
 

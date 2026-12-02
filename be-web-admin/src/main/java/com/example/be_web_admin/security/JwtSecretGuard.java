@@ -34,8 +34,10 @@ public class JwtSecretGuard {
     @PostConstruct
     public void validateOnStartup() {
         String secret = tokenProvider.getConfiguredSecret();
-        boolean isDevProfile = Arrays.stream(environment.getActiveProfiles())
-                .anyMatch(DEV_PROFILES::contains);
+        String[] activeProfiles = environment.getActiveProfiles();
+        // A mixed dev+production profile must never enable the development fallback.
+        boolean isDevProfile = activeProfiles.length > 0 && Arrays.stream(activeProfiles)
+                .allMatch(DEV_PROFILES::contains);
 
         if (!isDevProfile && (tokenProvider.isUsingEphemeralDevKey() || secret.isBlank())) {
             throw new IllegalStateException(

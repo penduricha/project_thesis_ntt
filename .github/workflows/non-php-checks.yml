@@ -21,7 +21,10 @@ jobs:
             qbank-console-vue3/package-lock.json
             fe_web_admin/package-lock.json
       - run: python3 deploy/tests/check_notebook_credentials.py
-      - run: sudo apt-get update && sudo apt-get install -y redis-server redis-tools
+      - run: sudo apt-get update && sudo apt-get install -y redis-server redis-tools nginx php-cli python3-yaml
+      - run: python3 deploy/tests/test_moodle_compose.py
+      - run: python3 deploy/tests/test_nginx_proxy.py /usr/sbin/nginx
+      - run: php -l deploy/moodle/config.docker.php && php deploy/tests/test_moodle_docker_config.php && php deploy/tests/test_moodle_ws_primitives.php
       - run: python3 deploy/tests/test_chat_rate_lua.py
       # Uses disposable Redis and production Lua text; not a Spring integration test.
       - run: python3 be-web-admin/scripts/check-web-session-rollout.py
@@ -31,6 +34,11 @@ jobs:
         working-directory: fe_web_admin
       # Builds only the NGINX image; it does not start the full Compose stack.
       - run: docker build -f deploy/nginx/Dockerfile -t ntt-nginx-ci .
+      # This builds and checks the PHP image, but does not start Moodle or Compose.
+      - run: docker build -f deploy/moodle/Dockerfile -t ntt-moodle-ci .
+      - run: |
+          docker run --rm ntt-moodle-ci php -r 'foreach (["mysqli", "gd", "intl", "zip", "soap", "mbstring"] as $e) { if (!extension_loaded($e)) { fwrite(STDERR, "Missing extension: $e\n"); exit(1); } }'
+      - run: docker run --rm ntt-moodle-ci php-fpm -t
 
   ai-unit:
     runs-on: ubuntu-latest
@@ -51,5 +59,5 @@ jobs:
         with:
           distribution: temurin
           java-version: '21'
-      - run: bash gradlew test --no-daemon --tests '*AiWorkerClientRedactionTest' --tests '*RequestLimitTest' --tests '*WebClientRolloutTest' --tests '*MobileLoginStatusTest' --tests '*ImportTimeBudgetTest' --tests '*QuestionImportServiceTest' --tests '*TopicUpdateTest'
+      - run: bash gradlew test --no-daemon --tests '*AiWorkerClientRedactionTest' --tests '*RequestLimitTest' --tests '*WebClientRolloutTest' --tests '*MobileLoginStatusTest' --tests '*AdminJwtTokenProviderTest' --tests '*ImportTimeBudgetTest' --tests '*QuestionImportServiceTest' --tests '*TopicUpdateTest'
         working-directory: be-web-admin
