@@ -47,10 +47,10 @@ class _PinUnlockScreenState extends State<PinUnlockScreen> {
     if (!mounted) return;
 
     if (success) {
-      HapticFeedback.mediumImpact();
+      await HapticFeedback.mediumImpact();
       Navigator.pop(context, true);
     } else {
-      HapticFeedback.heavyImpact();
+      await HapticFeedback.heavyImpact();
       setState(() {
         _loading = false;
         _pin = '';
