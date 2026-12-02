@@ -54,8 +54,13 @@ jobs:
         with:
           distribution: temurin
           java-version: '17'
-      - run: bash gradlew test --no-daemon
+      - name: AI unit tests
         working-directory: server-ai-worker
+        run: |
+          if ! bash gradlew test --no-daemon; then
+            python3 ../deploy/tests/annotate_junit_failures.py build/test-results/test
+            exit 1
+          fi
 
   backend-unit:
     runs-on: ubuntu-latest

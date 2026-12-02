@@ -93,12 +93,7 @@ RUN { \
 # Mặc định PHP-FPM chỉ nghe trên 127.0.0.1, nghĩa là chỉ NGINX nằm CÙNG
 # container mới gọi được. Ở đây nginx là container riêng nên phải đổi
 # listen thành 0.0.0.0 (trong mạng Docker nội bộ).
-RUN sed -i 's/^listen = 127.0.0.1:9000/listen = 0.0.0.0:9000/' /usr/local/etc/php-fpm.d/www.conf \
-    && { \
-         # Header chuyển tiếp: PHP-FPM PHẢI được phép đọc các header này,
-         # nếu không Moodle không biết IP thật của sinh viên.
-         echo '# Header chuyển tiếp từ reverse proxy'; \
-       } >> /usr/local/etc/php-fpm.d/www.conf
+RUN sed -i 's/^listen = 127.0.0.1:9000/listen = 0.0.0.0:9000/' /usr/local/etc/php-fpm.d/www.conf
 
 # Image defaults may disable clear_env. Override after zz-docker.conf and
 # explicitly allow only configuration needed by Moodle.
