@@ -162,5 +162,8 @@ $string['chatretry'] = 'Thử lại';
 $string['chatgroupdetails'] = 'Thông tin nhóm';
 $string['chatconversationmuted'] = 'Đã tắt thông báo';
 
+$string['filtergroups'] = 'Lọc nhóm theo tên';
+$string['filtergroupsnomatches'] = 'Không có nhóm nào khớp.';
+
 // Quyền riêng tư.
 $string['privacy:metadata'] = 'Plugin không lưu dữ liệu cá nhân của riêng nó. Nhóm chat do hệ thống nhắn tin của lõi lưu. Thông báo tin mới tạm thời (người gửi, đoạn xem trước tối đa 120 ký tự) chỉ nằm trong Redis tối đa một ngày.';

@@ -40,7 +40,12 @@ echo $OUTPUT->header();
 if (empty($CFG->messaging)) {
     echo $OUTPUT->notification(get_string('messagingdisabled', 'local_nttchat'), \core\output\notification::NOTIFY_WARNING);
 } else {
-    echo $OUTPUT->render_from_template('local_nttchat/groups', []);
+    // React chỉ bổ sung bộ lọc tại chỗ; nghiệp vụ nhóm vẫn do groups.js và API Moodle xử lý.
+    $filterprops = json_encode([
+        'label' => get_string('filtergroups', 'local_nttchat'),
+        'nomatches' => get_string('filtergroupsnomatches', 'local_nttchat'),
+    ], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+    echo $OUTPUT->render_from_template('local_nttchat/groups', ['filterprops' => $filterprops]);
     $PAGE->requires->js_call_amd('local_nttchat/groups', 'init', [[
         'userid' => (int) $USER->id,
     ]]);

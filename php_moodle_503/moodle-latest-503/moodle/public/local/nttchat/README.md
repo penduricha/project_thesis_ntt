@@ -212,3 +212,21 @@ Trên Moodle 5.3 + MariaDB + Redis thật (phiên bản 1.2.0):
   nối lại khi máy chủ chạy lại, tạo nhóm và nhóm hiện ở người nhận, giao diện di động.
 - 6 kiểm tra cắt kết nối: sự kiện đăng xuất của Moodle chỉ cắt đúng phiên đó (phiên khác của cùng người dùng và người
   dùng khác giữ nguyên); khoá tài khoản cắt mọi phiên của người đó.
+
+## Bộ lọc nhóm React (Moodle 5.3)
+
+Trang quản lý nhóm có thêm bộ lọc tên nhóm chạy ngay trong trình duyệt, kể cả tìm tiếng Việt không dấu.
+React chỉ ẩn/hiện các thẻ đã được `groups.js` tải; nó không gọi API, không thay nội dung, quyền, xác nhận
+hay xử lý các nút trên thẻ. Sau khi `groups.js` tải lại danh sách, bộ lọc đang nhập được áp dụng lại.
+Nếu React/ESM không khởi chạy (bao gồm Moodle cũ hơn chưa có autoinit), danh sách và các thao tác cũ vẫn
+hoạt động, nhưng không có bộ lọc. Đây không phải điều hướng SPA và không loại bỏ tải trang giữa các mục Moodle.
+
+Source tại `js/esm/src/GroupFilter.tsx`, các bản build production và developer nằm trong `js/esm/build/`.
+Build theo công cụ ESM của Moodle 5.3 sau khi cài dependencies và tạo aliases (`grunt jsconfig`, `grunt esm`);
+`grunt esm` có thể dựng lại **tất cả** component, vì vậy kiểm tra diff trước khi đưa các file build vào git.
+Sau khi cập nhật plugin, chạy nâng cấp Moodle và purge caches theo phần Cài đặt phía trên.
+
+Kiểm thử trình duyệt độc lập với dữ liệu mô phỏng: từ thư mục gốc repo chạy
+`PLAYWRIGHT_MODULE=/đường/dẫn/playwright-core/index.mjs CHROMIUM_PATH=/đường/dẫn/chromium node deploy/tests/test-moodle-react-filter.mjs`.
+Thêm `MOODLE_JS_DEV=1` để thử bản developer. Test dùng React/autoinit Moodle có sẵn trong repo nhưng **không**
+thay thế kiểm thử đăng nhập, quyền và thao tác nhóm qua Moodle/PHP/MariaDB thật.

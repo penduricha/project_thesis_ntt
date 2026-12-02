@@ -25,7 +25,7 @@
 defined('MOODLE_INTERNAL') || die();
 
 $plugin->component = 'local_nttchat';
-$plugin->version = 2026112900;
+$plugin->version = 2026112901;
 $plugin->requires = 2025041400; // Moodle 5.0 trở lên (cần API core_message và hook before_footer_html_generation).
 $plugin->maturity = MATURITY_STABLE;
 $plugin->release = '1.2.0';

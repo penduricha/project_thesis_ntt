@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """HTTP smoke against the freshly installed CI Moodle; no external hosts."""
 import http.cookiejar
+from html.parser import HTMLParser
 import json
 import re
 import urllib.error
@@ -53,6 +54,42 @@ with opener.open(request, timeout=30) as response:
     page = response.read().decode('utf-8', errors='replace')
     assert response.status == 200, response.status
     assert '/login/logout.php' in page, 'admin login did not reach an authenticated page'
+# Exercise the real PHP template and Moodle import-map loader for the React island.
+status, _, page = get('/local/nttchat/index.php')
+assert status == 200, ('group page', status)
+
+class ReactPageParser(HTMLParser):
+    def __init__(self):
+        super().__init__()
+        self.props = None
+        self.in_import_map = False
+        self.import_map_text = ''
+
+    def handle_starttag(self, tag, attrs):
+        attrs = dict(attrs)
+        if attrs.get('data-react-component') == '@moodle/lms/local_nttchat/GroupFilter':
+            self.props = json.loads(attrs['data-react-props'])
+        if tag == 'script' and attrs.get('type') == 'importmap':
+            self.in_import_map = True
+
+    def handle_data(self, data):
+        if self.in_import_map:
+            self.import_map_text += data
+
+    def handle_endtag(self, tag):
+        if tag == 'script':
+            self.in_import_map = False
+
+parsed = ReactPageParser()
+parsed.feed(page)
+assert parsed.props and parsed.props.get('label') and parsed.props.get('nomatches'), 'React filter props missing'
+imports = json.loads(parsed.import_map_text)['imports']
+module_url = urllib.parse.urljoin(BASE, imports['@moodle/lms/'] + 'local_nttchat/GroupFilter')
+assert urllib.parse.urlsplit(module_url).netloc == urllib.parse.urlsplit(BASE).netloc, module_url
+with opener.open(module_url, timeout=30) as response:
+    module = response.read().decode('utf-8')
+    assert response.status == 200 and 'react' in module, 'React component module unavailable'
+
 # These paths must never reveal the configuration or CLI code.
 for path in ('/config.php', '/config.php/file.jpg', '/admin/cli/cron.php', '/moodledata/'):
     status, _, body = get(path)

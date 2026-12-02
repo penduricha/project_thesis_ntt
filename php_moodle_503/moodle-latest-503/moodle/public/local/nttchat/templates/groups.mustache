@@ -20,7 +20,7 @@
     Khung trang "Nhóm chat". Danh sách nhóm do JS (local_nttchat/groups) dựng vào [data-region="groups"].
 
     Example context (json):
-    {}
+    {"filterprops": "{\"label\":\"Filter groups\",\"nomatches\":\"No matches\"}"}
 }}
 <div class="local-nttchat" data-region="nttchat-page">
     <p class="text-muted">{{#str}}pageintro, local_nttchat{{/str}}</p>
@@ -72,6 +72,8 @@
         </div>
     </section>
 
+    {{! Component độc lập: chỉ lọc các thẻ nhóm đã tải, không quản lý DOM bên trong thẻ. }}
+    <div data-react-component="@moodle/lms/local_nttchat/GroupFilter" data-react-props="{{filterprops}}"></div>
     <div data-region="groups"></div>
     <p class="text-muted d-none" data-region="empty">{{#str}}nogroups, local_nttchat{{/str}}</p>
 </div>

@@ -1,0 +1,7 @@
+import{jsx as l,jsxs as E}from"react/jsx-runtime";/**
+ * Optional, client-side filter for the existing group cards.
+ * The legacy groups module retains ownership of all card content and actions.
+ *
+ * @module local_nttchat/GroupFilter
+ * @license http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
+ */import{useEffect as b,useState as m}from"react";const p=r=>r.toLocaleLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g,"").replace(/đ/g,"d").trim();function v({label:r,nomatches:d}){const[o,g]=m(""),[f,h]=m(!1);return b(()=>{const e=document.querySelector('[data-region="nttchat-page"] [data-region="groups"]');if(!e)return;const n=()=>{const t=Array.from(e.querySelectorAll('[data-region="group"]')),a=p(o);let c=0;t.forEach(i=>{const y=i.querySelector('[data-region="group-name"]')?.textContent||"",u=!a||p(y).includes(a);i.hidden=!u,u&&c++}),h(!!a&&t.length>0&&c===0)},s=new MutationObserver(n);return s.observe(e,{childList:!0}),n(),()=>{s.disconnect(),e.querySelectorAll('[data-region="group"]').forEach(t=>{t.hidden=!1})}},[o]),E("div",{className:"mb-3",children:[l("label",{htmlFor:"nttchat-filter-groups",className:"form-label",children:r}),l("input",{id:"nttchat-filter-groups",type:"search",className:"form-control",value:o,onChange:e=>g(e.target.value),autoComplete:"off"}),l("p",{className:"text-muted mt-2 mb-0",role:"status","aria-live":"polite",children:f?d:""})]})}export{v as default};
