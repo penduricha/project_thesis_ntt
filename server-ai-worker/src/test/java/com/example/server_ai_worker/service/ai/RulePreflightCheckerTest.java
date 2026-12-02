@@ -2,6 +2,7 @@ package com.example.server_ai_worker.service.ai;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 
 import java.util.List;
 
@@ -46,4 +47,18 @@ class RulePreflightCheckerTest {
         assertTrue(findings.stream().anyMatch(f ->
                 "distractor".equals(f.issueType()) && f.targetField() == SuggestionTargetField.OPTION_C));
     }
+    @Test
+    void detectsVietnameseUppercaseAndEnglishAnswerLeakWithoutMatchingLongerLabels() {
+        ObjectNode q = om.createObjectNode();
+        q.put("option_a", "one"); q.put("option_b", "two");
+        q.put("option_c", "three"); q.put("option_d", "four");
+        for (String stem : List.of("ĐÁP ÁN: B", "Đáp án: A", "answer = C", "KEY: D")) {
+            q.put("stem", stem);
+            assertTrue(checker.check(q).stream().anyMatch(f ->
+                    f.targetField() == SuggestionTargetField.STEM), stem);
+        }
+        q.put("stem", "Đáp án: AB");
+        assertFalse(checker.check(q).stream().anyMatch(f -> f.targetField() == SuggestionTargetField.STEM));
+    }
+
 }

@@ -203,6 +203,11 @@ with tempfile.TemporaryDirectory(prefix='ntt-nginx-') as temp:
         forwarded = json.loads(body)
         assert status == 200 and forwarded['HTTP_X_FORWARDED_FOR'] == '127.0.0.1', forwarded
         assert forwarded['SERVER_PORT'] == str(port), forwarded
+        # Published host port can differ from NGINX's container/listener port.
+        status, _, body = request('/index.php', {'Host': 'moodle.local:8001'})
+        assert status == 200 and json.loads(body)['SERVER_PORT'] == '8001', body
+        status, _, body = request('/index.php', {'Host': 'moodle.local'})
+        assert status == 200 and json.loads(body)['SERVER_PORT'] == str(port), body
         for key in ('HTTP_FORWARDED', 'HTTP_X_FORWARDED_PORT', 'HTTP_X_FORWARDED_PREFIX', 'HTTP_PROXY'):
             assert not forwarded.get(key), (key, forwarded)
         # Moodle slasharguments, including an asset extension, must execute the

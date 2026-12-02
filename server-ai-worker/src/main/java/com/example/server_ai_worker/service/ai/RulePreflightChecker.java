@@ -25,7 +25,7 @@ public class RulePreflightChecker {
 
     private static final Pattern OPTION_PREFIX = Pattern.compile("^[A-Da-d][.)\\]:]\\s*");
     private static final Pattern LEAK_PATTERN = Pattern.compile(
-            "(?i)(?:đáp\\s*án|answer|key)\\s*[:=]\\s*[A-D]\\b");
+            "(?iu)(?:đáp\\s*án|answer|key)\\s*[:=]\\s*[A-D]\\b");
 
     public record Finding(
             String issueType,

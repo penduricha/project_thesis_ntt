@@ -13,3 +13,10 @@ Dùng dữ liệu giả; các kiểm thử tự động chỉ chạy trong CI Gi
 
 - Test Spring–MariaDB/Redis và QBank frontend thật, login/2FA đầy đủ, nhiều browser/tab, rollback/backup, Moodle plugin membership/realtime/WS/XSS, Android/iOS, AI node ngoài, mạng/TLS và hiệu năng production. Chưa triển khai test với dữ liệu thật; cần staging, thiết bị, chính sách retention và TLS/firewall do operator quản lý.
 - Không bật WS plugin hoặc gate web cũ, không thu hồi credentials hay thay DB/volume hiện hữu. Theo dõi kết quả CI; nếu lỗi cần xử lý trước khi coi smoke là pass. Chi tiết các bước còn lại ở `qa-plan-1-6-wip.md`.
+
+## Kết quả đợt hai (đã quan sát)
+
+- [Moodle Compose smoke 46796108943](https://github.com/penduricha/project_thesis_ntt/actions/runs/46796108943) **pass tại `79b98115b`**: Moodle cài mới bằng CLI, MariaDB 11.4, PHP-FPM thật, NGINX thật, kiểm tra PHP extension/cấu hình, slash arguments, đăng nhập admin, static file và chặn đường dẫn nội bộ. Không gồm Spring, chat realtime, permission matrix đầy đủ hay Moodle backup/restore. Kịch bản guest/password sai bổ sung sau run này cần CI mới xác nhận.
+- [Non-PHP checks 46796109045](https://github.com/penduricha/project_thesis_ntt/actions/runs/46796109045) tại `79b98115b`: backend-unit, Redis integration và frontend pass; AI-unit mở rộng phát hiện một test sai do regex `(?i)` không case-fold chữ `Đ`. Đã sửa regex sang Unicode case-fold và thêm test; **cần CI commit mới xác nhận**. Từng có một run khác lỗi tải dependency, không coi là kết quả test.
+- Trên máy sandbox: Redis server thật (đóng gói qua redislite) chạy Lua session/rate-limit pass; NGINX thật/FastCGI giả kiểm tra port công khai pass. Chromium + Vue thực tế với HTTP giả pass test refresh đa tab, response thất lạc, stale 2FA/SSE, IDB unavailable, token rollout và sửa chương. Không phải Spring/browser E2E. IDB vẫn đọc được bằng JS, và gate cũ chưa được bật.
+- Khó khả thi trong sandbox: không có Docker/PHP native/Flutter trên máy local; chưa có thiết bị, môi trường TLS hay production. Các case Spring–MariaDB thật, Flutter, Moodle chat WS/membership, AI với DB/worker/LLM thật, backup/restore, TLS/firewall và tải **chưa chạy**, không xem là đạt.
