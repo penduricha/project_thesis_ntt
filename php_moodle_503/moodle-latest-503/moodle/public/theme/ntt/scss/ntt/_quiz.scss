@@ -12,6 +12,13 @@
 //     thanh điều hướng câu hỏi dựa vào float + absolute overlay của Moodle, đổi đi là vỡ.
 //  3. Không dùng !important trừ chỗ bắt buộc (đã ghi rõ lý do).
 
+// Vùng bên ngoài #page khi drawer mở có thể lộ nền canvas mặc định lúc cuộn trang dài.
+// Tô nền gốc theo màu Moodle, chỉ trên quiz; không đổi kích thước, vị trí hay hành vi drawer.
+// Moodle 5.3 đã dùng :has() trong bố cục Boost; token body tự đổi theo chế độ sáng/tối.
+html:has(body.path-mod-quiz) {
+    background-color: var(--#{$prefix}body-bg);
+}
+
 .path-mod-quiz {
     // =================================================================================================
     // 1. Thanh điều hướng câu hỏi (.qnbutton)
