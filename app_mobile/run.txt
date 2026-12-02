@@ -1,24 +1,51 @@
-flutter pub get
+============================================================================
+           HƯỚNG DẪN CHẠY VÀ QUẢN LÝ DỰ ÁN FLUTTER & DOCKER
+============================================================================
 
-fuser -k 33000/tcp &&
-flutter run -d web-server --web-port 33000 --web-hostname localhost
+1. KHỞI CHẠY DỰ ÁN VỚI FLUTTER TRỰC TIẾP
+----------------------------------------------------------------------------
+- Cài đặt thư viện:
+  flutter pub get
 
-Dừng: fuser -k 33000/tcp
+- Chạy Web Localhost (Port 33000):
+  fuser -k 33000/tcp && flutter run -d web-server --web-port 33000 --web-hostname localhost
 
-Linux:
-sudo apt update
-sudo apt install cmake build-essential -y
-sudo apt install ninja-build clang libgtk-3-dev -y
+- Dừng Web Localhost:
+  fuser -k 33000/tcp
 
-flutter run -d linux
+- Chạy trên Máy ảo Android (Android Emulator):
+  flutter run -d emulator-5554
 
-Iphone 15:
-YAML
-dependencies:
-  flutter:
-    sdk: flutter
-  window_manager: ^0.3.9
 
-Máy ảo: adb connect 127.0.0.1:5555
+2. QUẢN LÝ DOCKER CONTAINER & DEVOPS WORKFLOW
+----------------------------------------------------------------------------
+- Build & Khởi chạy Container ở chế độ ngầm (Background):
+  docker-compose up -d --build
 
-flutter run -d 127.0.0.1:6562
+- Kiểm tra trạng thái Container đang chạy:
+  docker-compose ps
+
+- Xem LOGS thời gian thực (Kiểm tra bug / lỗi hệ thống):
+  docker-compose logs -f --tail=100 app_mobile_web
+
+- Kiểm tra cấu hình MẠNG (Network Inspection):
+  docker inspect app_mobile_web_container
+  docker network inspect bridge
+
+- Kiểm tra hiệu năng & mức sử dụng tài nguyên (CPU/RAM/Network):
+  docker stats app_mobile_web_container
+
+- Truy cập trực tiếp Shell bên trong Container (Debugging):
+  docker exec -it app_mobile_web_container sh
+
+- DỪNG VÀ XÓA BỎ Container, Network & Volumes (Xóa toàn bộ Cache & Dữ liệu):
+  docker-compose down -v --remove-orphans
+
+- Dọn dẹp triệt để bộ nhớ đệm Docker (Deep Clean Docker Cache):
+  docker system prune -a --volumes -f
+
+
+3. ĐỊA CHỈ TRUY CẬP DOCKER CONTAINER
+----------------------------------------------------------------------------
+- PC Browser (Chrome/Firefox): http://localhost:8088
+- Android Emulator:           http://10.0.2.2:8088

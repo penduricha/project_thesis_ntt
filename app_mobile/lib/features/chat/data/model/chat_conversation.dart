@@ -42,8 +42,11 @@ class ChatConversation {
   factory ChatConversation.fromJson(Map<String, dynamic> json) {
     final lastRaw = json['lastMessage'];
     final membersRaw = json['members'] as List<dynamic>?;
+    final parsedCreatedAt = json['createdAt'] != null
+        ? DateTime.tryParse(json['createdAt'].toString())?.toUtc()
+        : null;
     return ChatConversation(
-      id: (json['id'] as num).toInt(),
+      id: (json['id'] as num?)?.toInt() ?? 0,
       type: json['type'] == 'GROUP'
           ? ChatConversationType.group
           : ChatConversationType.direct,
@@ -54,12 +57,12 @@ class ChatConversation {
           ? ChatMessage.fromJson(lastRaw)
           : null,
       unreadCount: (json['unreadCount'] as num?)?.toInt() ?? 0,
-      createdAt: DateTime.parse(json['createdAt'] as String).toUtc(),
+      createdAt: parsedCreatedAt ?? DateTime.now().toUtc(),
       members: membersRaw == null
           ? const <ChatMember>[]
           : [
               for (final m in membersRaw)
-                ChatMember.fromJson(m as Map<String, dynamic>),
+                if (m is Map<String, dynamic>) ChatMember.fromJson(m),
             ],
     );
   }

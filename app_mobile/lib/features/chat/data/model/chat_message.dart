@@ -2,7 +2,7 @@
 ///  - [sending]: vừa bấm gửi, đang chờ server (tin lạc quan, chưa có id server).
 ///  - [sent]: server đã lưu (có id).
 ///  - [failed]: gửi lỗi, chưa chắc server đã nhận; chạm để gửi lại với CÙNG clientMsgId.
-enum ChatMessageStatus { sending, sent, failed }
+enum ChatMessageStatus { sending, sent, delivered, read, failed }
 
 /// Một tin nhắn văn bản. Bất biến: mọi thay đổi tạo bản sao mới qua [copyWith].
 ///
@@ -41,13 +41,16 @@ class ChatMessage {
   bool get isPending => id == null;
 
   factory ChatMessage.fromJson(Map<String, dynamic> json) {
+    final parsedCreatedAt = json['createdAt'] != null
+        ? DateTime.tryParse(json['createdAt'].toString())?.toUtc()
+        : null;
     return ChatMessage(
-      id: (json['id'] as num).toInt(),
-      conversationId: (json['conversationId'] as num).toInt(),
-      senderId: (json['senderId'] as num).toInt(),
+      id: (json['id'] as num?)?.toInt(),
+      conversationId: (json['conversationId'] as num?)?.toInt() ?? 0,
+      senderId: (json['senderId'] as num?)?.toInt() ?? 0,
       senderName: (json['senderName'] as String?) ?? '',
       content: (json['content'] as String?) ?? '',
-      createdAt: DateTime.parse(json['createdAt'] as String).toUtc(),
+      createdAt: parsedCreatedAt ?? DateTime.now().toUtc(),
       clientMsgId: (json['clientMsgId'] as String?) ?? '',
     );
   }

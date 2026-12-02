@@ -1,8 +1,8 @@
-import 'dart:ui' show FontFeature;
 import 'package:flutter/material.dart';
 
 import '../../../../core/constants/app_colors.dart';
 import '../../data/model/auth_account.dart';
+import '../screens/totp_generator.dart';
 import 'ring_painter.dart';
 import 'swipe_to_delete.dart';
 
@@ -11,7 +11,6 @@ class AccountTile extends StatelessWidget {
   const AccountTile({
     super.key,
     required this.account,
-    required this.code,
     required this.clock,
     required this.period,
     required this.codeColor,
@@ -23,7 +22,6 @@ class AccountTile extends StatelessWidget {
   });
 
   final AuthAccount account;
-  final String code;
   final Animation<double> clock;
   final int period;
   final Color codeColor;
@@ -36,11 +34,6 @@ class AccountTile extends StatelessWidget {
   static const double _sidePadding = 16;
   static const double _avatarRadius = 24;
   static const double _avatarGap = 16;
-
-  String get _formattedCode {
-    if (code.length != 6) return code;
-    return '${code.substring(0, 3)} ${code.substring(3)}';
-  }
 
   String get _avatarInitial {
     final name = account.issuer.trim();
@@ -110,17 +103,10 @@ class AccountTile extends StatelessWidget {
                       Row(
                         crossAxisAlignment: CrossAxisAlignment.center,
                         children: [
-                          Text(
-                            _formattedCode,
-                            style: TextStyle(
-                              fontSize: 28,
-                              fontWeight: FontWeight.w400,
-                              color: codeColor,
-                              letterSpacing: 1,
-                              fontFeatures: const [
-                                FontFeature.tabularFigures(),
-                              ],
-                            ),
+                          _TotpCodeText(
+                            account: account,
+                            clock: clock,
+                            codeColor: codeColor,
                           ),
                           const SizedBox(width: 12),
                           _CountdownRing(
@@ -138,6 +124,54 @@ class AccountTile extends StatelessWidget {
           ),
         ),
       ],
+    );
+  }
+}
+
+class _TotpCodeText extends StatelessWidget {
+  const _TotpCodeText({
+    required this.account,
+    required this.clock,
+    required this.codeColor,
+  });
+
+  final AuthAccount account;
+  final Animation<double> clock;
+  final Color codeColor;
+
+  String _formattedCode() {
+    try {
+      final code = TotpGenerator.generate(
+        account.secret,
+        period: account.periodSeconds,
+        digits: account.digits,
+        algorithm: account.algorithm,
+      );
+      if (code.length != 6) return code;
+      return '${code.substring(0, 3)} ${code.substring(3)}';
+    } catch (_) {
+      return '------';
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AnimatedBuilder(
+      animation: clock,
+      builder: (context, _) {
+        return Text(
+          _formattedCode(),
+          style: TextStyle(
+            fontSize: 28,
+            fontWeight: FontWeight.w400,
+            color: codeColor,
+            letterSpacing: 1,
+            fontFeatures: const [
+              FontFeature.tabularFigures(),
+            ],
+          ),
+        );
+      },
     );
   }
 }
@@ -166,18 +200,21 @@ class _CountdownRing extends StatelessWidget {
           final seconds = (remaining * period).ceil().clamp(1, period);
           final ringColor = seconds <= _warningSeconds ? Colors.red : color;
 
-          return SizedBox(
-            width: _size,
-            height: _size,
-            child: CustomPaint(
-              painter: RingPainter(progress: remaining, color: ringColor),
-              child: Center(
-                child: Text(
-                  '$seconds',
-                  style: TextStyle(
-                    fontSize: 11,
-                    fontWeight: FontWeight.w500,
-                    color: ringColor,
+          return Semantics(
+            label: 'Mã TOTP còn hiệu lực $seconds giây',
+            child: SizedBox(
+              width: _size,
+              height: _size,
+              child: CustomPaint(
+                painter: RingPainter(progress: remaining, color: ringColor),
+                child: Center(
+                  child: Text(
+                    '$seconds',
+                    style: TextStyle(
+                      fontSize: 11,
+                      fontWeight: FontWeight.w500,
+                      color: ringColor,
+                    ),
                   ),
                 ),
               ),

@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
+import '../../../../core/localization/app_strings.dart';
 import '../controller/auto_login_controller.dart';
 import '../../../../core/security/security_hardening_service.dart';
 
@@ -19,8 +21,27 @@ class _SplashScreenState extends State<SplashScreen> {
   }
 
   Future<void> _decideRoute() async {
-    await SecurityHardeningService.isDeviceCompromised();
+    final compromised = await SecurityHardeningService.isDeviceCompromised();
     if (!mounted) return;
+
+    if (compromised) {
+      final strings = AppStrings.of(context);
+      await showDialog<void>(
+        context: context,
+        barrierDismissible: false,
+        builder: (context) => AlertDialog(
+          title: Text(strings.text('securityWarningTitle')),
+          content: Text(strings.text('securityWarningDesc')),
+          actions: [
+            TextButton(
+              onPressed: () => SystemNavigator.pop(),
+              child: Text(strings.text('close')),
+            ),
+          ],
+        ),
+      );
+      return;
+    }
 
     final destination = await AutoLoginController().resolveStartDestination();
     if (!mounted) return;
@@ -34,11 +55,11 @@ class _SplashScreenState extends State<SplashScreen> {
 
   @override
   Widget build(BuildContext context) {
-    return const PopScope(
+    return PopScope(
       canPop: false,
       child: Scaffold(
         body: Center(
-          child: CircularProgressIndicator(semanticsLabel: 'Đang kiểm tra phiên đăng nhập...'),
+          child: CircularProgressIndicator(semanticsLabel: AppStrings.of(context).text('checkingSession')),
         ),
       ),
     );

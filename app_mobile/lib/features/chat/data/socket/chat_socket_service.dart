@@ -7,7 +7,7 @@ import 'package:web_socket_channel/web_socket_channel.dart';
 
 import '../../../../core/storage/auth_storage.dart';
 
-import '../../../config/network/network_configuration.dart';
+import '../../../../core/network/network_configuration.dart';
 import '../api/chat_api_exception.dart';
 import '../api/chat_api_service.dart';
 import '../model/chat_event.dart';

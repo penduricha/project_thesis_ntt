@@ -10,6 +10,7 @@ import '../widgets/activate_key_dialog.dart';
 import '../widgets/app_confirm_delete_dialog.dart';
 import '../../../../core/storage/auth_storage.dart';
 import '../../../../core/widgets/qbank_section_header.dart';
+import '../../../../core/widgets/qbank_skeleton.dart';
 import '../../../../core/localization/app_strings.dart';
 import 'totp_generator.dart';
 
@@ -42,8 +43,8 @@ class _AuthenticatorScreenState extends State<AuthenticatorScreen>
   AccountStore? _store;
 
   final List<AuthAccount> _accounts = [];
-  Map<String, String> _codes = {};
   String? _openedId;
+  bool _loading = true;
 
   @override
   void initState() {
@@ -53,7 +54,6 @@ class _AuthenticatorScreenState extends State<AuthenticatorScreen>
     _auth = widget.auth ?? const SecureStorageEnrollmentAuth();
     _enrollment = EnrollmentService(auth: _auth);
 
-    _codes = _generateCodes();
     _loadStoredAccounts();
   }
 
@@ -94,33 +94,14 @@ class _AuthenticatorScreenState extends State<AuthenticatorScreen>
 
   void _onClockCompleted(int period) {
     if (!mounted) return;
-    setState(() => _codes = _generateCodes());
     _clocks[period]?.forward(from: _elapsedFraction(period));
   }
 
   void _syncAllClocks() {
     if (!mounted) return;
-    setState(() => _codes = _generateCodes());
     _clocks.forEach((period, clock) {
       clock.forward(from: _elapsedFraction(period));
     });
-  }
-
-  Map<String, String> _generateCodes() {
-    final result = <String, String>{};
-    for (final acc in _accounts) {
-      try {
-        result[acc.id] = TotpGenerator.generate(
-          acc.secret,
-          period: acc.periodSeconds,
-          digits: acc.digits,
-          algorithm: acc.algorithm,
-        );
-      } on FormatException {
-        result[acc.id] = '------';
-      }
-    }
-    return result;
   }
 
   List<AuthAccount> get _ownAccounts =>
@@ -148,7 +129,7 @@ class _AuthenticatorScreenState extends State<AuthenticatorScreen>
         _adminId = null;
         _store = null;
         _accounts.clear();
-        _codes = {};
+        _loading = false;
       });
       return;
     }
@@ -172,7 +153,7 @@ class _AuthenticatorScreenState extends State<AuthenticatorScreen>
         _adminId = null;
         _store = null;
         _accounts.clear();
-        _codes = {};
+        _loading = false;
       });
       _showToast(AppStrings.of(context).text('storageFailed'));
       return;
@@ -184,10 +165,10 @@ class _AuthenticatorScreenState extends State<AuthenticatorScreen>
     setState(() {
       _adminId = profile.adminId;
       _store = store;
+      _loading = false;
       _accounts
         ..clear()
         ..addAll(stored);
-      _codes = _generateCodes();
     });
   }
 
@@ -262,7 +243,6 @@ class _AuthenticatorScreenState extends State<AuthenticatorScreen>
         _accounts
           ..clear()
           ..addAll(persisted);
-        _codes = _generateCodes();
       });
       _showToast(AppStrings.of(context).text('activated'));
     } catch (_) {
@@ -301,7 +281,6 @@ class _AuthenticatorScreenState extends State<AuthenticatorScreen>
         _accounts
           ..clear()
           ..addAll(remaining);
-        _codes = _generateCodes();
       });
       _showToast(AppStrings.of(context).text('disabled'));
     } catch (_) {
@@ -336,8 +315,17 @@ class _AuthenticatorScreenState extends State<AuthenticatorScreen>
     }
   }
 
-  Future<void> _copyCode(String code) async {
+  Future<void> _copyCodeForAccount(AuthAccount acc) async {
     HapticFeedback.lightImpact();
+    String code = '------';
+    try {
+      code = TotpGenerator.generate(
+        acc.secret,
+        period: acc.periodSeconds,
+        digits: acc.digits,
+        algorithm: acc.algorithm,
+      );
+    } catch (_) {}
     await Clipboard.setData(ClipboardData(text: code));
     if (!mounted) return;
     _showToast(AppStrings.of(context).text('copied'));
@@ -373,7 +361,12 @@ class _AuthenticatorScreenState extends State<AuthenticatorScreen>
             const SizedBox(height: 8),
             Expanded(
               child: accounts.isEmpty
-                  ? _buildEmptyState()
+                  ? (_loading
+                      ? ListView.builder(
+                          itemCount: 4,
+                          itemBuilder: (context, index) => const QBankAuthenticatorSkeletonItem(),
+                        )
+                      : _buildEmptyState())
                   : ListView.builder(
                 physics: const AlwaysScrollableScrollPhysics(
                   parent: BouncingScrollPhysics(),
@@ -395,7 +388,6 @@ class _AuthenticatorScreenState extends State<AuthenticatorScreen>
                     clipBehavior: Clip.antiAlias,
                     child: AccountTile(
                       account: acc,
-                      code: _codes[acc.id] ?? '------',
                       clock: _clockFor(acc.periodSeconds),
                       period: acc.periodSeconds,
                       codeColor: Theme.of(context).colorScheme.primary,
@@ -412,7 +404,7 @@ class _AuthenticatorScreenState extends State<AuthenticatorScreen>
                           setState(() => _openedId = null);
                           return;
                         }
-                        _copyCode(_codes[acc.id] ?? '');
+                        _copyCodeForAccount(acc);
                       },
                       onLongPress: () {
                         if (_openedId != null) {
@@ -420,7 +412,7 @@ class _AuthenticatorScreenState extends State<AuthenticatorScreen>
                           return;
                         }
                         HapticFeedback.mediumImpact();
-                        _copyCode(_codes[acc.id] ?? '');
+                        _copyCodeForAccount(acc);
                       },
                       onDelete: () => _onDeleteAccount(acc),
                     ),

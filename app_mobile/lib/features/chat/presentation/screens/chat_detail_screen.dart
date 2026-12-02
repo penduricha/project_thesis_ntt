@@ -13,10 +13,10 @@ import '../../data/model/chat_message.dart';
 import '../widgets/custom/chat_composer.dart';
 import '../widgets/custom/chat_message_bubble.dart';
 import '../widgets/custom/chat_status_banner.dart';
+import '../widgets/modals_options_chat/modal_icons_reaction.dart';
 import 'group_info_screen.dart';
 
-/// Màn trò chuyện của một cuộc (1-1 hoặc nhóm). Chỉ văn bản: không ảnh, file, ghi âm.
-/// Mọi trạng thái nằm ở [ChatController]; màn hình chỉ vẽ và gọi hành động.
+/// Màn trò chuyện của một cuộc (1-1 hoặc nhóm).
 class ChatDetailScreen extends StatefulWidget {
   const ChatDetailScreen({super.key, required this.conversationId});
 
@@ -28,11 +28,7 @@ class ChatDetailScreen extends StatefulWidget {
 
 class _ChatDetailScreenState extends State<ChatDetailScreen> {
   static const int _maxLength = 2000;
-
-  // Cách đáy bao nhiêu điểm ảnh thì vẫn coi là "đang ở cuối danh sách".
   static const double _bottomThreshold = 80;
-
-  // Hai tin liền nhau cách từ 20 giờ thì chèn tiêu đề ngày.
   static const Duration _headerGap = Duration(hours: 20);
 
   final ChatController _chat = ChatController.instance;
@@ -47,7 +43,6 @@ class _ChatDetailScreenState extends State<ChatDetailScreen> {
   bool _atBottom = true;
   bool _showJump = false;
 
-  // Để nhận biết "có tin mới ở cuối" (khác với trang tin cũ được nối vào đầu danh sách).
   int _lastCount = 0;
   String? _lastTailKey;
 
@@ -60,7 +55,6 @@ class _ChatDetailScreenState extends State<ChatDetailScreen> {
     _scroll.addListener(_onScroll);
     _chat.addListener(_onChatChanged);
     _noticeSubscription = _chat.notices.listen(_onNotice);
-    // Hoãn tới sau khung hình đầu: openConversation gọi notifyListeners, không được gọi giữa lúc đang build.
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted && _sameSession) _chat.openConversation(_id);
     });
@@ -77,8 +71,6 @@ class _ChatDetailScreenState extends State<ChatDetailScreen> {
     super.dispose();
   }
 
-  // ------------------------------------------------------------------ cuộn
-
   void _onScroll() {
     if (!_sameSession) return;
     if (!_scroll.hasClients) return;
@@ -91,7 +83,6 @@ class _ChatDetailScreenState extends State<ChatDetailScreen> {
       });
       _chat.setViewing(_id, atBottom: atBottom);
     }
-    // Gần cụt danh sách (phía tin cũ): tải trang cũ hơn.
     if (position.pixels >= position.maxScrollExtent - 400) {
       _chat.loadOlder(_id);
     }
@@ -102,7 +93,6 @@ class _ChatDetailScreenState extends State<ChatDetailScreen> {
     _scroll.animateTo(0, duration: const Duration(milliseconds: 250), curve: Curves.easeOut);
   }
 
-  /// Chạy mỗi khi ChatController đổi trạng thái (trước khi dựng lại). Dùng để xử lý "tin mới đến khi đang cuộn lên đọc".
   void _onChatChanged() {
     if (!_sameSession) return;
     final messages = _chat.messagesOf(_id);
@@ -114,11 +104,9 @@ class _ChatDetailScreenState extends State<ChatDetailScreen> {
     _lastCount = count;
     _lastTailKey = tailKey;
 
-    if (!grewAtTail || tail == null || !_scroll.hasClients || _atBottom) return;
-    if (tail.senderId == _chat.myId) return; // tin của mình: _send đã cuộn xuống cuối
+    if (!grewAtTail || !_scroll.hasClients || _atBottom) return;
+    if (tail.senderId == _chat.myId) return;
 
-    // Đang cuộn lên đọc tin cũ: giữ nguyên vị trí đang xem. Danh sách đảo chiều nên tin mới chèn vào đầu (đáy) làm
-    // mọi thứ trượt đi; bù đúng phần độ dài vừa tăng sau khi dựng lại.
     final extentBefore = _scroll.position.maxScrollExtent;
     final pixelsBefore = _scroll.position.pixels;
     if (!_showJump) {
@@ -130,8 +118,6 @@ class _ChatDetailScreenState extends State<ChatDetailScreen> {
       if (delta > 0) _scroll.jumpTo(pixelsBefore + delta);
     });
   }
-
-  // ------------------------------------------------------------------ thông báo từ controller
 
   void _onNotice(ChatNotice notice) {
     if (!_sameSession) return;
@@ -145,13 +131,10 @@ class _ChatDetailScreenState extends State<ChatDetailScreen> {
       case ChatNoticeKind.conversationGone:
       case ChatNoticeKind.removedFromGroup:
       case ChatNoticeKind.groupDissolved:
-        // Về danh sách (cả khi đang mở màn thông tin nhóm phía trên) rồi báo lý do.
         Navigator.of(context).popUntil((route) => route.isFirst);
         messenger.showSnackBar(SnackBar(content: Text(notice.message)));
     }
   }
-
-  // ------------------------------------------------------------------ hành động
 
   Future<void> _send() async {
     if (!_sameSession) return;
@@ -164,36 +147,58 @@ class _ChatDetailScreenState extends State<ChatDetailScreen> {
 
   void _showMessageMenu(ChatMessage message, bool isMe) {
     if (!_sameSession) return;
+    HapticFeedback.mediumImpact();
     showModalBottomSheet<void>(
       context: context,
       backgroundColor: Theme.of(context).colorScheme.surface,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+      ),
       builder: (sheetContext) => SafeArea(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            ListTile(
-              leading: const Icon(Icons.copy_outlined),
-              title: Text(AppStrings.of(context).text('copyAction')),
-              onTap: () {
-                Navigator.pop(sheetContext);
-                if (!_sameSession) return;
-                Clipboard.setData(ClipboardData(text: message.content));
-                ScaffoldMessenger.of(context)
-                  ..hideCurrentSnackBar()
-                  ..showSnackBar(SnackBar(content: Text(AppStrings.of(context).text('copiedMessage'))));
-              },
-            ),
-            // Chỉ người gửi mới xóa được, và chỉ tin đã có id server. Chỉ có MỘT kiểu xóa: cho tất cả mọi người.
-            if (isMe && message.id != null)
+        child: Padding(
+          padding: const EdgeInsets.symmetric(vertical: 12),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              // Option E: Thanh thả Reaction nhanh bằng Animated Emoji
+              Padding(
+                padding: const EdgeInsets.only(bottom: 12),
+                child: ModalIconsReaction(
+                  onReactionSelected: (reaction) {
+                    Navigator.pop(sheetContext);
+                    ScaffoldMessenger.of(context)
+                      ..hideCurrentSnackBar()
+                      ..showSnackBar(SnackBar(
+                        content: Text('Đã thả ${reaction.value}'),
+                        duration: const Duration(seconds: 1),
+                      ));
+                  },
+                ),
+              ),
+              const Divider(height: 1),
               ListTile(
-                leading: const Icon(Icons.delete_outline, color: AppColors.primaryRed),
-                title: Text(AppStrings.of(context).text('deleteAction'), style: const TextStyle(color: AppColors.primaryRed)),
+                leading: const Icon(Icons.copy_outlined),
+                title: Text(AppStrings.of(context).text('copyAction')),
                 onTap: () {
                   Navigator.pop(sheetContext);
-                  _confirmDelete(message);
+                  if (!_sameSession) return;
+                  Clipboard.setData(ClipboardData(text: message.content));
+                  ScaffoldMessenger.of(context)
+                    ..hideCurrentSnackBar()
+                    ..showSnackBar(SnackBar(content: Text(AppStrings.of(context).text('copiedMessage'))));
                 },
               ),
-          ],
+              if (isMe && message.id != null)
+                ListTile(
+                  leading: const Icon(Icons.delete_outline, color: AppColors.primaryRed),
+                  title: Text(AppStrings.of(context).text('deleteAction'), style: const TextStyle(color: AppColors.primaryRed)),
+                  onTap: () {
+                    Navigator.pop(sheetContext);
+                    _confirmDelete(message);
+                  },
+                ),
+            ],
+          ),
         ),
       ),
     );
@@ -242,7 +247,6 @@ class _ChatDetailScreenState extends State<ChatDetailScreen> {
                   if (_sameSession) _chat.retrySend(_id, message.clientMsgId);
                 },
               ),
-            // Tin chưa từng tới server: gỡ khỏi máy này (không phải "xóa chỉ phía mình" của tin đã gửi).
             ListTile(
               leading: const Icon(Icons.close, color: AppColors.primaryRed),
               title: Text(AppStrings.of(context).text('discardMessage'), style: const TextStyle(color: AppColors.primaryRed)),
@@ -256,8 +260,6 @@ class _ChatDetailScreenState extends State<ChatDetailScreen> {
       ),
     );
   }
-
-  // ------------------------------------------------------------------ giao diện
 
   @override
   Widget build(BuildContext context) {
@@ -369,116 +371,134 @@ class _ChatDetailScreenState extends State<ChatDetailScreen> {
     final isGroup = conversation?.isGroup ?? false;
     final extra = loadingOlder ? 1 : 0;
 
-    return Stack(
-      children: [
-        // reverse: true => phần tử 0 là tin mới nhất ở đáy; tin cũ nối vào đuôi nên vị trí đang xem không nhảy.
-        ListView.builder(
-          controller: _scroll,
-          reverse: true,
-          keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
-          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-          itemCount: messages.length + extra,
-          itemBuilder: (context, index) {
-            if (index >= messages.length) {
-              return const Padding(
-                padding: EdgeInsets.symmetric(vertical: 12),
-                child: Center(
-                  child: SizedBox(
-                    width: 20,
-                    height: 20,
-                    child: CircularProgressIndicator(strokeWidth: 2),
+    // Option D: Tông màu nền khung chat dịu mắt chuẩn WhatsApp / Telegram
+    final Color chatBgColor = Theme.of(context).brightness == Brightness.dark
+        ? AppColors.chatBgDark
+        : AppColors.chatBgLight;
+
+    return Container(
+      color: chatBgColor,
+      child: Stack(
+        children: [
+          ListView.builder(
+            controller: _scroll,
+            reverse: true,
+            keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+            itemCount: messages.length + extra,
+            itemBuilder: (context, index) {
+              if (index >= messages.length) {
+                return const Padding(
+                  padding: EdgeInsets.symmetric(vertical: 12),
+                  child: Center(
+                    child: SizedBox(
+                      width: 20,
+                      height: 20,
+                      child: CircularProgressIndicator(strokeWidth: 2),
+                    ),
                   ),
-                ),
-              );
-            }
-            final i = messages.length - 1 - index;
-            final message = messages[i];
-            final previous = i > 0 ? messages[i - 1] : null; // tin cũ hơn liền kề
-            final isMe = message.senderId == myId;
+                );
+              }
+              final i = messages.length - 1 - index;
+              final message = messages[i];
+              final previous = i > 0 ? messages[i - 1] : null;
+              final next = i < messages.length - 1 ? messages[i + 1] : null;
+              final isMe = message.senderId == myId;
 
-            // Có tin cũ hơn thì xét khoảng cách thời gian; chưa có mà còn trang cũ chưa tải thì không vẽ tiêu đề giả.
-            final showHeader = previous != null
-                ? message.createdAt.difference(previous.createdAt).abs() >= _headerGap
-                : !hasMore;
-            final showSender =
-                isGroup && !isMe && (showHeader || previous == null || previous.senderId != message.senderId);
+              final showHeader = previous != null
+                  ? message.createdAt.difference(previous.createdAt).abs() >= _headerGap
+                  : !hasMore;
+              final showSender =
+                  isGroup && !isMe && (showHeader || previous == null || previous.senderId != message.senderId);
 
-            return KeyedSubtree(
-              key: ValueKey<String>('${message.id ?? message.clientMsgId}'),
-              child: Column(
-                children: [
-                  if (showHeader) _buildDateHeader(message.createdAt),
-                  Padding(
-                    padding: const EdgeInsets.only(bottom: 10),
-                    child: ChatMessageBubble(
+              // Option B: Gom nhóm tin nhắn & bo góc đuôi tin nhắn chuẩn Telegram
+              final isFirstInChain = previous == null || previous.senderId != message.senderId || showHeader;
+              final isLastInChain = next == null || next.senderId != message.senderId;
+              final showAvatar = isGroup && !isMe && isLastInChain;
+
+              return KeyedSubtree(
+                key: ValueKey<String>('${message.id ?? message.clientMsgId}'),
+                child: Column(
+                  children: [
+                    if (showHeader) _buildDateHeader(message.createdAt),
+                    ChatMessageBubble(
                       message: message,
                       isMe: isMe,
                       senderLabel: showSender
                           ? (message.senderName.isEmpty ? 'Admin ${message.senderId}' : message.senderName)
                           : null,
+                      showAvatar: showAvatar,
+                      isFirstInChain: isFirstInChain,
+                      isLastInChain: isLastInChain,
                       dimmed: message.id != null && _chat.isDeleting(message.id!),
-                      onLongPress: message.status == ChatMessageStatus.sent
-                          ? () => _showMessageMenu(message, isMe)
-                          : null,
+                      onLongPress: () => _showMessageMenu(message, isMe),
                       onTapFailed: () => _showFailedMenu(message),
-                    ),
-                  ),
-                ],
-              ),
-            );
-          },
-        ),
-        if (_showJump)
-          Positioned(
-            right: 16,
-            bottom: 16,
-            child: GestureDetector(
-              onTap: _scrollToBottom,
-              child: Container(
-                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-                decoration: BoxDecoration(
-                  color: Theme.of(context).colorScheme.surface,
-                  borderRadius: BorderRadius.circular(20),
-                  boxShadow: [
-                    BoxShadow(
-                      color: Colors.black.withValues(alpha: 0.15),
-                      blurRadius: 8,
-                      offset: const Offset(0, 2),
                     ),
                   ],
                 ),
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    const Icon(Icons.keyboard_arrow_down, color: AppColors.primaryBlue, size: 20),
-                    const SizedBox(width: 4),
-                    Text(
-                      AppStrings.of(context).text('newMessages'),
-                      style: TextStyle(
-                        fontSize: 13,
-                        fontWeight: FontWeight.w600,
-                        color: AppColors.primaryBlue,
+              );
+            },
+          ),
+          if (_showJump)
+            Positioned(
+              right: 16,
+              bottom: 16,
+              child: GestureDetector(
+                onTap: _scrollToBottom,
+                child: Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                  decoration: BoxDecoration(
+                    color: Theme.of(context).colorScheme.surface,
+                    borderRadius: BorderRadius.circular(20),
+                    boxShadow: [
+                      BoxShadow(
+                        color: Colors.black.withValues(alpha: 0.15),
+                        blurRadius: 8,
+                        offset: const Offset(0, 2),
                       ),
-                    ),
-                  ],
+                    ],
+                  ),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      const Icon(Icons.keyboard_arrow_down, color: AppColors.primaryBlue, size: 20),
+                      const SizedBox(width: 4),
+                      Text(
+                        AppStrings.of(context).text('newMessages'),
+                        style: const TextStyle(
+                          fontSize: 13,
+                          fontWeight: FontWeight.w600,
+                          color: AppColors.primaryBlue,
+                        ),
+                      ),
+                    ],
+                  ),
                 ),
               ),
             ),
-          ),
-      ],
+        ],
+      ),
     );
   }
 
+  // Option C: Thẻ Phân cách Ngày tháng dạng Capsule Badge mờ nhẹ chuẩn WhatsApp
   Widget _buildDateHeader(DateTime createdAt) {
     return Container(
       margin: const EdgeInsets.symmetric(vertical: 16),
       alignment: Alignment.center,
-      child: Text(
-        ChatTime.headerLabel(createdAt),
-        style: TextStyle(
-          color: Colors.grey[600],
-          fontSize: 13,
-          fontWeight: FontWeight.w500,
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 5),
+        decoration: BoxDecoration(
+          color: Theme.of(context).colorScheme.surfaceContainerHighest,
+          borderRadius: BorderRadius.circular(12),
+        ),
+        child: Text(
+          ChatTime.headerLabel(createdAt),
+          style: TextStyle(
+            color: Theme.of(context).colorScheme.onSurfaceVariant,
+            fontSize: 12,
+            fontWeight: FontWeight.w600,
+          ),
         ),
       ),
     );

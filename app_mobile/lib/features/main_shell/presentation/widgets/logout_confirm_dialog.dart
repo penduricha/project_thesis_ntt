@@ -55,7 +55,7 @@ class _LogoutConfirmDialogState extends State<LogoutConfirmDialog> {
         await _showError(
           icon: Icons.wifi_off_rounded,
           title: AppStrings.of(context).text('connectionError'),
-          message: (result as LogoutFailure).isNetworkFailure
+          message: (result).isNetworkFailure
               ? AppStrings.of(context).text('network')
               : AppStrings.of(context).text('unexpected'),
         );
