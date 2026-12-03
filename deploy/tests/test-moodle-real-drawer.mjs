@@ -6,11 +6,22 @@ const {chromium} = await import(process.env.PLAYWRIGHT_MODULE);
 const browser = await chromium.launch({headless: true, executablePath: process.env.CHROMIUM_PATH, args: ['--no-sandbox']});
 try {
     const page = await browser.newPage({viewport: {width: 1440, height: 900}});
-    await page.goto('http://moodle.local:8001/login/index.php');
-    await page.locator('input[name=username]').fill('admin');
-    await page.locator('input[name=password]').fill('Ci-only-Admin123!');
-    await Promise.all([page.waitForURL(url => !url.pathname.includes('/login/')), page.locator('#loginbtn').click()]);
-    await page.goto(`http://moodle.local:8001/course/view.php?id=${process.env.MOODLE_CI_COURSE_ID}`);
+    const courseURL = `http://moodle.local:8001/course/view.php?id=${process.env.MOODLE_CI_COURSE_ID}`;
+    await page.goto(courseURL);
+    for (let attempt = 0; attempt < 2 && page.url().includes('/login/'); attempt++) {
+        await page.locator('input[name=username]').fill('admin');
+        await page.locator('input[name=password]').fill('Ci-only-Admin123!');
+        await Promise.all([page.waitForNavigation({waitUntil: 'domcontentloaded'}), page.locator('#loginbtn').click()]);
+        if (page.url().includes('/login/') && attempt === 0) {
+            // Reload to obtain a fresh login token if Moodle returned to the form.
+            await page.goto(courseURL);
+        }
+    }
+    if (page.url().includes('/login/')) {
+        const message = await page.locator('.alert-danger, .loginerrors').allTextContents();
+        throw new Error(`CI login failed: ${message.join(' ').trim() || 'returned to login'}`);
+    }
+    await page.goto(courseURL);
     const drawer = page.locator('#theme_boost-drawers-courseindex');
     const opener = page.locator('[data-target="theme_boost-drawers-courseindex"][data-action="toggle"]');
     if (!await drawer.evaluate(el => el.classList.contains('show'))) await opener.click();

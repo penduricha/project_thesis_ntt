@@ -48,10 +48,10 @@ docker run -d --name ntt-ci-http-stub --network "${COMPOSE_PROJECT_NAME}_edge" \
     --network-alias be_web_admin nginx:1.27-alpine > /dev/null
 "${compose[@]}" up -d --build --no-deps nginx
 printf '127.0.0.1 moodle.local\n' | sudo tee -a /etc/hosts >/dev/null
-python3 deploy/tests/test_moodle_compose_http.py
 # Browser integration exercises Moodle's own course drawer and the React mount, not a synthetic DOM.
 npm install --prefix "$RUNNER_TEMP/moodle-real-browser" --no-save --no-audit --no-fund playwright-core@1.65.1 >/dev/null
 export PLAYWRIGHT_MODULE="$RUNNER_TEMP/moodle-real-browser/node_modules/playwright-core/index.mjs"
 export CHROMIUM_PATH="$(command -v google-chrome || command -v chromium || command -v chromium-browser || true)"
 [[ -n "$CHROMIUM_PATH" ]] || { echo 'No Chrome/Chromium on CI runner' >&2; exit 1; }
 node deploy/tests/test-moodle-real-drawer.mjs
+python3 deploy/tests/test_moodle_compose_http.py
