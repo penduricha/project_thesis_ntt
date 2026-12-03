@@ -72,6 +72,7 @@ window.define=(name,deps,factory)=>{
 <script src="/groups.min.js"></script><script>window.legacyGroups.init();</script>
 <script type="module">import '@moodle/lms/core/react_autoinit';</script></body></html>`;
 const server = createServer(async (req, res) => {
+    if (req.url === '/favicon.ico') { res.writeHead(204); res.end(); return; }
     if (req.url === '/' || req.url === '/legacy') {
         res.writeHead(200, {'content-type': 'text/html; charset=utf-8'}); res.end(req.url === '/' ? html : legacyHtml); return;
     }
