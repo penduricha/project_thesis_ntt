@@ -110,3 +110,18 @@ Thanh trên cùng giữ màu thương hiệu ở cả hai chế độ.
 
 Đổi theme về Boost (`php admin/cli/cfg.php --name=theme --set=boost`), rồi gỡ plugin ở Site administration > Plugins >
 Plugins overview. Vì theme chỉ có SCSS, không có bảng dữ liệu nào cần dọn.
+
+### Course drawer: React enhancement
+
+On Moodle 5.3, the Boost course index controls template is overridden by NTT to add the optional
+`theme_ntt/DrawerCurrent` React island. It reads Moodle's `pageitem` and displays the current
+activity/section name. It never takes ownership of the tree, events, links, editing or drawer state;
+if the module cannot load, Moodle's original navigation and the CSS-only current-page marker remain.
+The close button, collapse-all control and Mustache JS initializer remain Boost's originals. Recheck
+this template against Boost on Moodle upgrades.
+
+The source is `js/esm/src/DrawerCurrent.tsx`, with production/developer builds in `js/esm/build`.
+Moodle Grunt is the canonical builder. The checked-in assets were built with esbuild 0.25.12 and
+external `react`, `react/jsx-runtime` and `react/jsx-dev-runtime`, the same approach as the chat React
+island. After changing template/SCSS/JS, purge Moodle caches. Browser fixture:
+`deploy/tests/test-moodle-drawer-react.mjs`; CI also exercises a disposable Moodle course drawer.

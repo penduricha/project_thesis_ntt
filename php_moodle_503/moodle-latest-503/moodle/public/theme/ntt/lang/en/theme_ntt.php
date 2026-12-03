@@ -34,3 +34,5 @@ $string['rawscss'] = 'Raw SCSS';
 $string['rawscss_desc'] = 'SCSS or CSS added at the very end of the stylesheet.';
 $string['rawscsspre'] = 'Raw initial SCSS';
 $string['rawscsspre_desc'] = 'SCSS added before everything else, normally used to define variables.';
+
+$string['drawer_current'] = 'Now viewing';

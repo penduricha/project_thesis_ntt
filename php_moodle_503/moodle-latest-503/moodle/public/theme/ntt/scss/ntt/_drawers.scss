@@ -1,5 +1,5 @@
 // Thanh bên (drawer): chỉ mục khoá học bên trái, khối (block) bên phải. Như .sidebar + .nv của thiết kế:
-// nền trắng, viền mảnh, mục bo 8px, mục đang xem là xanh đặc chữ trắng.
+// nền nhẹ, viền mảnh và chỉ báo trang đang xem không dùng nền màu.
 
 .drawer {
     background-color: var(--ntt-surface);
@@ -41,29 +41,81 @@
     background-color: var(--ntt-primary-soft);
 }
 
-// Chỉ mục khoá học.
-.courseindex {
+// Chỉ mục khoá học: không tô nền khi rê, bấm, focus hay ở trang hiện tại.
+// Không áp dụng cho trạng thái kéo thả khi chỉnh sửa — Boost cần phản hồi drop target.
+#theme_boost-drawers-courseindex .courseindex {
+    .courseindex-item:not(.dragging),
+    .courseindex-item:not(.dragging):hover,
+    .courseindex-item:not(.dragging):active,
+    .courseindex-item:not(.dragging):focus,
+    .courseindex-item:not(.dragging).active,
+    .courseindex-item:not(.dragging).pageitem,
+    .courseindex-item:not(.dragging).pageitem:hover,
+    .courseindex-item:not(.dragging).pageitem:focus {
+        background-color: transparent;
+        border-color: transparent;
+    }
+
     .courseindex-item {
         border-radius: $ntt-radius;
-        transition: background-color .15s ease, color .15s ease;
 
-        &:hover,
-        &:focus-visible {
-            background-color: var(--ntt-surface-hover);
-            color: var(--ntt-on-primary-soft);
+        .courseindex-link,
+        .courseindex-chevron {
+            background-color: transparent;
         }
 
-        &.pageitem,
-        &.pageitem:hover {
-            background-color: var(--ntt-primary);
-            color: #fff;
-            font-weight: 600;
+        &.pageitem:not(.dragging),
+        &.pageitem:not(.dragging):hover,
+        &.pageitem:not(.dragging):focus,
+        &.pageitem:not(.dragging):active {
+            // Vạch mảnh + chữ đậm giữ được vị trí hiện tại cả khi không có React.
+            border-inline-start: 3px solid var(--ntt-on-primary-soft);
+            color: var(--ntt-on-primary-soft);
+            font-weight: 700;
+
+            .courseindex-link,
+            .courseindex-link:hover,
+            .courseindex-link:focus,
+            .courseindex-chevron {
+                color: var(--ntt-on-primary-soft);
+            }
         }
     }
 
-    // Tên chương/chủ đề: chữ nhỏ, đậm, màu phụ (như .nav-group).
     .courseindex-section-title {
         font-weight: 700;
+    }
+
+    // Boost vẽ vòng dày cả khi click; chỉ bỏ focus chuột, không bỏ focus bàn phím.
+    [role="treeitem"]:focus:not(:focus-visible),
+    [role="treeitem"][aria-expanded="true"]:focus:not(:focus-visible) > :first-child {
+        outline: none;
+        box-shadow: none;
+    }
+
+    [role="treeitem"]:not([aria-expanded="true"]):focus-visible,
+    [role="treeitem"][aria-expanded="true"]:focus-visible > :first-child {
+        outline: 2px solid var(--ntt-on-primary-soft);
+        outline-offset: 1px;
+        box-shadow: none;
+    }
+}
+
+// React chỉ đọc trạng thái "đang xem", không quản lý cây hoặc thay nút Moodle.
+.ntt-drawer-current {
+    display: flex;
+    gap: .375rem;
+    align-items: baseline;
+    margin: .25rem 1rem .75rem;
+    font-size: .75rem;
+    color: var(--ntt-text-muted);
+    min-width: 0;
+
+    strong {
+        color: var(--ntt-on-primary-soft);
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
     }
 }
 

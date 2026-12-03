@@ -34,3 +34,5 @@ $string['rawscss'] = 'SCSS thô';
 $string['rawscss_desc'] = 'SCSS hoặc CSS thêm vào cuối cùng của stylesheet.';
 $string['rawscsspre'] = 'SCSS thô khởi tạo';
 $string['rawscsspre_desc'] = 'SCSS thêm vào trước mọi thứ, thường dùng để khai báo biến.';
+
+$string['drawer_current'] = 'Đang xem';

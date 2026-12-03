@@ -41,6 +41,8 @@ jobs:
           }
           run_fixture chat node deploy/tests/test-moodle-chat-ui.mjs
           run_fixture drawers node deploy/tests/test-moodle-responsive-drawers.mjs
+          run_fixture drawer-react node deploy/tests/test-moodle-drawer-react.mjs
+          run_fixture drawer-react-dev env MOODLE_JS_DEV=1 node deploy/tests/test-moodle-drawer-react.mjs
           run_fixture quiz node deploy/tests/test-moodle-quiz-drawer.mjs
           run_fixture react node deploy/tests/test-moodle-react-filter.mjs
           run_fixture react-dev env MOODLE_JS_DEV=1 node deploy/tests/test-moodle-react-filter.mjs

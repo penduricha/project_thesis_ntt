@@ -31,6 +31,17 @@ printf '%s\n' '<?php header("Content-Type: application/json"); echo json_encode(
     --adminemail=ci@example.invalid --fullname='CI test site' --shortname='CITest'
 # Exercise the NTT child theme on this disposable Moodle, not just Boost.
 "${compose[@]}" exec -T -u www-data moodle_php php /var/www/moodle/admin/cli/cfg.php --name=theme --set=ntt
+# Real disposable course, created only on this fresh CI database.
+export MOODLE_CI_COURSE_ID="$("${compose[@]}" exec -T -u www-data moodle_php php -r '
+    define("CLI_SCRIPT", true);
+    require "/var/www/moodle/config.php";
+    require_once($CFG->dirroot . "/course/lib.php");
+    \core\session\manager::set_user(get_admin());
+    $category = $DB->get_field("course_categories", "id", ["id" => 1], MUST_EXIST);
+    $course = create_course((object)["fullname" => "CI Drawer Course", "shortname" => "CI-Drawer", "category" => $category, "format" => "topics"]);
+    echo $course->id;
+')"
+[[ "$MOODLE_CI_COURSE_ID" =~ ^[0-9]+$ ]] || { echo 'Unexpected course id' >&2; exit 1; }
 # NGINX's unrelated QBank upstream must resolve even though Spring is not part
 # of this targeted smoke test. A disposable stub is never exposed to clients.
 docker run -d --name ntt-ci-http-stub --network "${COMPOSE_PROJECT_NAME}_edge" \
@@ -38,3 +49,9 @@ docker run -d --name ntt-ci-http-stub --network "${COMPOSE_PROJECT_NAME}_edge" \
 "${compose[@]}" up -d --build --no-deps nginx
 printf '127.0.0.1 moodle.local\n' | sudo tee -a /etc/hosts >/dev/null
 python3 deploy/tests/test_moodle_compose_http.py
+# Browser integration exercises Moodle's own course drawer and the React mount, not a synthetic DOM.
+npm install --prefix "$RUNNER_TEMP/moodle-real-browser" --no-save --no-audit --no-fund playwright-core@1.65.1 >/dev/null
+export PLAYWRIGHT_MODULE="$RUNNER_TEMP/moodle-real-browser/node_modules/playwright-core/index.mjs"
+export CHROMIUM_PATH="$(command -v google-chrome || command -v chromium || command -v chromium-browser || true)"
+[[ -n "$CHROMIUM_PATH" ]] || { echo 'No Chrome/Chromium on CI runner' >&2; exit 1; }
+node deploy/tests/test-moodle-real-drawer.mjs
