@@ -3,9 +3,8 @@
 Giao diện Moodle 5.3 theo thiết kế của đề án (`project-design/UI_Accept_v2.html`): xanh `#004b87`, chữ Be Vietnam Pro,
 bo góc 8px (thẻ 12px), huy hiệu dạng viên thuốc nhạt màu, thanh trên cùng xanh đặc.
 
-Đây là **theme con của Boost**. Không có code nghiệp vụ nào bị đổi: không sửa PHP của Moodle, không sửa layout. Mọi thứ khác
-Boost nằm trong `scss/` và `fonts/`, cộng một template duy nhất: `templates/core/login_layout.mustache` (trang đăng nhập,
-xem bên dưới).
+Đây là **theme con của Boost**. Không sửa PHP nghiệp vụ Moodle: theme bổ sung SCSS, fonts, template, các React island
+và renderer trình bày hồ sơ. Phân quyền, dữ liệu, liên kết và handler vẫn do Moodle xử lý.
 
 ## Cài đặt
 
@@ -125,3 +124,19 @@ Moodle Grunt is the canonical builder. The checked-in assets were built with esb
 external `react`, `react/jsx-runtime` and `react/jsx-dev-runtime`, the same approach as the chat React
 island. After changing template/SCSS/JS, purge Moodle caches. Browser fixture:
 `deploy/tests/test-moodle-drawer-react.mjs`; CI also exercises a disposable Moodle course drawer.
+
+### Trang hồ sơ cá nhân: React + Moodle profile tree
+
+Trên `/user/profile.php` theme thêm React island `theme_ntt/ProfileNavigation` để đi nhanh đến các
+nhóm đang hiển thị, và dùng `scss/ntt/_profile.scss` để đồng bộ header/thẻ theo token sáng/tối. Renderer
+`classes/output/core_user/myprofile/renderer.php` gọi nguyên renderer Moodle và chỉ thêm placeholder
+React; không tạo lại thông tin, can thiệp quyền riêng tư, sửa link, di chuyển DOM hay thay handler.
+Nếu React không tải, cây hồ sơ Moodle và CSS vẫn hoạt động. Các trang profile/course khác không
+nhận island. Nút Reset, Edit profile và Message vẫn là của Moodle.
+
+Nguồn React: `js/esm/src/ProfileNavigation.tsx`; assets production/developer trong `js/esm/build` được
+build bằng esbuild 0.25.12, external React/runtime, như `DrawerCurrent`. Moodle Grunt là builder chuẩn.
+Sau khi cập nhật theme, chạy `php admin/cli/purge_caches.php` từ gốc `moodle/` (hoặc
+`php ../admin/cli/purge_caches.php` từ `moodle/public/`), rồi tải lại cứng trang. Fixture browser
+`deploy/tests/test-moodle-profile-react.mjs` kiểm mobile/desktop, sáng/tối, escaped text và fallback;
+`deploy/tests/test-moodle-real-profile.mjs` chạy với Moodle Compose CI dùng dữ liệu thử nghiệm.

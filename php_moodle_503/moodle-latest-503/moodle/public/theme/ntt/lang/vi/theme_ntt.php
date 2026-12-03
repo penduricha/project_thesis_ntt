@@ -36,3 +36,5 @@ $string['rawscsspre'] = 'SCSS thô khởi tạo';
 $string['rawscsspre_desc'] = 'SCSS thêm vào trước mọi thứ, thường dùng để khai báo biến.';
 
 $string['drawer_current'] = 'Đang xem';
+$string['profile_nav_title'] = 'Tổng quan hồ sơ';
+$string['profile_nav_hint'] = 'Đi nhanh đến mục';

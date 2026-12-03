@@ -25,7 +25,7 @@ jobs:
       - run: php -n deploy/tests/test_moodle_ws_ticket_mock.php && python3 deploy/tests/test_moodle_ws_ticket_lua.py && python3 deploy/tests/test_moodle_ws_ticket_store.py
       - run: python3 deploy/tests/test_moodle_compose.py && python3 deploy/tests/test_qbank_staging_config.py
       - run: python3 deploy/tests/test_nginx_proxy.py /usr/sbin/nginx
-      - run: php -l deploy/moodle/config.docker.php && php deploy/tests/test_moodle_docker_config.php && php deploy/tests/test_moodle_ws_primitives.php
+      - run: php -l deploy/moodle/config.docker.php && php deploy/tests/test_moodle_docker_config.php && php deploy/tests/test_moodle_ws_primitives.php && php -n deploy/tests/test_moodle_profile_renderer.php
       - run: python3 deploy/tests/test_chat_rate_lua.py
       # Uses disposable Redis and production Lua text; not a Spring integration test.
       - run: python3 be-web-admin/scripts/check-web-session-rollout.py

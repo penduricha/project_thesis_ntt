@@ -84,4 +84,5 @@ diagnosis="$("${compose[@]}" exec -T -u www-data moodle_php php /var/www/moodle/
 printf '%s\n' "$diagnosis" | grep -q 'Moodle can_send_message_to_conversation: yes'
 node deploy/tests/test-moodle-real-chat.mjs
 node deploy/tests/test-moodle-real-drawer.mjs
+node deploy/tests/test-moodle-real-profile.mjs
 python3 deploy/tests/test_moodle_compose_http.py

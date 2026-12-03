@@ -1,0 +1,48 @@
+// Run only against the disposable Moodle created by ci_moodle_compose_smoke.sh.
+// Checks the real renderer, React import map, original Moodle link and responsive layout.
+import assert from 'node:assert/strict';
+for (const key of ['PLAYWRIGHT_MODULE', 'CHROMIUM_PATH']) if (!process.env[key]) throw new Error(`Set ${key}`);
+const {chromium} = await import(process.env.PLAYWRIGHT_MODULE);
+const browser = await chromium.launch({headless: true, executablePath: process.env.CHROMIUM_PATH, args: ['--no-sandbox']});
+try {
+    const page = await browser.newPage({viewport: {width: 1440, height: 900}});
+    const profileURL = 'http://moodle.local:8001/user/profile.php';
+    await page.goto(profileURL);
+    for (let attempt = 0; attempt < 2 && page.url().includes('/login/'); attempt++) {
+        await page.locator('input[name=username]').fill('admin');
+        await page.locator('input[name=password]').fill('Ci-only-Admin123!');
+        await Promise.all([page.waitForNavigation({waitUntil: 'domcontentloaded'}), page.locator('#loginbtn').click()]);
+        if (page.url().includes('/login/') && attempt === 0) await page.goto(profileURL);
+    }
+    if (page.url().includes('/login/')) throw new Error('Disposable admin could not log in to test profile');
+    await page.goto(profileURL);
+    await page.locator('.userprofile .profile_tree > section.node_category').first().waitFor();
+    const host = page.locator('[data-react-component="@moodle/lms/theme_ntt/ProfileNavigation"]');
+    await host.waitFor();
+    await page.waitForFunction(() => document.querySelector('[data-react-component="@moodle/lms/theme_ntt/ProfileNavigation"]')?.dataset.reactMounted === '1');
+    const categories = page.locator('.userprofile .profile_tree > section.node_category');
+    const nav = host.getByRole('navigation');
+    await nav.getByRole('button').first().waitFor();
+    assert.equal(await nav.getByRole('button').count(), await categories.count(), 'navigation mirrors rendered Moodle categories');
+    const heading = (await categories.first().locator('h3').first().textContent()).trim();
+    assert.equal((await nav.getByRole('button').first().textContent()).trim(), heading);
+    const edit = page.locator('.profile_tree .editprofile a').first();
+    await edit.waitFor();
+    const originalHref = await edit.getAttribute('href');
+    assert.match(originalHref, /\/user\/edit/);
+    const count = await categories.count();
+    await nav.getByRole('button').last().click();
+    assert.equal(await categories.count(), count);
+    assert.equal(await edit.getAttribute('href'), originalHref, 'React must not replace or rewrite Moodle links');
+    await edit.click();
+    await page.waitForURL(/\/user\/edit/);
+    await page.goto(profileURL);
+    await page.setViewportSize({width: 390, height: 844});
+    await page.locator('.ntt-profile-nav button').first().waitFor();
+    assert.equal(await page.locator('.profile_tree').evaluate(el => getComputedStyle(el).columnCount), '1');
+    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true, 'mobile page has no horizontal overflow');
+    await page.evaluate(() => document.documentElement.dataset.bsTheme = 'dark');
+    const card = page.locator('.profile_tree > section').first();
+    assert.notEqual(await card.evaluate(el => getComputedStyle(el).color), await card.evaluate(el => getComputedStyle(el).backgroundColor));
+    console.log('PASS: real Moodle profile renderer, React navigation, original edit link, mobile and dark styles');
+} finally { await browser.close(); }

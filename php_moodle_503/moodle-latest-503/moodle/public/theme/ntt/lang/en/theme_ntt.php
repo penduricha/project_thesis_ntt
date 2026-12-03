@@ -36,3 +36,5 @@ $string['rawscsspre'] = 'Raw initial SCSS';
 $string['rawscsspre_desc'] = 'SCSS added before everything else, normally used to define variables.';
 
 $string['drawer_current'] = 'Now viewing';
+$string['profile_nav_title'] = 'Profile overview';
+$string['profile_nav_hint'] = 'Jump to a section';
