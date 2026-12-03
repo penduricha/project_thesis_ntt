@@ -5,28 +5,46 @@
     --ntt-profile-text: var(--#{$prefix}body-color);
     --ntt-profile-muted: var(--#{$prefix}secondary-color);
 
+    // Boost's region has a blue-tinted body background; keep the inner canvas
+    // the same surface as the main panel, cards and blocks drawer.
+    #region-main {
+        background-color: var(--ntt-profile-surface);
+    }
+
     #page-header {
-        background: linear-gradient(120deg, var(--ntt-primary-soft), var(--ntt-profile-surface) 78%);
+        background: var(--ntt-profile-surface);
         border: 1px solid var(--ntt-border);
-        border-radius: 16px;
-        margin-bottom: 1.25rem;
-        padding: 1.25rem 1.5rem;
+        border-radius: 14px;
+        margin-bottom: 1rem;
+        padding: .75rem 1rem;
     }
 
     #page-header .page-context-header {
-        gap: 1rem;
+        gap: .5rem;
         margin-bottom: 0 !important; // Override the core mb-2 utility in this header only.
         min-width: 0;
-        padding: .6rem 0;
+        overflow: visible;
+        padding: 0;
     }
 
     #page-header .page-header-image {
         flex: 0 0 auto;
     }
 
-    #page-header .page-header-image .userpicture {
-        border: 3px solid var(--ntt-profile-surface);
-        box-shadow: 0 3px 14px rgba(0, 42, 83, .12);
+    #page-header .page-header-image .userpicture,
+    #page-header .page-header-image .userinitials {
+        border-radius: 50%;
+        font-size: 1rem;
+        height: 56px;
+        margin-inline-end: 0;
+        object-fit: cover;
+        width: 56px;
+    }
+
+    #page-header .page-header-headings,
+    #page-header > .w-100 > .d-flex:nth-child(2),
+    #page-header > .w-100 > .d-flex:nth-child(2) > .me-auto {
+        min-width: 0;
     }
 
     #page-header .page-header-headings h1 {
@@ -212,10 +230,39 @@
     }
 }
 
+// On wide screens put Moodle's existing reset/actions row beside the profile,
+// without moving or replacing its controls. Narrow screens keep the natural stacking.
+@media (min-width: 768px) {
+    #page-user-profile #page-header > .w-100 {
+        align-items: center;
+        column-gap: 1rem;
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) auto;
+
+        > .d-flex:first-child {
+            grid-column: 2;
+            grid-row: 1;
+        }
+
+        > .d-flex:nth-child(2) {
+            grid-column: 1;
+            grid-row: 1;
+        }
+
+        > .header-extras-container {
+            grid-column: 1 / -1;
+        }
+    }
+}
+
 @media (max-width: 767.98px) {
     #page-user-profile {
         #page-header {
-            padding: 1rem;
+            padding: .75rem;
+        }
+
+        #page-header > .w-100 > .d-flex:first-child:not(:empty) {
+            margin-bottom: .5rem;
         }
 
         .userprofile .profile_tree {

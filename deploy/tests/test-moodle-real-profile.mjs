@@ -30,6 +30,15 @@ try {
     const icon = await nav.locator('svg').boundingBox();
     assert.ok(icon && icon.width <= 24 && icon.height <= 24, 'navigation icon must not fill the page');
     const mainColor = await page.locator('#page > .main-inner').evaluate(el => getComputedStyle(el).backgroundColor);
+    const header = page.locator('#page-header');
+    const headerBox = await header.boundingBox();
+    assert.ok(headerBox && headerBox.height <= 100, `desktop profile header should be compact, got ${headerBox?.height}`);
+    assert.equal(await header.evaluate(el => getComputedStyle(el).backgroundColor), mainColor, 'header matches main surface');
+    assert.equal(await header.evaluate(el => getComputedStyle(el).backgroundImage), 'none', 'no tinted gradient on profile header');
+    assert.equal(await page.locator('#region-main').evaluate(el => getComputedStyle(el).backgroundColor), mainColor, 'profile inner canvas matches main surface');
+    const avatar = header.locator('.page-header-image .userpicture, .page-header-image .userinitials').first();
+    const avatarBox = await avatar.boundingBox();
+    assert.ok(avatarBox && avatarBox.width === 56 && avatarBox.height === 56, 'real profile avatar uses compact dimensions');
     assert.equal(await categories.first().evaluate(el => getComputedStyle(el).backgroundColor), mainColor, 'profile cards match main panel');
     assert.equal(await nav.evaluate(el => getComputedStyle(el).backgroundColor), mainColor, 'profile navigation matches main panel');
     const drawer = page.locator('#theme_boost-drawers-blocks');
@@ -61,11 +70,14 @@ try {
     assert.notEqual(await card.evaluate(el => getComputedStyle(el).color), await card.evaluate(el => getComputedStyle(el).backgroundColor));
     const darkMain = await page.locator('#page > .main-inner').evaluate(el => getComputedStyle(el).backgroundColor);
     assert.equal(await card.evaluate(el => getComputedStyle(el).backgroundColor), darkMain, 'dark profile card matches main panel');
+    assert.equal(await header.evaluate(el => getComputedStyle(el).backgroundColor), darkMain, 'dark header matches main panel');
+    assert.equal(await page.locator('#region-main').evaluate(el => getComputedStyle(el).backgroundColor), darkMain, 'dark inner canvas matches main panel');
     if (await drawer.count()) assert.equal(await drawer.evaluate(el => getComputedStyle(el).backgroundColor), darkMain, 'dark drawer matches main panel');
     await page.setViewportSize({width: 1440, height: 900});
     await page.goto('http://moodle.local:8001/my/');
     await page.locator('#page > .main-inner').waitFor();
     const dashboardColor = await page.locator('#page > .main-inner').evaluate(el => getComputedStyle(el).backgroundColor);
+    assert.equal(await page.locator('#region-main').evaluate(el => getComputedStyle(el).backgroundColor), dashboardColor, 'dashboard inner canvas matches main panel');
     const dashboardDrawer = page.locator('#theme_boost-drawers-blocks');
     if (await dashboardDrawer.count()) {
         assert.equal(await dashboardDrawer.evaluate(el => getComputedStyle(el).backgroundColor), dashboardColor, 'dashboard drawer matches main panel');

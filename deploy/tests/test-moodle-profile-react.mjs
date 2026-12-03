@@ -39,19 +39,20 @@ const html = `<!doctype html><html><head><meta charset="utf-8"><meta name="viewp
 body {padding:24px;background:var(--bs-tertiary-bg);} #page-header .userpicture{width:72px;height:72px;}
 ${css}</style><script type="importmap">${JSON.stringify({imports})}</script>
 <script>window.M={cfg:{jsrev:${dev ? -1 : 1}},util:{js_pending(){},js_complete(){}}};</script></head>
-<body id="page-user-profile"><header id="page-header"><div class="w-100"><div class="d-flex flex-wrap"><div class="ms-auto"><button id="reset">Reset page</button></div></div>
-<div class="page-context-header d-flex"><div class="page-header-image"><img class="userpicture" src="data:image/gif;base64,R0lGODlhAQABAAAAACw=" alt="User photo"></div><div class="page-header-headings"><h1>Admin User</h1></div><button id="message">Message</button></div></div></header>
-<div class="userprofile"><div data-react-component="@moodle/lms/theme_ntt/ProfileNavigation" data-react-props='${props}'></div>
+<body id="page-user-profile"><header id="page-header"><div class="w-100"><div class="d-flex flex-wrap"><div class="ms-auto d-flex"><button id="reset">Reset page</button></div></div>
+<div class="d-flex align-items-center"><div class="me-auto d-flex flex-column"><div><div class="page-context-header d-flex flex-wrap align-items-center mb-2"><div class="page-header-image"><img class="userpicture" src="data:image/gif;base64,R0lGODlhAQABAAD/ACwAAAAAAQABAAACADs=" alt="User photo"></div><div class="page-header-headings"><h1>Admin User</h1></div><button id="message">Message</button></div></div></div><div class="header-actions-container ms-auto"></div></div><div class="header-extras-container ms-auto"></div></div></header>
+<div id="region-main"><div class="userprofile"><div data-react-component="@moodle/lms/theme_ntt/ProfileNavigation" data-react-props='${props}'></div>
 <div class="profile_tree">
 <section class="node_category card d-inline-block w-100 mb-3" id="details"><div class="card-body"><h3 class="lead">User details</h3><ul><li class="editprofile"><span><a href="#edit" id="edit">Edit profile</a></span></li><li class="contentnode"><dl><dt>Email address</dt><dd>admin@example.invalid</dd></dl></li><li class="contentnode"><dl><dt>Timezone</dt><dd>Europe/London</dd></dl></li></ul></div></section>
 <section class="node_category card d-inline-block w-100 mb-3" id="privacy"><div class="card-body"><h3 class="lead">Privacy and policies</h3><ul><li><span><a href="#privacy-link">Data retention summary</a></span></li></ul></div></section>
 <section class="node_category card d-inline-block w-100 mb-3" id="course"><div class="card-body"><h3 class="lead">Course details</h3><ul><li class="contentnode"><dl><dt>Course profiles</dt><dd><a href="#course">Lập trình OOP</a></dd></dl></li></ul></div></section>
 <section class="node_category card d-inline-block w-100 mb-3" id="reports"><div class="card-body"><h3 class="lead">Reports</h3><ul><li><span><a href="#report">Today's logs</a></span></li></ul></div></section>
 <section class="node_category card d-inline-block w-100 mb-3" id="activity"><div class="card-body"><h3 class="lead">Login activity</h3><ul><li class="contentnode"><dl><dt>Last access to site</dt><dd>Today</dd></dl></li></ul></div></section>
-</div></div><script>
+</div></div></div><script>
 window.originalDetails = document.querySelector('#details');window.clicked=0;window.lastJump='';
 document.querySelector('#edit').addEventListener('click',()=>window.clicked++);
 document.querySelector('#message').addEventListener('click',()=>window.clicked++);
+document.querySelector('#reset').addEventListener('click',()=>window.clicked++);
 Element.prototype.scrollIntoView=function(){window.lastJump=this.id};
 </script><script type="module">import '@moodle/lms/core/react_autoinit';</script></body></html>`;
 const server = createServer(async(req, res) => {
@@ -80,8 +81,15 @@ try {
         assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true, 'no horizontal page overflow');
         assert.equal(await page.locator('.profile_tree').evaluate(el => getComputedStyle(el).columnCount), width < 768 ? '1' : '2');
         assert.notEqual(await page.locator('#details').evaluate(el => getComputedStyle(el).borderColor), 'rgba(0, 0, 0, 0)');
-        assert.equal(await nav.evaluate(el => getComputedStyle(el).backgroundColor),
-            await page.locator('#details').evaluate(el => getComputedStyle(el).backgroundColor), 'profile cards and navigation share one surface');
+        const surface = await page.locator('#details').evaluate(el => getComputedStyle(el).backgroundColor);
+        assert.equal(await nav.evaluate(el => getComputedStyle(el).backgroundColor), surface, 'profile cards and navigation share one surface');
+        assert.equal(await page.locator('#region-main').evaluate(el => getComputedStyle(el).backgroundColor), surface, 'inner canvas has no tinted background');
+        assert.equal(await page.locator('#page-header').evaluate(el => getComputedStyle(el).backgroundColor), surface, 'header shares the panel surface');
+        assert.equal(await page.locator('#page-header').evaluate(el => getComputedStyle(el).backgroundImage), 'none', 'no tinted header gradient');
+        const header = await page.locator('#page-header').boundingBox();
+        if (width >= 768) assert.ok(header.height <= 90, `desktop header should be compact, got ${header.height}`);
+        const avatar = await page.locator('.page-header-image .userpicture').boundingBox();
+        assert.equal(avatar.width, 56); assert.equal(avatar.height, 56);
         if (dark) assert.notEqual(await nav.evaluate(el => getComputedStyle(el).backgroundColor), 'rgb(255, 255, 255)', 'dark mode must not use a white panel');
         await page.evaluate(() => {
             const section = document.createElement('section'); section.className = 'node_category card';
@@ -92,6 +100,24 @@ try {
         await nav.getByRole('button', {name: '<img src=x onerror=alert(1)>'}).waitFor();
         assert.equal(await nav.locator('img').count(), 0, 'heading must remain text, not HTML');
         if (process.env.PROFILE_SCREENSHOT && width === 1440 && !dark) await page.screenshot({path: process.env.PROFILE_SCREENSHOT, fullPage: true});
+        await page.close();
+    }
+    // Keep real controls reachable and text uncut with long names and small screens.
+    for (const width of [320, 390, 768, 1440]) {
+        const page = await browser.newPage({viewport: {width, height: 900}});
+        await page.goto(`http://127.0.0.1:${server.address().port}/`);
+        await page.locator('.ntt-profile-nav button').first().waitFor();
+        await page.locator('.page-header-headings h1').evaluate(el => el.textContent = 'Nguyễn VeryLongUnbrokenProfileNameThatNeedsToWrapForAccessibility');
+        const [name, reset] = await Promise.all([page.locator('.page-header-headings h1').boundingBox(), page.locator('#reset').boundingBox()]);
+        assert.ok(name && reset && (name.y + name.height <= reset.y || reset.y + reset.height <= name.y || name.x + name.width <= reset.x || reset.x + reset.width <= name.x), 'name and reset must not overlap');
+        assert.equal(await page.locator('.page-header-headings h1').evaluate(el => el.scrollHeight <= el.clientHeight && el.scrollWidth <= el.clientWidth), true, 'long name should wrap instead of being clipped');
+        assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true, 'long header must not overflow page');
+        await page.locator('#reset').click(); await page.locator('#message').click();
+        assert.equal(await page.evaluate(() => window.clicked), 2, 'original header controls remain clickable');
+        // Moodle uses initials when there is no profile image.
+        await page.locator('.page-header-image').evaluate(el => el.innerHTML = '<span class="userinitials size-100">AU</span>');
+        const initials = await page.locator('.page-header-image .userinitials').boundingBox();
+        assert.equal(initials.width, 56); assert.equal(initials.height, 56);
         await page.close();
     }
     // Simulate Moodle falling back to Boost CSS while the React bundle is still loaded.
