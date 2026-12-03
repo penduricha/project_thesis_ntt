@@ -16,7 +16,7 @@ try {
     if (!await drawer.evaluate(el => el.classList.contains('show'))) await opener.click();
     await drawer.waitFor({state: 'visible'});
     const host = drawer.locator('[data-react-component="@moodle/lms/theme_ntt/DrawerCurrent"]');
-    await host.waitFor();
+    await host.waitFor({state: 'attached'});
     await page.waitForFunction(() => document.querySelector('[data-react-component="@moodle/lms/theme_ntt/DrawerCurrent"]')?.dataset.reactMounted === '1');
     const section = drawer.locator('.courseindex-section').first();
     await section.waitFor();
