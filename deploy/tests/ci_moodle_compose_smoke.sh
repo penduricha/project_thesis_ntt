@@ -60,8 +60,8 @@ export MOODLE_CI_CHAT_FIXTURE="$("${compose[@]}" exec -T -u www-data moodle_php 
     require_once($CFG->dirroot . "/user/lib.php");
     \core\session\manager::set_user(get_admin());
     set_config("messagingallusers", 1);
-    $user = (object)["username" => "ci_chat_user", "firstname" => "Chat", "lastname" => "Tester", "email" => "chat@example.invalid", "confirmed" => 1, "auth" => "manual", "password" => "Ci-only-Chat123!"];
-    $uid = user_create_user($user);
+    $user = (object)["username" => "ci_chat_user", "firstname" => "Chat", "lastname" => "Tester", "email" => "chat@example.invalid", "confirmed" => 1, "auth" => "manual", "mnethostid" => $CFG->mnet_localhost_id, "password" => "Ci-only-Chat123!"];
+    $uid = \core\user::create_user($user);
     set_user_preference("message_privacy", \core_message\api::MESSAGE_PRIVACY_SITE, $uid);
     set_user_preference("message_privacy", \core_message\api::MESSAGE_PRIVACY_SITE, (int)get_admin()->id);
     $direct = \core_message\api::create_conversation(\core_message\api::MESSAGE_CONVERSATION_TYPE_INDIVIDUAL, [(int)get_admin()->id, $uid]);

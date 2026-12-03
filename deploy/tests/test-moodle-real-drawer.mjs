@@ -57,6 +57,8 @@ try {
     const filter = page.locator('.filter-group [data-filterregion="filter"]').first();
     const type = filter.locator('select[data-filterfield="type"]');
     await type.waitFor({state: 'visible'});
+    // Wait for Moodle's datafilter AMD listeners, not just the initial server-rendered select.
+    await page.waitForFunction(() => window.M?.util?.pending_js?.length === 0);
     await type.selectOption('roles');
     const input = filter.locator('.form-autocomplete-input input[role="combobox"]');
     await input.waitFor({state: 'visible'});
