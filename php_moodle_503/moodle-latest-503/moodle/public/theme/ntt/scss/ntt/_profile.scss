@@ -1,7 +1,7 @@
 // Hồ sơ cá nhân: chỉ thay presentation; cây, liên kết, block và hành động vẫn do Moodle dựng.
 // Dùng biến của theme/Bootstrap để màu thương hiệu và chế độ tối được giữ nhất quán.
 #page-user-profile {
-    --ntt-profile-surface: var(--#{$prefix}body-bg);
+    --ntt-profile-surface: var(--ntt-panel-surface);
     --ntt-profile-text: var(--#{$prefix}body-color);
     --ntt-profile-muted: var(--#{$prefix}secondary-color);
 

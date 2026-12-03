@@ -171,6 +171,27 @@
     }
 }
 
+// Nền panel chính và blocks drawer dùng cùng token cho cả hai chế độ màu.
+#page.drawers > .main-inner {
+    background-color: var(--ntt-panel-surface);
+}
+
+// Khung blocks cùng nền và viền với panel chính, nhưng giữ nguyên vị trí/scroll/overlay của Boost.
+// Token panel đổi theo colour mode; không dùng --bs-white trực tiếp cho dark mode.
+#theme_boost-drawers-blocks.drawer-right {
+    background-color: var(--ntt-panel-surface);
+    border: 1px solid var(--ntt-border);
+    border-radius: 12px;
+    box-shadow: 0 1px 2px rgba(19, 82, 157, .06);
+
+    // Không bỏ bóng phân tách drawer overlay khỏi nội dung trên màn hình nhỏ.
+    @include media-breakpoint-down(lg) {
+        &.show {
+            box-shadow: 0 0 40px rgba(0, 30, 60, .3);
+        }
+    }
+}
+
 // Drawer blocks: giữ Navigation/Administration vì có thể chứa thao tác và quyền do Moodle quyết định.
 // Dùng khoảng cách, chữ và đường phân cấp giống sidebar QBank, không thay cây core/tree hay PHP.
 #theme_boost-drawers-blocks {

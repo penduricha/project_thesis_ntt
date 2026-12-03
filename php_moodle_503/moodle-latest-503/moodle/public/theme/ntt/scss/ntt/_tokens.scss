@@ -22,6 +22,8 @@ $ntt-shadow-pop: 0 12px 32px rgba(0, 30, 60, .18);
     --ntt-tile: #{$ntt-tile};
 
     --ntt-surface: var(--#{$prefix}white);
+    // Shared surface for the main panel, profile cards and right blocks drawer.
+    --ntt-panel-surface: var(--#{$prefix}white);
     --ntt-surface-hover: var(--#{$prefix}gray-200);
     --ntt-border: var(--#{$prefix}border-color);
     --ntt-border-strong: var(--#{$prefix}gray-500);
@@ -42,6 +44,7 @@ $ntt-shadow-pop: 0 12px 32px rgba(0, 30, 60, .18);
 }
 
 @include color-mode(dark) {
+    --ntt-panel-surface: var(--#{$prefix}body-bg);
     --ntt-primary-soft: #{rgba(dark-readable($primary, $min: 3), .18)};
     --ntt-on-primary-soft: #{dark-readable($primary, $min: 4.6)};
     --ntt-tile: #{rgba($white, .03)};

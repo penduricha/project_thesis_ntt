@@ -34,8 +34,8 @@ const imports = {
 const props = JSON.stringify({title: 'Tổng quan hồ sơ', hint: 'Đi nhanh đến mục'});
 const html = `<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <style>${boost}</style><style id="ntt-fixture-style">
-:root{--ntt-primary-soft:#e8f1fa;--ntt-on-primary-soft:#004b87;--ntt-border:#dce5f0;}
-[data-bs-theme=dark]{--ntt-primary-soft:#263b50;--ntt-on-primary-soft:#a6cdf0;--ntt-border:#53616e;}
+:root{--ntt-primary-soft:#e8f1fa;--ntt-on-primary-soft:#004b87;--ntt-border:#dce5f0;--ntt-panel-surface:#fff;}
+[data-bs-theme=dark]{--ntt-primary-soft:#263b50;--ntt-on-primary-soft:#a6cdf0;--ntt-border:#53616e;--ntt-panel-surface:var(--bs-body-bg);}
 body {padding:24px;background:var(--bs-tertiary-bg);} #page-header .userpicture{width:72px;height:72px;}
 ${css}</style><script type="importmap">${JSON.stringify({imports})}</script>
 <script>window.M={cfg:{jsrev:${dev ? -1 : 1}},util:{js_pending(){},js_complete(){}}};</script></head>
@@ -80,6 +80,9 @@ try {
         assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true, 'no horizontal page overflow');
         assert.equal(await page.locator('.profile_tree').evaluate(el => getComputedStyle(el).columnCount), width < 768 ? '1' : '2');
         assert.notEqual(await page.locator('#details').evaluate(el => getComputedStyle(el).borderColor), 'rgba(0, 0, 0, 0)');
+        assert.equal(await nav.evaluate(el => getComputedStyle(el).backgroundColor),
+            await page.locator('#details').evaluate(el => getComputedStyle(el).backgroundColor), 'profile cards and navigation share one surface');
+        if (dark) assert.notEqual(await nav.evaluate(el => getComputedStyle(el).backgroundColor), 'rgb(255, 255, 255)', 'dark mode must not use a white panel');
         await page.evaluate(() => {
             const section = document.createElement('section'); section.className = 'node_category card';
             const body = document.createElement('div'); body.className = 'card-body';

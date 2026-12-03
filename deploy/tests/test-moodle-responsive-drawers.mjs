@@ -14,7 +14,8 @@ const css = sass.compileString(`$prefix: bs-; $ntt-radius: 8px; $drawer-right-wi
 ${scss}`).css;
 const browser = await chromium.launch({headless: true, executablePath: process.env.CHROMIUM_PATH, args: ['--no-sandbox']});
 const fixture = (left, right, layout, dark) => `<!doctype html><html ${dark ? 'data-bs-theme="dark"' : ''}><head>
-<style>${boost}</style><style>:root {--ntt-surface:#fff;--ntt-border:#ddd;--ntt-primary:#047;}
+<style>${boost}</style><style>:root {--ntt-surface:#fff;--ntt-border:#ddd;--ntt-primary:#047;--ntt-panel-surface:var(--bs-white);}
+[data-bs-theme="dark"] {--ntt-panel-surface:var(--bs-body-bg);}
 *, *::before, *::after {transition:none !important;animation:none !important}</style><style>${css}</style></head>
 <body class="uses-drawers ${layout}"><div id="page-wrapper">
 <div id="theme_boost-drawers-courseindex" class="drawer drawer-left ${left ? 'show' : ''}"><div class="drawerheader"><button id="close-left">close</button></div><div class="drawercontent">Course index</div></div>
@@ -50,6 +51,15 @@ try {
         const left = await page.locator('#theme_boost-drawers-courseindex').boundingBox();
         const right = await page.locator('#theme_boost-drawers-blocks').boundingBox();
         assert.equal(left.x, 0); assert.equal(right.x + right.width, 1440);
+        const appearance = await page.locator('#theme_boost-drawers-blocks').evaluate(el => {
+            const style = getComputedStyle(el);
+            return {background: style.backgroundColor, border: style.borderTopWidth, borderStyle: style.borderTopStyle, radius: style.borderTopLeftRadius};
+        });
+        assert.equal(appearance.border, '1px');
+        assert.equal(appearance.borderStyle, 'solid');
+        assert.equal(appearance.radius, '12px');
+        assert.equal(appearance.background, await page.locator('.main-inner').evaluate(el => getComputedStyle(el).backgroundColor), 'drawer matches main panel');
+        if (dark) assert.notEqual(appearance.background, 'rgb(255, 255, 255)', 'dark drawer is not white');
         await page.locator('#close-left').click(); await page.locator('#close-right').click();
     }
     console.log('PASS: synthetic responsive drawers at 320–1920px, all states, edge placement, clickable controls, light/dark');

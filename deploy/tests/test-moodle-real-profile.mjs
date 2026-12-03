@@ -29,6 +29,14 @@ try {
     assert.equal(await nav.evaluate(el => getComputedStyle(el).display), 'flex', 'NTT navigation CSS must load');
     const icon = await nav.locator('svg').boundingBox();
     assert.ok(icon && icon.width <= 24 && icon.height <= 24, 'navigation icon must not fill the page');
+    const mainColor = await page.locator('#page > .main-inner').evaluate(el => getComputedStyle(el).backgroundColor);
+    assert.equal(await categories.first().evaluate(el => getComputedStyle(el).backgroundColor), mainColor, 'profile cards match main panel');
+    assert.equal(await nav.evaluate(el => getComputedStyle(el).backgroundColor), mainColor, 'profile navigation matches main panel');
+    const drawer = page.locator('#theme_boost-drawers-blocks');
+    if (await drawer.count()) {
+        assert.equal(await drawer.evaluate(el => getComputedStyle(el).backgroundColor), mainColor, 'right drawer matches main panel');
+        assert.equal(await drawer.evaluate(el => getComputedStyle(el).borderTopWidth), '1px', 'right drawer has panel border');
+    }
     await nav.getByRole('button').first().waitFor();
     assert.equal(await nav.getByRole('button').count(), await categories.count(), 'navigation mirrors rendered Moodle categories');
     const heading = (await categories.first().locator('h3').first().textContent()).trim();
@@ -51,5 +59,17 @@ try {
     await page.evaluate(() => document.documentElement.dataset.bsTheme = 'dark');
     const card = page.locator('.profile_tree > section').first();
     assert.notEqual(await card.evaluate(el => getComputedStyle(el).color), await card.evaluate(el => getComputedStyle(el).backgroundColor));
-    console.log('PASS: real Moodle profile renderer, React navigation, original edit link, mobile and dark styles');
+    const darkMain = await page.locator('#page > .main-inner').evaluate(el => getComputedStyle(el).backgroundColor);
+    assert.equal(await card.evaluate(el => getComputedStyle(el).backgroundColor), darkMain, 'dark profile card matches main panel');
+    if (await drawer.count()) assert.equal(await drawer.evaluate(el => getComputedStyle(el).backgroundColor), darkMain, 'dark drawer matches main panel');
+    await page.setViewportSize({width: 1440, height: 900});
+    await page.goto('http://moodle.local:8001/my/');
+    await page.locator('#page > .main-inner').waitFor();
+    const dashboardColor = await page.locator('#page > .main-inner').evaluate(el => getComputedStyle(el).backgroundColor);
+    const dashboardDrawer = page.locator('#theme_boost-drawers-blocks');
+    if (await dashboardDrawer.count()) {
+        assert.equal(await dashboardDrawer.evaluate(el => getComputedStyle(el).backgroundColor), dashboardColor, 'dashboard drawer matches main panel');
+        assert.equal(await dashboardDrawer.evaluate(el => getComputedStyle(el).borderTopWidth), '1px', 'dashboard drawer has border');
+    }
+    console.log('PASS: real Moodle profile and dashboard surfaces, React navigation, original edit link, mobile and dark styles (drawer checked when present)');
 } finally { await browser.close(); }
