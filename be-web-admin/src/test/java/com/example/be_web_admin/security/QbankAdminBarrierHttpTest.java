@@ -7,8 +7,8 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.WebMvcTest;
 import org.springframework.boot.test.mock.mockito.MockBean;
-import org.springframework.context.annotation.Import;
 import org.springframework.security.test.context.support.WithMockUser;
+import org.springframework.test.context.ContextConfiguration;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
@@ -18,7 +18,9 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 /** Exercises the actual SecurityConfig filter chain, not ownership, JWT or database integration. */
 @WebMvcTest(controllers = QbankAdminBarrierHttpTest.GuardController.class)
-@Import(SecurityConfig.class)
+// Do not load BeWebAdminApplication: its explicit JPA/Redis repository scanning
+// requires real persistence beans that are intentionally absent in this MVC slice.
+@ContextConfiguration(classes = {SecurityConfig.class, QbankAdminBarrierHttpTest.GuardController.class})
 class QbankAdminBarrierHttpTest {
     @RestController
     static class GuardController {
