@@ -170,3 +170,59 @@
         padding-right: 2rem;
     }
 }
+
+// Drawer blocks: giữ Navigation/Administration vì có thể chứa thao tác và quyền do Moodle quyết định.
+// Dùng khoảng cách, chữ và đường phân cấp giống sidebar QBank, không thay cây core/tree hay PHP.
+#theme_boost-drawers-blocks {
+    .block_navigation,
+    .block_settings {
+        .block_tree {
+            font-size: .875rem;
+
+            ul[role="group"] {
+                margin-inline-start: .75rem;
+                padding-inline-start: .5rem;
+                border-inline-start: 1px solid var(--ntt-border);
+            }
+
+            [role="treeitem"] {
+                min-width: 0;
+                overflow-wrap: anywhere;
+            }
+
+            .tree_item,
+            .tree_item.branch,
+            .tree_item.hasicon {
+                margin: 1px 0;
+                padding: .4rem .5rem;
+                border-radius: $ntt-radius;
+                color: var(--ntt-text);
+                line-height: 1.45;
+                text-indent: 0;
+            }
+
+            [aria-expanded] > .tree_item::before {
+                display: inline-block;
+                width: 1.25rem;
+                color: var(--ntt-text-muted);
+                text-align: center;
+            }
+
+            .tree_item a {
+                color: var(--ntt-text);
+                text-decoration: none;
+
+                &:hover {
+                    color: var(--ntt-on-primary-soft);
+                    text-decoration: underline;
+                }
+            }
+
+            .tree_item .active_tree_node,
+            .tree_item.active_tree_node {
+                color: var(--ntt-on-primary-soft);
+                font-weight: 700;
+            }
+        }
+    }
+}

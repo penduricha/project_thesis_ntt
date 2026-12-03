@@ -50,4 +50,35 @@ try {
     await opener.click();
     await page.waitForFunction(() => document.querySelector('#theme_boost-drawers-courseindex').classList.contains('show'));
     console.log('PASS: real Moodle course drawer open/close, collapse-all, transparent title and React mount (synthetic pageitem)');
+
+    // Exercise Moodle's actual datafilter autocomplete (the same core widget as the QBank filter).
+    // The course is disposable; no participant data is modified by selecting a filter value.
+    await page.goto(`http://moodle.local:8001/user/index.php?id=${process.env.MOODLE_CI_COURSE_ID}`);
+    const filter = page.locator('.filter-group [data-filterregion="filter"]').first();
+    const type = filter.locator('select[data-filterfield="type"]');
+    await type.waitFor({state: 'visible'});
+    await type.selectOption('roles');
+    const input = filter.locator('.form-autocomplete-input input[role="combobox"]');
+    await input.waitFor({state: 'visible'});
+    const computed = await page.evaluate(() => {
+        const row = document.querySelector('.filter-group [data-filterregion="filter"]');
+        const a = getComputedStyle(row.querySelector('select[data-filterfield="type"]'));
+        const b = getComputedStyle(row.querySelector('.form-autocomplete-input input[role="combobox"]'));
+        return Object.fromEntries(['height', 'fontSize', 'lineHeight', 'borderRadius', 'backgroundColor']
+            .map(prop => [prop, [a[prop], b[prop]]]));
+    });
+    for (const [name, [selectValue, inputValue]] of Object.entries(computed)) {
+        assert.equal(selectValue, inputValue, `real Moodle filter: ${name} must match`);
+    }
+    const arrow = filter.locator('.form-autocomplete-downarrow');
+    await arrow.click();
+    await page.waitForFunction(el => el.getAttribute('aria-expanded') === 'true', await input.elementHandle());
+    const listId = (await input.getAttribute('aria-owns')).split(' ')[0];
+    const list = page.locator(`[id="${listId}"]`);
+    const option = list.locator('[role="option"]:not([aria-disabled="true"])').first();
+    await option.waitFor({state: 'visible'});
+    const value = await option.getAttribute('data-value');
+    await option.click();
+    await filter.locator(`.form-autocomplete-selection [data-value="${value}"]`).waitFor({state: 'visible'});
+    console.log('PASS: real Moodle participants datafilter styles match and autocomplete selection still works');
 } finally { await browser.close(); }
