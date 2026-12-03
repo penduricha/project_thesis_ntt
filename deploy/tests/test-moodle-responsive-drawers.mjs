@@ -22,7 +22,7 @@ const fixture = (left, right, layout, dark) => `<!doctype html><html ${dark ? 'd
 <div id="theme_boost-drawers-blocks" class="drawer drawer-right ${right ? 'show' : ''}"><div class="drawerheader"><button id="close-right">close</button></div><div class="drawercontent">Blocks</div></div>
 <div id="page" class="drawers ${left ? 'show-drawer-left' : ''} ${right ? 'show-drawer-right' : ''}">
 <div class="main-inner"><div class="drawer-toggles"><div class="drawer-toggler drawer-left-toggle"><button class="btn" id="open-left">Open left</button></div><div class="drawer-toggler drawer-right-toggle"><button class="btn" id="open-right">Open right</button></div></div>
-<div role="main"><button id="main-action">Main</button><div style="height:1200px">Course content</div></div></div></div></div></body></html>`;
+<div id="region-main" role="main"><button id="main-action">Main</button><div style="height:1200px">Course content</div></div></div></div></div></body></html>`;
 try {
     const page = await browser.newPage();
     for (const width of [320, 390, 639, 640, 767, 768, 991, 992, 1023, 1024, 1279, 1280, 1440, 1920]) {
@@ -61,6 +61,11 @@ try {
         assert.equal(appearance.background, await page.locator('.main-inner').evaluate(el => getComputedStyle(el).backgroundColor), 'drawer matches main panel');
         if (dark) assert.notEqual(appearance.background, 'rgb(255, 255, 255)', 'dark drawer is not white');
         await page.locator('#close-left').click(); await page.locator('#close-right').click();
+    }
+    for (const dark of [false, true]) {
+        await page.setContent(fixture(false, true, 'pagelayout-mydashboard', dark));
+        const panel = await page.locator('.main-inner').evaluate(el => getComputedStyle(el).backgroundColor);
+        assert.equal(await page.locator('#region-main').evaluate(el => getComputedStyle(el).backgroundColor), panel, 'dashboard canvas matches panel');
     }
     console.log('PASS: synthetic responsive drawers at 320–1920px, all states, edge placement, clickable controls, light/dark');
 } finally { await browser.close(); }

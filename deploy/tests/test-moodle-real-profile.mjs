@@ -76,8 +76,10 @@ try {
     await page.setViewportSize({width: 1440, height: 900});
     await page.goto('http://moodle.local:8001/my/');
     await page.locator('#page > .main-inner').waitFor();
+    assert.equal(await page.locator('body').getAttribute('id'), 'page-my-index', `expected dashboard, reached ${page.url()}`);
     const dashboardColor = await page.locator('#page > .main-inner').evaluate(el => getComputedStyle(el).backgroundColor);
-    assert.equal(await page.locator('#region-main').evaluate(el => getComputedStyle(el).backgroundColor), dashboardColor, 'dashboard inner canvas matches main panel');
+    const dashboardBodyClass = await page.locator('body').getAttribute('class');
+    assert.equal(await page.locator('#region-main').evaluate(el => getComputedStyle(el).backgroundColor), dashboardColor, `dashboard inner canvas matches main panel (${dashboardBodyClass})`);
     const dashboardDrawer = page.locator('#theme_boost-drawers-blocks');
     if (await dashboardDrawer.count()) {
         assert.equal(await dashboardDrawer.evaluate(el => getComputedStyle(el).backgroundColor), dashboardColor, 'dashboard drawer matches main panel');

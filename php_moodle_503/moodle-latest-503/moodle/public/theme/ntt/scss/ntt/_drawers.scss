@@ -173,6 +173,7 @@
 
 // Nền panel chính và blocks drawer dùng cùng token cho cả hai chế độ màu.
 #page.drawers > .main-inner,
+#page-my-index #region-main,
 .pagelayout-mydashboard #region-main {
     background-color: var(--ntt-panel-surface);
 }
