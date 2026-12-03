@@ -18,8 +18,9 @@ jobs:
       - name: Install and test Moodle through NGINX and PHP-FPM
         run: |
           if ! bash deploy/tests/ci_moodle_compose_smoke.sh > "$RUNNER_TEMP/moodle-smoke.log" 2>&1; then
-            # GitHub displays only a limited number of error annotations; keep the actual failure at the end.
-            tail -n 8 "$RUNNER_TEMP/moodle-smoke.log" | while IFS= read -r line; do echo "::error::$line"; done
+            # Preserve the test label/assertion as well as the tail when CI logs cannot be downloaded.
+            grep -E 'PASS:|AssertionError|TimeoutError|Error:' "$RUNNER_TEMP/moodle-smoke.log" | tail -n 6 | while IFS= read -r line; do echo "::error::$line"; done || true
+            tail -n 6 "$RUNNER_TEMP/moodle-smoke.log" | while IFS= read -r line; do echo "::error::$line"; done
             exit 1
           fi
           tail -n 15 "$RUNNER_TEMP/moodle-smoke.log"

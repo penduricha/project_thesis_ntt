@@ -53,6 +53,8 @@ npm install --prefix "$RUNNER_TEMP/moodle-real-browser" --no-save --no-audit --n
 export PLAYWRIGHT_MODULE="$RUNNER_TEMP/moodle-real-browser/node_modules/playwright-core/index.mjs"
 export CHROMIUM_PATH="$(command -v google-chrome || command -v chromium || command -v chromium-browser || true)"
 [[ -n "$CHROMIUM_PATH" ]] || { echo 'No Chrome/Chromium on CI runner' >&2; exit 1; }
+# Profile test does not depend on the separate chat and drawer fixtures below.
+node deploy/tests/test-moodle-real-profile.mjs
 # Create only disposable CI accounts/conversations and exercise the deployed chat against core_message.
 export MOODLE_CI_CHAT_FIXTURE="$("${compose[@]}" exec -T -u www-data moodle_php php -r '
     define("CLI_SCRIPT", true);
@@ -84,5 +86,4 @@ diagnosis="$("${compose[@]}" exec -T -u www-data moodle_php php /var/www/moodle/
 printf '%s\n' "$diagnosis" | grep -q 'Moodle can_send_message_to_conversation: yes'
 node deploy/tests/test-moodle-real-chat.mjs
 node deploy/tests/test-moodle-real-drawer.mjs
-node deploy/tests/test-moodle-real-profile.mjs
 python3 deploy/tests/test_moodle_compose_http.py
