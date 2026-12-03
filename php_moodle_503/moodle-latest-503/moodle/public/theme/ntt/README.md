@@ -9,7 +9,7 @@ xem bên dưới).
 
 ## Cài đặt
 
-Chép thư mục này vào `moodle/public/theme/ntt` (hoặc `git apply` bản patch đi kèm), rồi:
+Chép thư mục này vào `moodle/public/theme/ntt` (hoặc `git apply` bản patch đi kèm). Chạy các lệnh sau từ thư mục gốc `moodle/` (không phải `moodle/public/`):
 
 ```bash
 php admin/cli/upgrade.php --non-interactive      # đăng ký plugin theme_ntt (hoặc vào Site administration > Notifications)
@@ -94,7 +94,7 @@ Bảng đối chiếu thiết kế sang Moodle:
 Moodle 5.3 mặc định chia đôi màn hình: nửa trái là ảnh nền + khung chào mừng, nửa phải là biểu mẫu. NTT bỏ nửa trái và đặt
 biểu mẫu trong một thẻ ở giữa trang (cùng layout dùng cho quên mật khẩu, đăng ký, MFA nên các trang đó cũng đổi theo).
 Trang không có ảnh hay biểu tượng nào; chỉ khi quản trị đặt logo cho site thì logo đó mới hiện phía trên tiêu đề. Sau khi thêm/đổi template phải xoá cache
-(`php admin/cli/purge_caches.php`) để Moodle nạp lại template.
+(`php admin/cli/purge_caches.php` từ thư mục `moodle/`, hoặc `php ../admin/cli/purge_caches.php` từ `moodle/public/`) để Moodle nạp lại template.
 
 ## Đổi màu nhanh, không sửa tệp
 
