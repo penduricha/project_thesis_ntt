@@ -24,10 +24,23 @@ jobs:
           export PLAYWRIGHT_MODULE="$RUNNER_TEMP/moodle-ui/node_modules/playwright-core/index.mjs"
           export SASS_MODULE="$RUNNER_TEMP/moodle-ui/node_modules/sass"
           export PNGJS_MODULE="$RUNNER_TEMP/moodle-ui/node_modules/pngjs"
-          export CHROMIUM_PATH="$(command -v google-chrome || command -v chromium || command -v chromium-browser)"
-          test -n "$CHROMIUM_PATH"
-          node deploy/tests/test-moodle-chat-ui.mjs
-          node deploy/tests/test-moodle-responsive-drawers.mjs
-          node deploy/tests/test-moodle-quiz-drawer.mjs
-          node deploy/tests/test-moodle-react-filter.mjs
-          MOODLE_JS_DEV=1 node deploy/tests/test-moodle-react-filter.mjs
+          export CHROMIUM_PATH="$(command -v google-chrome || command -v chromium || command -v chromium-browser || true)"
+          if [ -z "$CHROMIUM_PATH" ]; then
+            echo '::error::No Chrome or Chromium executable on the runner'
+            exit 1
+          fi
+          run_fixture() {
+            local label="$1"
+            shift
+            if ! "$@" > "$RUNNER_TEMP/moodle-ui-test.log" 2>&1; then
+              echo "::error::Fixture failed: $label"
+              tail -n 15 "$RUNNER_TEMP/moodle-ui-test.log" | while IFS= read -r line; do echo "::error::$line"; done
+              exit 1
+            fi
+            cat "$RUNNER_TEMP/moodle-ui-test.log"
+          }
+          run_fixture chat node deploy/tests/test-moodle-chat-ui.mjs
+          run_fixture drawers node deploy/tests/test-moodle-responsive-drawers.mjs
+          run_fixture quiz node deploy/tests/test-moodle-quiz-drawer.mjs
+          run_fixture react node deploy/tests/test-moodle-react-filter.mjs
+          run_fixture react-dev env MOODLE_JS_DEV=1 node deploy/tests/test-moodle-react-filter.mjs
