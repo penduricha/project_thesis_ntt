@@ -1160,3 +1160,12 @@ body.nttchat-app-page #page.drawers {
 .local-nttchat [data-region="group"][hidden] {
     display: none !important;
 }
+
+.nttchat-app .nttchat-send-permission {
+    margin: 0;
+    padding: .65rem 1rem;
+    border-top: 1px solid var(--nc-border);
+    color: var(--nc-danger);
+    font-size: .85rem;
+    overflow-wrap: anywhere;
+}

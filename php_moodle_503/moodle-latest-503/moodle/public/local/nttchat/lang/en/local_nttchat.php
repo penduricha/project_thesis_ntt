@@ -149,6 +149,7 @@ $string['chatloadolder'] = 'Earlier messages';
 $string['chatnomessages'] = 'No messages yet. Say hello!';
 $string['chatsendfailed'] = 'Delivery not confirmed. Check before retrying.';
 $string['chatsendreason'] = 'Send error: {$a}';
+$string['chatsendnotallowed'] = 'Moodle does not currently allow you to send in this conversation. Check messaging permissions and the recipient’s privacy or contact settings with an administrator.';
 $string['chatunknownsenderror'] = 'No error details were returned. Check your connection and session.';
 $string['chatdetails'] = 'Details';
 $string['chattoday'] = 'Today';

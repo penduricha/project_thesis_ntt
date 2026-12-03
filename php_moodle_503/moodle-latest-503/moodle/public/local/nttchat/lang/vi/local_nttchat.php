@@ -149,6 +149,7 @@ $string['chatloadolder'] = 'Tin cũ hơn';
 $string['chatnomessages'] = 'Chưa có tin nhắn. Hãy chào một câu!';
 $string['chatsendfailed'] = 'Chưa xác nhận gửi. Kiểm tra hội thoại trước khi thử lại.';
 $string['chatsendreason'] = 'Lỗi gửi: {$a}';
+$string['chatsendnotallowed'] = 'Moodle hiện không cho phép bạn gửi trong hội thoại này. Hãy kiểm tra quyền nhắn tin và cài đặt riêng tư hoặc liên hệ của người nhận với quản trị viên.';
 $string['chatunknownsenderror'] = 'Không nhận được chi tiết lỗi. Hãy kiểm tra kết nối và phiên đăng nhập.';
 $string['chatdetails'] = 'Thông tin';
 $string['chattoday'] = 'Hôm nay';

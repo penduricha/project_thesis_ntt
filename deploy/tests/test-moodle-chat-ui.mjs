@@ -90,6 +90,7 @@ try {
                 if (req.methodname === 'local_nttchat_search_users') {
                     return [new Promise(resolve => window.pickerPending.push({query: req.args.query, resolve}))];
                 }
+                if (req.methodname === 'core_message_get_conversation') return [Promise.resolve({cansendmessagetoconversation: !window.denySend})];
                 if (req.methodname === 'core_message_get_conversation_messages') return [Promise.resolve({messages: [], members: []})];
                 if (req.methodname === 'core_message_send_messages_to_conversation') {
                     if (!window.allowSend) return [Promise.reject({message: 'Permission denied <img src=x onerror=alert(1)>'})];
@@ -150,7 +151,17 @@ try {
     await failed.locator('[data-action=retry]').click();
     await page.locator('.nttchat-msg:not(.is-failed):not(.is-sending) .nttchat-bubble').filter({hasText: 'Example message'}).waitFor();
     assert.equal(await page.locator('.nttchat-msg.is-failed').count(), 0);
-    console.log('PASS: mocked chat send error text, safe retry, search races and keyboard tabs');
+    await page.evaluate(() => {window.denySend = true;});
+    await page.locator('.nttchat-item[data-id="2"]').click();
+    await page.locator('[data-region=send-permission]:visible').waitFor();
+    assert(await page.locator('[data-region=input]').isDisabled());
+    assert(await page.locator('[data-region=send]').isDisabled());
+    await page.evaluate(() => {window.denySend = false;});
+    await page.locator('.nttchat-item[data-id="1"]').click();
+    await page.locator('.nttchat-item[data-id="2"]').click();
+    await page.locator('[data-region=input]:not(:disabled)').waitFor();
+    assert(await page.locator('[data-region=send-permission]').isHidden());
+    console.log('PASS: mocked send permission, error text, retry, search races and keyboard tabs');
 } finally {
     await browser.close();
 }

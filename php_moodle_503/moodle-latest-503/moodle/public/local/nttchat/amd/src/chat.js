@@ -51,7 +51,7 @@ const DEFAULT_AVATAR = /\/u\/f[123](?:[?#]|$)|\/user\/pix\.php\/\d+\/f[123]\.|[?
 const STRING_KEYS = [
     'chatsearchplaceholder', 'chatnewchat', 'chatnewgroup', 'chatnoconversations', 'chatnomatches', 'chatplaceholder',
     'chattyping', 'chattypingmany', 'chatonline', 'chatlive', 'chatreconnecting', 'chatdelayed', 'chatpolling', 'chatloadolder',
-    'chatnomessages', 'chatsendfailed', 'chatsendreason', 'chatunknownsenderror', 'chattoday', 'chatyesterday', 'chatstartchat', 'chatyou', 'chatpicker',
+    'chatnomessages', 'chatsendfailed', 'chatsendreason', 'chatunknownsenderror', 'chatsendnotallowed', 'chattoday', 'chatyesterday', 'chatstartchat', 'chatyou', 'chatpicker',
     'chatpickerempty', 'chatloaderror', 'chatretry', 'chatgroupdetails', 'chatdetails', 'chatsend', 'chatback',
     'membercount', 'members', 'owner', 'courseroom', 'courseroomhelp', 'courseroomreadonly', 'groupname',
     'groupnameplaceholder', 'creategroup', 'cancel', 'save', 'add', 'remove', 'leavegroup', 'leaveconfirm', 'deletegroup',
@@ -323,6 +323,7 @@ const fromCore = (c) => {
         unread: Number(c.unreadcount) || 0,
         muted: Boolean(c.ismuted),
         membercount: Number(c.membercount) || 0,
+        canSend: c.cansendmessagetoconversation === undefined ? null : Boolean(c.cansendmessagetoconversation),
         last: last ? {id: last.id, from: last.useridfrom, text: plain(last.text), time: last.timecreated} : null,
         activity: last ? last.timecreated : 0,
         draft: false,
@@ -347,6 +348,7 @@ const fromGroup = (g) => {
         unread: 0,
         muted: false,
         membercount: g.membercount,
+        canSend: null,
         last: null,
         activity: g.timemodified || 0,
         draft: true,
@@ -387,6 +389,7 @@ const loadList = async(silent = false) => {
             }
         });
         const keep = convs.get(activeId);
+        const previousPermission = keep?.canSend;
         if (keep && !fresh.has(activeId) && keep.draft) {
             fresh.set(activeId, keep);
         }
@@ -401,6 +404,10 @@ const loadList = async(silent = false) => {
         renderList();
         if (activeId) {
             renderHeader();
+            updateSendState();
+            if (convs.get(activeId)?.canSend !== previousPermission && thread(activeId).loaded) {
+                renderMessages();
+            }
         }
     } catch (error) {
         state.classList.remove('is-loading');
@@ -637,7 +644,8 @@ const buildMessage = (m, prev, next, c) => {
     if (m.state === 'failed') {
         foot = h('div', {role: 'status'},
             h('div', {class: 'nttchat-msg__error'}, t('chatsendreason', m.error || t('chatunknownsenderror'))),
-            h('button', {type: 'button', class: 'nttchat-msg__retry', dataset: {action: 'retry', temp: m.temp}}, t('chatsendfailed'))
+            h('button', {type: 'button', class: 'nttchat-msg__retry', disabled: c.canSend === false,
+                dataset: {action: 'retry', temp: m.temp}}, t('chatsendfailed'))
         );
     } else if (!joinsNext) {
         foot = h('span', {class: 'nttchat-msg__time'}, clock(m.time));
@@ -797,6 +805,7 @@ const openConversation = async(cid) => {
     input.value = '';
     autosize(input);
     updateSendState();
+    refreshSendPermission(cid);
     const th = thread(cid);
     messagesEl().replaceChildren();
     try {
@@ -867,7 +876,34 @@ const autosize = (input) => {
 };
 
 const updateSendState = () => {
-    $('[data-region="send"]').disabled = $('[data-region="input"]').value.trim() === '';
+    const input = $('[data-region="input"]');
+    const denied = convs.get(activeId)?.canSend === false;
+    input.disabled = denied;
+    $('[data-region="send"]').disabled = denied || input.value.trim() === '';
+    $('[data-region="send-permission"]').hidden = !denied;
+};
+
+// The list may not include empty conversations. Ask Moodle for the current user's authoritative permission.
+const refreshSendPermission = async(cid) => {
+    try {
+        const result = await call('core_message_get_conversation', {
+            userid: userId, conversationid: cid, includecontactrequests: false, includeprivacyinfo: false,
+            memberlimit: 1, messagelimit: 1,
+        }, true);
+        const conv = convs.get(cid);
+        if (conv && result.cansendmessagetoconversation !== undefined) {
+            const previous = conv.canSend;
+            conv.canSend = Boolean(result.cansendmessagetoconversation);
+            if (cid === activeId) {
+                updateSendState();
+                if (previous !== conv.canSend && thread(cid).loaded) {
+                    renderMessages();
+                }
+            }
+        }
+    } catch (error) {
+        // Do not infer permissions on a failed read; the server still validates every send.
+    }
 };
 
 /**
@@ -951,7 +987,7 @@ const deliver = async(cid, th, pending, text) => {
 const submitComposer = () => {
     const input = $('[data-region="input"]');
     const text = input.value.replace(/\s+$/g, '');
-    if (text.trim() === '' || !activeId) {
+    if (text.trim() === '' || !activeId || convs.get(activeId)?.canSend === false) {
         return;
     }
     input.value = '';
@@ -1531,7 +1567,7 @@ const onClick = (event) => {
             break;
         case 'retry': {
             const failed = thread(activeId).items.find((m) => m.temp === action.dataset.temp);
-            if (failed) {
+            if (failed && convs.get(activeId)?.canSend !== false) {
                 sendText(activeId, failed.raw, failed);
             }
             break;

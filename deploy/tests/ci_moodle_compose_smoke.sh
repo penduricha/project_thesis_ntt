@@ -62,14 +62,26 @@ export MOODLE_CI_CHAT_FIXTURE="$("${compose[@]}" exec -T -u www-data moodle_php 
     set_config("messagingallusers", 1);
     $user = (object)["username" => "ci_chat_user", "firstname" => "Chat", "lastname" => "Tester", "email" => "chat@example.invalid", "confirmed" => 1, "auth" => "manual", "mnethostid" => $CFG->mnet_localhost_id, "password" => "Ci-only-Chat123!"];
     $uid = \core\user::create_user($user);
-    set_user_preference("message_privacy", \core_message\api::MESSAGE_PRIVACY_SITE, $uid);
-    set_user_preference("message_privacy", \core_message\api::MESSAGE_PRIVACY_SITE, (int)get_admin()->id);
+    set_user_preference("message_blocknoncontacts", \core_message\api::MESSAGE_PRIVACY_ONLYCONTACTS, (int)get_admin()->id);
     $direct = \core_message\api::create_conversation(\core_message\api::MESSAGE_CONVERSATION_TYPE_INDIVIDUAL, [(int)get_admin()->id, $uid]);
     $group = \core_message\api::create_conversation(\core_message\api::MESSAGE_CONVERSATION_TYPE_GROUP, [(int)get_admin()->id, $uid], "CI Chat Group");
     \core_message\api::send_message_to_conversation((int)get_admin()->id, $direct->id, "CI direct seed", FORMAT_PLAIN);
     \core_message\api::send_message_to_conversation((int)get_admin()->id, $group->id, "CI group seed", FORMAT_PLAIN);
-    echo json_encode(["direct" => $direct->id, "group" => $group->id]);
+    echo json_encode(["user" => $uid, "direct" => $direct->id, "group" => $group->id]);
 ')"
+# Verify the exact reported scenario: recipient restricts contact; Moodle must deny, never bypass privacy.
+read -r chat_user chat_direct <<< "$(node -e 'const f=JSON.parse(process.env.MOODLE_CI_CHAT_FIXTURE); console.log(f.user, f.direct)')"
+diagnosis="$("${compose[@]}" exec -T -u www-data moodle_php php /var/www/moodle/public/local/nttchat/cli/diagnose_send.php --user="$chat_user" --conversation="$chat_direct")"
+printf '%s\n' "$diagnosis" | grep -q 'Recipient effective privacy: contacts only'
+printf '%s\n' "$diagnosis" | grep -q 'Moodle can_send_message_to_conversation: no'
+node deploy/tests/test-moodle-real-chat-denied.mjs
+# Recipient explicitly permits site users, then verify sending works in both directions.
+"${compose[@]}" exec -T -u www-data moodle_php php -r '
+    define("CLI_SCRIPT", true); require "/var/www/moodle/config.php";
+    set_user_preference("message_blocknoncontacts", \core_message\api::MESSAGE_PRIVACY_SITE, (int)get_admin()->id);
+'
+diagnosis="$("${compose[@]}" exec -T -u www-data moodle_php php /var/www/moodle/public/local/nttchat/cli/diagnose_send.php --user="$chat_user" --conversation="$chat_direct")"
+printf '%s\n' "$diagnosis" | grep -q 'Moodle can_send_message_to_conversation: yes'
 node deploy/tests/test-moodle-real-chat.mjs
 node deploy/tests/test-moodle-real-drawer.mjs
 python3 deploy/tests/test_moodle_compose_http.py
