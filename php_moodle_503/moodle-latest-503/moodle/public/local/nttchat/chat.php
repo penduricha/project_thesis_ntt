@@ -49,7 +49,7 @@ if (empty($CFG->messaging)) {
     $PAGE->requires->strings_for_js([
         'chatsearchplaceholder', 'chatnewchat', 'chatnewgroup', 'chatnoconversations', 'chatnomatches', 'chatplaceholder',
         'chattyping', 'chattypingmany', 'chatonline', 'chatlive', 'chatreconnecting', 'chatdelayed', 'chatpolling', 'chatloadolder',
-        'chatnomessages', 'chatsendfailed', 'chattoday', 'chatyesterday', 'chatstartchat', 'chatyou', 'chatpicker',
+        'chatnomessages', 'chatsendfailed', 'chatsendreason', 'chatunknownsenderror', 'chattoday', 'chatyesterday', 'chatstartchat', 'chatyou', 'chatpicker',
         'chatpickerempty', 'chatloaderror', 'chatretry', 'chatgroupdetails', 'chatdetails', 'chatsend', 'chatback',
         'membercount', 'members', 'owner', 'courseroom', 'courseroomhelp', 'courseroomreadonly', 'groupname',
         'groupnameplaceholder', 'creategroup', 'cancel', 'save', 'add', 'remove', 'leavegroup', 'leaveconfirm', 'deletegroup',

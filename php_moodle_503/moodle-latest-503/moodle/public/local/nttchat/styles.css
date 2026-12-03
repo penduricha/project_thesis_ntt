@@ -744,6 +744,13 @@ body.nttchat-app-page #page.drawers {
     box-shadow: 0 0 0 2px var(--nc-danger);
 }
 
+.nttchat-app .nttchat-msg__error {
+    margin: 3px 6px 0;
+    color: var(--nc-danger);
+    font-size: .74rem;
+    overflow-wrap: anywhere;
+}
+
 .nttchat-app .nttchat-msg__retry {
     margin: 3px 6px 0;
     padding: 0;

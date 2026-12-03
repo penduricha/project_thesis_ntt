@@ -59,6 +59,8 @@ try {
     await type.waitFor({state: 'visible'});
     // Wait for Moodle's datafilter AMD listeners, not just the initial server-rendered select.
     await page.waitForFunction(() => window.M?.util?.pending_js?.length === 0);
+    // Moodle's accessibleChange records the initial value on focus on Linux.
+    await type.focus();
     await type.selectOption('roles');
     const input = filter.locator('.form-autocomplete-input input[role="combobox"]');
     await input.waitFor({state: 'visible'});

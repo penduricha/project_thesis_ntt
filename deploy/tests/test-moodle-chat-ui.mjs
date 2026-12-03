@@ -90,13 +90,18 @@ try {
                 if (req.methodname === 'local_nttchat_search_users') {
                     return [new Promise(resolve => window.pickerPending.push({query: req.args.query, resolve}))];
                 }
+                if (req.methodname === 'core_message_get_conversation_messages') return [Promise.resolve({messages: [], members: []})];
+                if (req.methodname === 'core_message_send_messages_to_conversation') {
+                    if (!window.allowSend) return [Promise.reject({message: 'Permission denied <img src=x onerror=alert(1)>'})];
+                    return [Promise.resolve([{id: 900, useridfrom: 1, text: req.args.messages[0].text, timecreated: 100}])];
+                }
                 if (req.methodname === 'core_message_get_conversations') {
                     const all = Array.from({length: 120}, (_, i) => ({id: i + 1, type: 1, name: `User ${i + 1}`, members: []}));
                     return [Promise.resolve({conversations: all.slice(req.args.limitfrom, req.args.limitfrom + req.args.limitnum)})];
                 }
                 return [Promise.resolve({groups: []})];
             }};
-            factory(exports, ajax, {exception() {}}, {getStrings: async items => items.map(i => i.key)},
+            factory(exports, ajax, {exception() {}}, {getStrings: async items => items.map(i => i.key === 'chatsendreason' ? 'Reason: {$a}' : i.key)},
                 {onStatus() {}, getStatus: () => 'polling'}, {refreshUnread() {}});
             window.chat = exports;
         };
@@ -131,7 +136,21 @@ try {
     await page.evaluate(() => window.pickerPending[1].resolve({users: [{id: 2, fullname: 'Bob'}]}));
     assert.match(await page.locator('.nttchat-picker__results').innerText(), /Carol/);
     assert.doesNotMatch(await page.locator('.nttchat-picker__results').innerText(), /Bob/);
-    console.log('PASS: isolated AMD search races including picker, independent timers, tab keyboard/labels; mocked 120-conversation limit');
+    await page.locator('dialog').evaluate(el => el.close());
+    await tabs.nth(0).click();
+    await page.locator('.nttchat-item[data-id="1"]').click();
+    await page.locator('[data-region=conv]:not([hidden])').waitFor();
+    await page.locator('[data-region=input]').fill('Example message');
+    await page.locator('[data-region=send]').click();
+    const failed = page.locator('.nttchat-msg.is-failed');
+    await failed.waitFor();
+    assert.equal(await failed.locator('.nttchat-msg__error').textContent(), 'Reason: Permission denied <img src=x onerror=alert(1)>');
+    assert.equal(await failed.locator('.nttchat-msg__error img').count(), 0, 'server errors must be rendered as text');
+    await page.evaluate(() => {window.allowSend = true;});
+    await failed.locator('[data-action=retry]').click();
+    await page.locator('.nttchat-msg:not(.is-failed):not(.is-sending) .nttchat-bubble').filter({hasText: 'Example message'}).waitFor();
+    assert.equal(await page.locator('.nttchat-msg.is-failed').count(), 0);
+    console.log('PASS: mocked chat send error text, safe retry, search races and keyboard tabs');
 } finally {
     await browser.close();
 }

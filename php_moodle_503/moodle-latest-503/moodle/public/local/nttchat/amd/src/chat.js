@@ -51,7 +51,7 @@ const DEFAULT_AVATAR = /\/u\/f[123](?:[?#]|$)|\/user\/pix\.php\/\d+\/f[123]\.|[?
 const STRING_KEYS = [
     'chatsearchplaceholder', 'chatnewchat', 'chatnewgroup', 'chatnoconversations', 'chatnomatches', 'chatplaceholder',
     'chattyping', 'chattypingmany', 'chatonline', 'chatlive', 'chatreconnecting', 'chatdelayed', 'chatpolling', 'chatloadolder',
-    'chatnomessages', 'chatsendfailed', 'chattoday', 'chatyesterday', 'chatstartchat', 'chatyou', 'chatpicker',
+    'chatnomessages', 'chatsendfailed', 'chatsendreason', 'chatunknownsenderror', 'chattoday', 'chatyesterday', 'chatstartchat', 'chatyou', 'chatpicker',
     'chatpickerempty', 'chatloaderror', 'chatretry', 'chatgroupdetails', 'chatdetails', 'chatsend', 'chatback',
     'membercount', 'members', 'owner', 'courseroom', 'courseroomhelp', 'courseroomreadonly', 'groupname',
     'groupnameplaceholder', 'creategroup', 'cancel', 'save', 'add', 'remove', 'leavegroup', 'leaveconfirm', 'deletegroup',
@@ -635,7 +635,10 @@ const buildMessage = (m, prev, next, c) => {
     bubble.innerHTML = m.html; // HTML do Moodle đã lọc (format_text), giống ngăn kéo tin nhắn của lõi.
     let foot = null;
     if (m.state === 'failed') {
-        foot = h('button', {type: 'button', class: 'nttchat-msg__retry', dataset: {action: 'retry', temp: m.temp}}, t('chatsendfailed'));
+        foot = h('div', {role: 'status'},
+            h('div', {class: 'nttchat-msg__error'}, t('chatsendreason', m.error || t('chatunknownsenderror'))),
+            h('button', {type: 'button', class: 'nttchat-msg__retry', dataset: {action: 'retry', temp: m.temp}}, t('chatsendfailed'))
+        );
     } else if (!joinsNext) {
         foot = h('span', {class: 'nttchat-msg__time'}, clock(m.time));
     }
@@ -883,6 +886,7 @@ const sendText = (cid, text, retry = null) => {
         th.items.push(pending);
     } else {
         pending.state = 'sending';
+        delete pending.error;
     }
     if (cid === activeId) {
         if (retry) {
@@ -906,35 +910,41 @@ const sendText = (cid, text, retry = null) => {
  * @param {String} text
  */
 const deliver = async(cid, th, pending, text) => {
+    let real;
     try {
         const sent = await call('core_message_send_messages_to_conversation', {
             conversationid: cid,
             messages: [{text, textformat: 0}],
         });
-        const real = sent && sent[0];
-        const index = th.items.indexOf(pending);
-        if (index >= 0) {
-            th.items.splice(index, 1);
-        }
-        if (real) {
-            mergeMessages(cid, [messageFromCore(real)]);
-            const c = convs.get(cid);
-            if (c) {
-                c.last = {id: real.id, from: userId, text: plain(real.text), time: real.timecreated};
-                c.activity = real.timecreated;
-                c.draft = false;
-            }
-        }
-        renderList();
-        if (cid === activeId) {
-            renderMessages({anchor: 'bottom'});
+        real = Array.isArray(sent) ? sent[0] : null;
+        if (!real || !real.id) {
+            throw new Error(t('chatunknownsenderror'));
         }
     } catch (error) {
         pending.state = 'failed';
+        // Server-provided message only, rendered as text (never raw HTML or a debug stack).
+        pending.error = typeof error?.message === 'string' ? error.message.replace(/\s+/g, ' ').trim().slice(0, 240) : '';
         if (cid === activeId) {
             renderMessages();
         }
-        Notification.exception(error);
+        // The inline status retains the error even if Moodle's exception dialog cannot load.
+        return;
+    }
+    // Do not classify a later rendering failure as a send failure: the server has already created this message.
+    const index = th.items.indexOf(pending);
+    if (index >= 0) {
+        th.items.splice(index, 1);
+    }
+    mergeMessages(cid, [messageFromCore(real)]);
+    const c = convs.get(cid);
+    if (c) {
+        c.last = {id: real.id, from: userId, text: plain(real.text), time: real.timecreated};
+        c.activity = real.timecreated;
+        c.draft = false;
+    }
+    renderList();
+    if (cid === activeId) {
+        renderMessages({anchor: 'bottom'});
     }
 };
 
