@@ -89,8 +89,15 @@ jobs:
         with:
           distribution: temurin
           java-version: '21'
-      - run: bash gradlew test --no-daemon --tests '*AiWorkerClientRedactionTest' --tests '*RequestLimitTest' --tests '*WebClientRolloutTest' --tests '*MobileLoginStatusTest' --tests '*AdminJwtTokenProviderTest' --tests '*ImportTimeBudgetTest' --tests '*QuestionImportServiceTest' --tests '*TopicUpdateTest' --tests 'com.example.be_web_admin.security.*' --tests '*SubjectAssignmentAuthorizationTest' --tests '*SubjectScopeTest' --tests '*ScopedEndpointsTest' --tests '*TwoFaClientSeparationTest'
+      - name: Backend security and authorization tests
         working-directory: be-web-admin
+        run: |
+          if ! bash gradlew test --no-daemon --tests '*AiWorkerClientRedactionTest' --tests '*RequestLimitTest' --tests '*WebClientRolloutTest' --tests '*MobileLoginStatusTest' --tests '*AdminJwtTokenProviderTest' --tests '*ImportTimeBudgetTest' --tests '*QuestionImportServiceTest' --tests '*TopicUpdateTest' --tests 'com.example.be_web_admin.security.*' --tests '*SubjectAssignmentAuthorizationTest' --tests '*SubjectScopeTest' --tests '*ScopedEndpointsTest' --tests '*TwoFaClientSeparationTest' > "$RUNNER_TEMP/backend-tests.log" 2>&1; then
+            python3 ../deploy/tests/annotate_junit_failures.py build/test-results/test
+            grep -Ei "could not|failed|status code|failure|what went wrong|repository|requires|error:" "$RUNNER_TEMP/backend-tests.log" | tail -n 12 | while IFS= read -r line; do echo "::error::$line"; done || true
+            exit 1
+          fi
+          tail -n 12 "$RUNNER_TEMP/backend-tests.log"
 
   redis-session-integration:
     runs-on: ubuntu-latest

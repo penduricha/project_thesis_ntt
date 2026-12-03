@@ -42,4 +42,5 @@ Giữ nguyên barrier ADMIN. Đã thêm `QbankAdminBarrierHttpTest`: kiểm Secu
 ## Trạng thái kiểm thử
 
 - Đã chạy local: PHP-WASM lint và fake-store; Redis 6.2.14 với Lua trích từ source; Python JWT scan/tests và staging generator; `npm run test:vue-security`, `test:icon-security`, `npm run build`; Chromium với Vue dev + mock HTTP và bản build + CSP response mock.
-- Đã bổ sung CI cho store PHP/Redis nhiều process, scan, generator, XSS/CSP browser và test filter chain. Chưa có kết quả CI mới tại thời điểm viết. Chưa test live logout/WS, Redis fault/failover end-to-end, staging TLS/firewall/ACL/DB, hay JUnit mới; không khẳng định các phần đó đã pass.
+- CI commit `6311edcb9`: job frontend của run `47100071836` pass, gồm test store Redis với 8 process PHP, scan, generator và browser XSS/CSP mock; redis-session-integration pass. Moodle UI `47100071257` và Compose smoke `47100070679` pass. AI unit lần đầu lỗi tải dependency HTTP 429, chạy lại thành công. Backend-unit thất bại cả hai lượt; log đầy đủ không tải được trong sandbox, chưa xác định nguyên nhân và chưa khẳng định JUnit mới pass. Workflow đã bổ sung annotation chẩn đoán cho lần chạy kế tiếp.
+- Chưa test live logout/WS, Redis fault/failover end-to-end, staging TLS/firewall/ACL/DB hoặc ownership integration; không khẳng định các phần đó đã pass.
