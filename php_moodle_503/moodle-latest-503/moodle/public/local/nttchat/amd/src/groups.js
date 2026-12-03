@@ -69,20 +69,8 @@ const openManage = new Set();
  */
 const call = (name, args = {}) => Ajax.call([{methodname: `local_nttchat_${name}`, args}])[0];
 
-/**
- * Hoãn gọi hàm cho tới khi ngừng gõ.
- *
- * @param {Function} fn
- * @param {Number} wait
- * @returns {Function}
- */
-const debounce = (fn, wait) => {
-    let timeout = null;
-    return (...args) => {
-        clearTimeout(timeout);
-        timeout = setTimeout(() => fn(...args), wait);
-    };
-};
+/** Mỗi ô tìm kiếm có timer và phiên bản độc lập, kể cả các ô quản lý nhóm được tạo động. */
+const searches = new WeakMap();
 
 /**
  * Vẽ lại danh sách nhóm từ dữ liệu máy chủ.
@@ -167,20 +155,26 @@ const renderSelected = async(root) => {
  * Tìm người theo từ khoá và vẽ kết quả ngay dưới ô nhập.
  *
  * @param {HTMLInputElement} input
+ * @param {Number} version Phiên bản tại thời điểm người dùng gõ.
  */
-const search = async(input) => {
+const search = async(input, version) => {
     const results = input.parentElement.querySelector(SELECTORS.SEARCH_RESULTS);
     const query = input.value.trim();
-    // Bỏ qua kết quả của lần tìm cũ nếu người dùng đã gõ tiếp.
-    const ticket = String(Date.now()) + Math.random();
-    input.dataset.ticket = ticket;
-    if (query.length < SEARCH_MIN) {
-        results.textContent = '';
+    const isCurrent = () => input.isConnected && searches.get(input)?.version === version && input.value.trim() === query;
+    if (query.length < SEARCH_MIN || !isCurrent()) {
         return;
     }
     const mode = input.dataset.search;
-    const {users} = await call('search_users', {query});
-    if (input.dataset.ticket !== ticket) {
+    let users;
+    try {
+        ({users} = await call('search_users', {query}));
+    } catch (error) {
+        if (isCurrent()) {
+            throw error;
+        }
+        return;
+    }
+    if (!isCurrent()) {
         return;
     }
 
@@ -200,7 +194,9 @@ const search = async(input) => {
     }
     const label = await getString(labelKey, 'local_nttchat');
     const {html, js} = await Templates.renderForPromise('local_nttchat/user_results', {action, label, users: visible});
-    Templates.replaceNodeContents(results, html, js);
+    if (isCurrent()) {
+        Templates.replaceNodeContents(results, html, js);
+    }
 };
 
 /**
@@ -343,11 +339,21 @@ export const init = () => {
         return;
     }
     root.addEventListener('click', (e) => onClick(root, e));
-    root.addEventListener('input', debounce((e) => {
-        if (e.target.matches(SELECTORS.SEARCH_INPUT)) {
-            safely(() => search(e.target));
+    root.addEventListener('input', (e) => {
+        const input = e.target;
+        if (!input.matches(SELECTORS.SEARCH_INPUT)) {
+            return;
         }
-    }, SEARCH_DELAY));
+        const previous = searches.get(input);
+        clearTimeout(previous?.timer);
+        const state = {version: (previous?.version || 0) + 1, timer: null};
+        searches.set(input, state);
+        // Không cho chọn kết quả cũ trong thời gian debounce hoặc chờ mạng.
+        input.parentElement.querySelector(SELECTORS.SEARCH_RESULTS).textContent = '';
+        if (input.value.trim().length >= SEARCH_MIN) {
+            state.timer = setTimeout(() => safely(() => search(input, state.version)), SEARCH_DELAY);
+        }
+    });
     safely(async() => {
         await renderSelected(root);
         await loadGroups(root);

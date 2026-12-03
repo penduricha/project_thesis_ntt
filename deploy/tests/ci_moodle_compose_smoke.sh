@@ -29,6 +29,8 @@ printf '%s\n' '<?php header("Content-Type: application/json"); echo json_encode(
 "${compose[@]}" exec -T -u www-data moodle_php php /var/www/moodle/admin/cli/install_database.php \
     --agree-license --adminuser=admin --adminpass='Ci-only-Admin123!' \
     --adminemail=ci@example.invalid --fullname='CI test site' --shortname='CITest'
+# Exercise the NTT child theme on this disposable Moodle, not just Boost.
+"${compose[@]}" exec -T -u www-data moodle_php php /var/www/moodle/admin/cli/cfg.php --name=theme --set=ntt
 # NGINX's unrelated QBank upstream must resolve even though Spring is not part
 # of this targeted smoke test. A disposable stub is never exposed to clients.
 docker run -d --name ntt-ci-http-stub --network "${COMPOSE_PROJECT_NAME}_edge" \

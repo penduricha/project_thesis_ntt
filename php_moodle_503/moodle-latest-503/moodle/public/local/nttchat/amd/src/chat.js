@@ -1173,16 +1173,17 @@ const openPicker = (o) => {
         refreshChips();
     };
 
-    const runSearch = debounce(async() => {
-        const query = search.value.trim();
-        results.replaceChildren();
-        if (query.length < SEARCH_MIN) {
-            hint.hidden = false;
-            hint.textContent = t('chatpickerempty');
+    let searchVersion = 0;
+    const runSearch = debounce(async(version, query) => {
+        const isCurrent = () => d.open && search.isConnected && searchVersion === version && search.value.trim() === query;
+        if (!isCurrent()) {
             return;
         }
         try {
             const found = await call('local_nttchat_search_users', {query}, true);
+            if (!isCurrent()) {
+                return;
+            }
             const users = found.users.filter((u) => !exclude.has(u.id));
             hint.hidden = users.length > 0;
             hint.textContent = t('nosearchresults');
@@ -1194,11 +1195,24 @@ const openPicker = (o) => {
                 )));
             });
         } catch (error) {
+            if (!isCurrent()) {
+                return;
+            }
             hint.hidden = false;
             hint.textContent = t('chatloaderror');
         }
     }, SEARCH_DELAY);
-    search.addEventListener('input', runSearch);
+    search.addEventListener('input', () => {
+        const version = ++searchVersion;
+        const query = search.value.trim();
+        results.replaceChildren();
+        hint.hidden = query.length >= SEARCH_MIN;
+        if (query.length < SEARCH_MIN) {
+            hint.textContent = t('chatpickerempty');
+            return;
+        }
+        runSearch(version, query);
+    });
     if (nameInput) {
         nameInput.addEventListener('input', refreshChips);
     }
@@ -1471,7 +1485,9 @@ const onClick = (event) => {
             const on = b === tabButton;
             b.classList.toggle('is-active', on);
             b.setAttribute('aria-selected', on ? 'true' : 'false');
+            b.tabIndex = on ? 0 : -1;
         });
+        root.querySelector('#nttchat-tab-panel').setAttribute('aria-labelledby', tabButton.id);
         renderList();
         return;
     }
@@ -1537,6 +1553,33 @@ export const init = async(config) => {
     });
 
     root.addEventListener('click', onClick);
+    root.querySelector('[role="tablist"]').addEventListener('keydown', (event) => {
+        const tabs = [...root.querySelectorAll('[role="tablist"] [role="tab"]')];
+        const current = tabs.indexOf(event.target);
+        if (current < 0) {
+            return;
+        }
+        let next;
+        switch (event.key) {
+            case 'ArrowRight':
+                next = (current + 1) % tabs.length;
+                break;
+            case 'ArrowLeft':
+                next = (current + tabs.length - 1) % tabs.length;
+                break;
+            case 'Home':
+                next = 0;
+                break;
+            case 'End':
+                next = tabs.length - 1;
+                break;
+            default:
+                return;
+        }
+        event.preventDefault();
+        tabs[next].focus();
+        tabs[next].click();
+    });
     $('[data-region="filter"]').addEventListener('input', debounce((event) => {
         filterText = event.target.value.trim().toLowerCase();
         renderList();

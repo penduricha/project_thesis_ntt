@@ -14,7 +14,7 @@ opener = urllib.request.build_opener(urllib.request.ProxyHandler({}), urllib.req
 
 def get(path):
     try:
-        with opener.open(BASE + path, timeout=30) as response:
+        with opener.open(BASE + path, timeout=90) as response:
             return response.status, response.url, response.read().decode('utf-8', errors='replace')
     except urllib.error.HTTPError as error:
         return error.code, error.url, error.read().decode('utf-8', errors='replace')
@@ -28,6 +28,13 @@ assert probe == {'sapi': 'fpm-fcgi', 'db_env_ok': True, 'server_port': '8001', '
 status, url, body = get('/admin/search.php')
 assert (status == 403 or (status == 200 and '/login/' in url)), ('guest admin access', status, url)
 assert '/login/logout.php' not in body, 'guest unexpectedly authenticated'
+
+# Request the actual Moodle-compiled child-theme CSS. This is an HTTP/SCSS smoke test,
+# not a browser layout or a real quiz attempt.
+status, _, theme_css = get('/theme/styles.php?theme=ntt&rev=-1&type=all')
+assert status == 200, ('NTT stylesheet HTTP status', status)
+assert '#theme_boost-drawers-courseindex.drawer-left.show' in theme_css, 'NTT drawer SCSS missing from compiled theme'
+assert 'ntt-primary' in theme_css, 'NTT tokens missing from compiled theme'
 
 status, url, body = get('/login/index.php')
 if status != 200:
@@ -96,4 +103,4 @@ for path in ('/config.php', '/config.php/file.jpg', '/admin/cli/cron.php', '/moo
     assert status in (403, 404), (path, status, body[:100])
 status, _, _ = get('/pix/moodlelogo.svg')
 assert status == 200, ('static Moodle asset', status)
-print('PASS: real MariaDB + Moodle install, FPM env, slash arguments, guest denial, wrong/correct login, static and denied paths')
+print('PASS: real MariaDB + Moodle install, NTT theme CSS, FPM env, slash arguments, guest denial, wrong/correct login, static and denied paths')

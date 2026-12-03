@@ -167,3 +167,5 @@ $string['filtergroupsnomatches'] = 'No groups match your search.';
 
 // Privacy.
 $string['privacy:metadata'] = 'The plugin stores no personal data of its own. Group chats are kept by the core messaging system. Short-lived new-message alerts (sender, a preview of up to 120 characters) are held in Redis for at most one day.';
+
+$string['chatjumplatest'] = 'Jump to latest messages';

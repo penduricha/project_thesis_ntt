@@ -1,0 +1,33 @@
+name: Moodle UI browser regressions
+
+on:
+  pull_request:
+  push:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  browser-fixtures:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Install fixture dependencies
+        run: npm install --prefix "$RUNNER_TEMP/moodle-ui" --no-save --no-fund --no-audit playwright-core@1.65.1 sass@1.93.2 pngjs@7.0.0
+      - name: Run isolated browser fixtures (not Moodle E2E)
+        run: |
+          export PLAYWRIGHT_MODULE="$RUNNER_TEMP/moodle-ui/node_modules/playwright-core/index.mjs"
+          export SASS_MODULE="$RUNNER_TEMP/moodle-ui/node_modules/sass"
+          export PNGJS_MODULE="$RUNNER_TEMP/moodle-ui/node_modules/pngjs"
+          export CHROMIUM_PATH="$(command -v google-chrome || command -v chromium || command -v chromium-browser)"
+          test -n "$CHROMIUM_PATH"
+          node deploy/tests/test-moodle-chat-ui.mjs
+          node deploy/tests/test-moodle-responsive-drawers.mjs
+          node deploy/tests/test-moodle-quiz-drawer.mjs
+          node deploy/tests/test-moodle-react-filter.mjs
+          MOODLE_JS_DEV=1 node deploy/tests/test-moodle-react-filter.mjs

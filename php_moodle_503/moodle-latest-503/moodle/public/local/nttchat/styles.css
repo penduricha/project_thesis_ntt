@@ -191,6 +191,7 @@ body.nttchat-app-page #page.drawers {
 .nttchat-app .nttchat-item:focus-visible,
 .nttchat-app .nttchat-send:focus-visible,
 .nttchat-app .nttchat-tabs button:focus-visible,
+.nttchat-app .nttchat-jump:focus-visible,
 .nttchat-app .nttchat-picker__row:focus-visible {
     outline: 2px solid var(--nc-primary);
     outline-offset: -2px;
@@ -334,6 +335,13 @@ body.nttchat-app-page #page.drawers {
 .nttchat-app .nttchat-tabs button.is-active {
     background: var(--nc-primary-soft);
     color: var(--nc-on-soft);
+}
+
+.nttchat-app .nttchat-tab-panel {
+    display: flex;
+    min-height: 0;
+    flex: 1 1 auto;
+    flex-direction: column;
 }
 
 .nttchat-app .nttchat-list {

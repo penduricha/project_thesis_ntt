@@ -55,13 +55,15 @@
                    placeholder="{{#str}}chatsearchplaceholder, local_nttchat{{/str}}"
                    aria-label="{{#str}}chatsearchplaceholder, local_nttchat{{/str}}">
         </div>
-        <div class="nttchat-tabs" role="tablist">
-            <button type="button" role="tab" class="is-active" aria-selected="true" data-tab="all">{{#str}}chattabsall, local_nttchat{{/str}}</button>
-            <button type="button" role="tab" aria-selected="false" data-tab="direct">{{#str}}chattabsdirect, local_nttchat{{/str}}</button>
-            <button type="button" role="tab" aria-selected="false" data-tab="groups">{{#str}}chattabsgroups, local_nttchat{{/str}}</button>
+        <div class="nttchat-tabs" role="tablist" aria-label="{{#str}}chatpagetitle, local_nttchat{{/str}}">
+            <button type="button" role="tab" id="nttchat-tab-all" aria-controls="nttchat-tab-panel" tabindex="0" class="is-active" aria-selected="true" data-tab="all">{{#str}}chattabsall, local_nttchat{{/str}}</button>
+            <button type="button" role="tab" id="nttchat-tab-direct" aria-controls="nttchat-tab-panel" tabindex="-1" aria-selected="false" data-tab="direct">{{#str}}chattabsdirect, local_nttchat{{/str}}</button>
+            <button type="button" role="tab" id="nttchat-tab-groups" aria-controls="nttchat-tab-panel" tabindex="-1" aria-selected="false" data-tab="groups">{{#str}}chattabsgroups, local_nttchat{{/str}}</button>
         </div>
-        <ul class="nttchat-list" data-region="list" aria-label="{{#str}}chatpagetitle, local_nttchat{{/str}}"></ul>
-        <div class="nttchat-list__state" data-region="list-state"></div>
+        <div class="nttchat-tab-panel" id="nttchat-tab-panel" role="tabpanel" aria-labelledby="nttchat-tab-all">
+            <ul class="nttchat-list" data-region="list" aria-label="{{#str}}chatpagetitle, local_nttchat{{/str}}"></ul>
+            <div class="nttchat-list__state" data-region="list-state"></div>
+        </div>
         <a class="nttchat-side__foot" href="{{groupsurl}}">{{#str}}chatmanagegroups, local_nttchat{{/str}}</a>
     </aside>
 
@@ -89,7 +91,8 @@
                 </button>
             </header>
             <div class="nttchat-msgs" data-region="messages" tabindex="0" role="log" aria-live="polite"></div>
-            <button type="button" class="nttchat-jump" data-action="jump" hidden>
+            <button type="button" class="nttchat-jump" data-action="jump"
+                    aria-label="{{#str}}chatjumplatest, local_nttchat{{/str}}" title="{{#str}}chatjumplatest, local_nttchat{{/str}}" hidden>
                 <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" d="M12 5v14M5 12l7 7 7-7"/></svg>
             </button>
             <form class="nttchat-composer" data-region="composer" autocomplete="off">
