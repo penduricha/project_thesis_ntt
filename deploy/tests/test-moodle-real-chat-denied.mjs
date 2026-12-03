@@ -17,7 +17,7 @@ try {
     await page.goto(chatURL);
     await page.locator('[data-region="send-permission"]:visible').waitFor();
     assert(await page.locator('[data-region=input]').isDisabled(), 'Moodle permission disables composer');
-    assert(await page.locator('[data-region=send]').isDisabled());
+    assert(await page.locator('[data-region=send]').isDisabled(), 'send button should be disabled');
     const result = await page.evaluate(async (id) => {
         return await new Promise((resolve, reject) => window.require(['core/ajax'], (Ajax) => {
             Ajax.call([{methodname:'core_message_send_messages_to_conversation',
@@ -28,4 +28,7 @@ try {
     assert.match(result, /cannot send a message to conversation/, 'core must enforce denied permission');
     assert.equal(await page.locator('.nttchat-bubble').filter({hasText:'must not be sent'}).count(), 0);
     console.log('PASS: real Moodle denies non-contact; UI disables send and core still enforces privacy');
+} catch (error) {
+    console.error(`REAL CHAT DENIED TEST: ${error.message}`);
+    process.exitCode = 1;
 } finally { await browser.close(); }

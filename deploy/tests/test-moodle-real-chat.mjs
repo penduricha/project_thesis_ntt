@@ -55,4 +55,7 @@ try {
     await send('CI user group reply', group);
     assert.deepEqual(errors, [], 'browser page errors');
     console.log('PASS: real Moodle direct/group chat send, receive, reload and browser errors');
+} catch (error) {
+    console.error(`REAL CHAT ALLOWED TEST: ${error.message}`);
+    process.exitCode = 1;
 } finally { await browser.close(); }
