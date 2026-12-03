@@ -12,13 +12,18 @@ try {
     const errors = [];
     page.on('pageerror', error => errors.push(error.message));
     async function login(user, password, id) {
-        await page.goto(`${origin}/local/nttchat/chat.php?id=${id}`);
-        if (page.url().includes('/login/')) {
+        const chatURL = `${origin}/local/nttchat/chat.php?id=${id}`;
+        await page.goto(chatURL);
+        for (let attempt = 0; attempt < 3 && page.url().includes('/login/'); attempt++) {
             await page.locator('input[name=username]').fill(user);
             await page.locator('input[name=password]').fill(password);
             await Promise.all([page.waitForNavigation({waitUntil:'domcontentloaded'}), page.locator('#loginbtn').click()]);
+            if (page.url().includes('/login/') && attempt < 2) await page.goto(chatURL);
         }
-        if (page.url().includes('/login/')) throw new Error(`CI login failed for ${user}`);
+        if (page.url().includes('/login/')) {
+            const text = (await page.locator('.alert-danger, .loginerrors').allTextContents()).join(' ').trim();
+            throw new Error(`CI login failed for ${user}: ${text || 'returned to login'}`);
+        }
         await page.goto(`${origin}/local/nttchat/chat.php?id=${id}`);
         await page.locator('[data-region=conv]:not([hidden])').waitFor();
         await page.locator('[data-region=messages] .nttchat-msg').first().waitFor();
