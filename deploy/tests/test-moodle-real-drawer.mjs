@@ -21,7 +21,8 @@ try {
     const section = drawer.locator('.courseindex-section').first();
     await section.waitFor();
     const title = section.locator('.courseindex-section-title').first();
-    assert.equal(await title.evaluate(el => getComputedStyle(el).backgroundColor), 'rgba(0, 0, 0, 0)');
+    assert.match(await title.evaluate(el => getComputedStyle(el).backgroundColor), /^rgba\(\d+, \d+, \d+, 0\)$/,
+        'course index title background must be transparent');
     const collapse = drawer.locator('[data-action=toggleallcourseindexsections]');
     await collapse.waitFor();
     const before = await collapse.getAttribute('aria-expanded');
