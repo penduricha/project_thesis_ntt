@@ -3,8 +3,9 @@
 Các fixture trong `deploy/tests/test-moodle-chat-ui.mjs`, `test-moodle-responsive-drawers.mjs`,
 `test-moodle-quiz-drawer.mjs` và `test-moodle-react-filter.mjs` chạy Chromium với trang/service mô phỏng.
 Chúng không thay thế kiểm thử Moodle thật, kiểm thử screen reader, hay đánh giá bảo mật đầy đủ.
-Workflow Moodle Compose smoke cài Moodle/MariaDB thật, chọn theme NTT và kiểm tra CSS được Moodle
-biên dịch qua HTTP; nó **không** chạy quiz, chat hoặc WebSocket end-to-end.
+Workflow Moodle Compose smoke cài Moodle/MariaDB thật, chọn theme NTT, kiểm tra CSS qua HTTP và
+chạy trình duyệt với drawer trên một khóa học mới. Test chỉ kiểm tra mở/đóng, collapse-all, mount
+React và trạng thái `pageitem` được giả lập; nó **không** chạy quiz, chat hoặc WebSocket end-to-end.
 
 ## Các bước cần chạy trong môi trường Moodle thử nghiệm cô lập
 
