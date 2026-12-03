@@ -21,7 +21,14 @@ try {
     await host.waitFor();
     await page.waitForFunction(() => document.querySelector('[data-react-component="@moodle/lms/theme_ntt/ProfileNavigation"]')?.dataset.reactMounted === '1');
     const categories = page.locator('.userprofile .profile_tree > section.node_category');
+    // A React mount alone is not enough: Moodle silently falls back to Boost CSS
+    // when NTT SCSS fails to compile. Check the actual desktop theme and icon.
+    assert.notEqual(await page.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue('--ntt-primary').trim()), '', 'NTT theme tokens must be present');
+    assert.equal(await page.locator('.profile_tree').evaluate(el => getComputedStyle(el).columnCount), '2', 'NTT desktop profile CSS must load');
     const nav = host.getByRole('navigation');
+    assert.equal(await nav.evaluate(el => getComputedStyle(el).display), 'flex', 'NTT navigation CSS must load');
+    const icon = await nav.locator('svg').boundingBox();
+    assert.ok(icon && icon.width <= 24 && icon.height <= 24, 'navigation icon must not fill the page');
     await nav.getByRole('button').first().waitFor();
     assert.equal(await nav.getByRole('button').count(), await categories.count(), 'navigation mirrors rendered Moodle categories');
     const heading = (await categories.first().locator('h3').first().textContent()).trim();

@@ -31,7 +31,8 @@
 
     #page-header .page-header-headings h1 {
         color: var(--ntt-profile-text);
-        font-size: clamp(1.35rem, 1.1rem + .65vw, 1.7rem);
+        // Moodle's scssphp cannot add rem and vw inside clamp().
+        font-size: 1.55rem;
         font-weight: 700;
         margin: 0;
         overflow-wrap: anywhere;

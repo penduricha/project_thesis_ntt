@@ -49,7 +49,7 @@ export default function ProfileNavigation({title, hint}: Props) {
         {sections.length > 0 && <nav className="ntt-profile-nav" aria-label={title}>
             <div className="ntt-profile-nav-intro">
                 <span className="ntt-profile-nav-icon" aria-hidden="true">
-                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+                    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
                         <rect x="3" y="3" width="7" height="7" rx="2"/><rect x="14" y="3" width="7" height="7" rx="2"/>
                         <rect x="3" y="14" width="7" height="7" rx="2"/><rect x="14" y="14" width="7" height="7" rx="2"/>
                     </svg>

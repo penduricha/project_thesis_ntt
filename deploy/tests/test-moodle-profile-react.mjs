@@ -33,7 +33,7 @@ const imports = {
 };
 const props = JSON.stringify({title: 'Tổng quan hồ sơ', hint: 'Đi nhanh đến mục'});
 const html = `<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<style>${boost}</style><style>
+<style>${boost}</style><style id="ntt-fixture-style">
 :root{--ntt-primary-soft:#e8f1fa;--ntt-on-primary-soft:#004b87;--ntt-border:#dce5f0;}
 [data-bs-theme=dark]{--ntt-primary-soft:#263b50;--ntt-on-primary-soft:#a6cdf0;--ntt-border:#53616e;}
 body {padding:24px;background:var(--bs-tertiary-bg);} #page-header .userpicture{width:72px;height:72px;}
@@ -91,6 +91,16 @@ try {
         if (process.env.PROFILE_SCREENSHOT && width === 1440 && !dark) await page.screenshot({path: process.env.PROFILE_SCREENSHOT, fullPage: true});
         await page.close();
     }
+    // Simulate Moodle falling back to Boost CSS while the React bundle is still loaded.
+    const noThemeCss = await browser.newPage({viewport: {width: 1440, height: 900}});
+    await noThemeCss.goto(`http://127.0.0.1:${server.address().port}/`);
+    await noThemeCss.locator('.ntt-profile-nav button').first().waitFor();
+    await noThemeCss.locator('#ntt-fixture-style').evaluate(el => el.remove());
+    const svg = await noThemeCss.locator('.ntt-profile-nav svg').boundingBox();
+    assert.ok(svg && svg.width <= 24 && svg.height <= 24, 'icon remains small without theme CSS');
+    await noThemeCss.locator('#edit').click();
+    assert.equal(await noThemeCss.evaluate(() => window.clicked), 1);
+    await noThemeCss.close();
     const fallback = await browser.newPage({viewport: {width: 390, height: 800}});
     await fallback.route('**/profile.js', route => route.abort());
     await fallback.goto(`http://127.0.0.1:${server.address().port}/`);

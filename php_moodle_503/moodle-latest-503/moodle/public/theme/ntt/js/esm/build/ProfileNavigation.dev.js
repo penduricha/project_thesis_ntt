@@ -28,7 +28,7 @@ function ProfileNavigation({ title, hint }) {
   };
   return /* @__PURE__ */ jsxDEV("div", { ref: anchor, children: sections.length > 0 && /* @__PURE__ */ jsxDEV("nav", { className: "ntt-profile-nav", "aria-label": title, children: [
     /* @__PURE__ */ jsxDEV("div", { className: "ntt-profile-nav-intro", children: [
-      /* @__PURE__ */ jsxDEV("span", { className: "ntt-profile-nav-icon", "aria-hidden": "true", children: /* @__PURE__ */ jsxDEV("svg", { viewBox: "0 0 24 24", fill: "none", stroke: "currentColor", strokeWidth: "1.8", strokeLinecap: "round", strokeLinejoin: "round", children: [
+      /* @__PURE__ */ jsxDEV("span", { className: "ntt-profile-nav-icon", "aria-hidden": "true", children: /* @__PURE__ */ jsxDEV("svg", { width: "20", height: "20", viewBox: "0 0 24 24", fill: "none", stroke: "currentColor", strokeWidth: "1.8", strokeLinecap: "round", strokeLinejoin: "round", children: [
         /* @__PURE__ */ jsxDEV("rect", { x: "3", y: "3", width: "7", height: "7", rx: "2" }, void 0, false, {
           fileName: "php_moodle_503/moodle-latest-503/moodle/public/theme/ntt/js/esm/src/ProfileNavigation.tsx",
           lineNumber: 53,
