@@ -53,5 +53,23 @@ npm install --prefix "$RUNNER_TEMP/moodle-real-browser" --no-save --no-audit --n
 export PLAYWRIGHT_MODULE="$RUNNER_TEMP/moodle-real-browser/node_modules/playwright-core/index.mjs"
 export CHROMIUM_PATH="$(command -v google-chrome || command -v chromium || command -v chromium-browser || true)"
 [[ -n "$CHROMIUM_PATH" ]] || { echo 'No Chrome/Chromium on CI runner' >&2; exit 1; }
+# Create only disposable CI accounts/conversations and exercise the deployed chat against core_message.
+export MOODLE_CI_CHAT_FIXTURE="$("${compose[@]}" exec -T -u www-data moodle_php php -r '
+    define("CLI_SCRIPT", true);
+    require "/var/www/moodle/config.php";
+    require_once($CFG->dirroot . "/user/lib.php");
+    \core\session\manager::set_user(get_admin());
+    set_config("messagingallusers", 1);
+    $user = (object)["username" => "ci_chat_user", "firstname" => "Chat", "lastname" => "Tester", "email" => "chat@example.invalid", "confirmed" => 1, "auth" => "manual", "password" => "Ci-only-Chat123!"];
+    $uid = user_create_user($user);
+    set_user_preference("message_privacy", \core_message\api::MESSAGE_PRIVACY_SITE, $uid);
+    set_user_preference("message_privacy", \core_message\api::MESSAGE_PRIVACY_SITE, (int)get_admin()->id);
+    $direct = \core_message\api::create_conversation(\core_message\api::MESSAGE_CONVERSATION_TYPE_INDIVIDUAL, [(int)get_admin()->id, $uid]);
+    $group = \core_message\api::create_conversation(\core_message\api::MESSAGE_CONVERSATION_TYPE_GROUP, [(int)get_admin()->id, $uid], "CI Chat Group");
+    \core_message\api::send_message_to_conversation((int)get_admin()->id, $direct->id, "CI direct seed", FORMAT_PLAIN);
+    \core_message\api::send_message_to_conversation((int)get_admin()->id, $group->id, "CI group seed", FORMAT_PLAIN);
+    echo json_encode(["direct" => $direct->id, "group" => $group->id]);
+')"
+node deploy/tests/test-moodle-real-chat.mjs
 node deploy/tests/test-moodle-real-drawer.mjs
 python3 deploy/tests/test_moodle_compose_http.py
