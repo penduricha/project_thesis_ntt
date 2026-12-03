@@ -146,6 +146,45 @@ class redis_store {
     }
 
     /**
+     * Ghi vé được cấp vào kho chung. Chỉ lưu hash, không lưu bearer token.
+     * Nếu Redis lỗi hoặc khoá đã tồn tại, không cấp vé cho client.
+     *
+     * @param string $ticket Vé đã ký.
+     * @param int $expires Thời điểm hết hạn theo đồng hồ Moodle.
+     * @return bool
+     */
+    public function register_ws_ticket(string $ticket, int $expires): bool {
+        $ttl = $expires - time() + 1;
+        if ($ttl < 1 || $ttl > ws\token::MAX_TTL + 1) {
+            return false;
+        }
+        try {
+            return (bool) $this->redis->set($this->prefix . 'ws:ticket:' . hash('sha256', $ticket), '1',
+                ['nx', 'ex' => $ttl]);
+        } catch (\Throwable $e) {
+            return false;
+        }
+    }
+
+    /**
+     * Tiêu thụ atomic một vé đã được ký và đăng ký. Redis lỗi/không có khoá đều từ chối.
+     * Một bản sao snapshot/replica cũ của Redis có thể hồi sinh khoá đã tiêu thụ;
+     * do đó rollout/failover phải tuân thủ quy trình được kiểm chứng.
+     *
+     * @param string $ticket Vé nguyên gốc (không ghi log).
+     * @return bool
+     */
+    public function consume_ws_ticket(string $ticket): bool {
+        try {
+            return $this->redis->eval("if redis.call('GET', KEYS[1]) == '1' then " .
+                "redis.call('DEL', KEYS[1]); return 1 else return 0 end",
+                [$this->prefix . 'ws:ticket:' . hash('sha256', $ticket)], 1) === 1;
+        } catch (\Throwable $e) {
+            return false;
+        }
+    }
+
+    /**
      * Ghi một thông báo vào hộp thư của người dùng.
      *
      * @param int $userid Người nhận.

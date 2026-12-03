@@ -40,7 +40,7 @@ POST:
 {
     "data": {
         "studentId": 2500021775,
-        "jwtToken": "eyJhbGciOiJIUzM4NCJ9.eyJzdWIiOiIyNTAwMDIxNzc1IiwiaWF0IjoxNzg2ODcyODM3LCJleHAiOjE3ODY5NTkyMzd9.tuAPC0DMCvy24pm7D-Ez5wawVbXwYlBEw5oVV4b504PLigGjX5WCEl0z6jB5WYGr"
+        "jwtToken": "<removed-use-test-token>"
     },
     "success": true,
     "massage": "Login successfully."

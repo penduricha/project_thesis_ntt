@@ -99,7 +99,7 @@ final class token {
     /**
      * Kiểm tra vé: đúng định dạng, chữ ký khớp, chưa hết hạn, không có hạn quá xa.
      *
-     * Không kiểm tra "dùng một lần": việc đó cần bộ nhớ của máy chủ ({@see server}).
+     * Không kiểm tra "dùng một lần": server tiêu thụ vé trong Redis sau bước xác minh này.
      *
      * @param string $token
      * @param string $secret

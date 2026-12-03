@@ -38,9 +38,24 @@ try {
   await page.evaluate(async () => {
     const { S, COURSES } = await import('/src/store.js')
     COURSES.splice(0, COURSES.length, { id: 'C', name: 'Course', topics: ['Topic'], topicIds: [1], subjectId: 1 })
-    S.q = [{ id: 123, c: 0, tp: 0, text: 'A secret <img src=x onerror=alert(1)> &', o: ['one','two','three','four'], a: 0 }]
+    S.q = [{ id: 123, c: 0, tp: 0, text: 'A secret <img src=x onerror="window.__xss=1"> &', o: ['one','two','three','four'], a: 0, l: 0 }]
+    S.dataMode = 'unavailable'; S.colab = true
     S.sel.add(123)
   })
+  // The actual search view renders attacker-controlled question text and keyword.
+  // Assert DOM structure as well as the execution marker, independent of CSP.
+  await page.evaluate(() => { location.hash = '#/search' })
+  await page.locator('#nl').fill('chứa secret')
+  await page.locator('#nl-btn').click()
+  await page.locator('#nlr tbody tr').waitFor()
+  assert.match(await page.locator('#nlr tbody').innerText(), /<img src=x onerror=/)
+  assert.equal(await page.locator('#nlr tbody img').count(), 0)
+  assert.equal(await page.evaluate(() => window.__xss), undefined)
+  await page.locator('#nl').fill('chứa <svg onload="window.__xss=2">')
+  await page.locator('#nl-btn').click()
+  await page.waitForFunction(() => document.querySelector('#nlr pre')?.textContent.includes('<svg'))
+  assert.equal(await page.locator('#nlr svg').count(), 0)
+  assert.equal(await page.evaluate(() => window.__xss), undefined)
   await page.evaluate(() => { location.hash = '#/moodle' })
   await page.locator('#xo').waitFor()
   // Navigation is not a session transition; manually supplied test data remains.

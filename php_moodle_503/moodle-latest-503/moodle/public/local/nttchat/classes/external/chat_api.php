@@ -488,6 +488,11 @@ class chat_api extends external_api {
             return ['enabled' => false, 'url' => '', 'token' => '', 'expires' => 0];
         }
         $ticket = token::issue((int) $USER->id, fullname($USER), session_id(), token::secret());
+        $store = redis_store::instance();
+        if (!$store || !$store->register_ws_ticket($ticket['token'], $ticket['expires'])) {
+            // Fail closed: client vẫn có thể dùng polling, không nhận một vé không có trong kho chung.
+            return ['enabled' => false, 'url' => '', 'token' => '', 'expires' => 0];
+        }
         return ['enabled' => true, 'url' => endpoint::public_url(), 'token' => $ticket['token'], 'expires' => $ticket['expires']];
     }
 

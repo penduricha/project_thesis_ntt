@@ -20,16 +20,33 @@ jobs:
           cache-dependency-path: |
             qbank-console-vue3/package-lock.json
             fe_web_admin/package-lock.json
-      - run: python3 deploy/tests/check_notebook_credentials.py
-      - run: sudo apt-get update && sudo apt-get install -y redis-server redis-tools nginx php-cli python3-yaml
-      - run: python3 deploy/tests/test_moodle_compose.py
+      - run: python3 deploy/tests/check_notebook_credentials.py && python3 deploy/tests/test_check_tracked_jwts.py && python3 deploy/tests/check_tracked_jwts.py
+      - run: sudo apt-get update && sudo apt-get install -y redis-server redis-tools nginx php-cli php-redis python3-yaml
+      - run: php -n deploy/tests/test_moodle_ws_ticket_mock.php && python3 deploy/tests/test_moodle_ws_ticket_lua.py && python3 deploy/tests/test_moodle_ws_ticket_store.py
+      - run: python3 deploy/tests/test_moodle_compose.py && python3 deploy/tests/test_qbank_staging_config.py
       - run: python3 deploy/tests/test_nginx_proxy.py /usr/sbin/nginx
       - run: php -l deploy/moodle/config.docker.php && php deploy/tests/test_moodle_docker_config.php && php deploy/tests/test_moodle_ws_primitives.php
       - run: python3 deploy/tests/test_chat_rate_lua.py
       # Uses disposable Redis and production Lua text; not a Spring integration test.
       - run: python3 be-web-admin/scripts/check-web-session-rollout.py
-      - run: npm ci --no-fund && npm audit --audit-level=high && node tools/check-network-config.mjs && npm run check:syntax && npm run test:login && npm run test:course-import && npm run test:vue-security && npm run test:session-store-experimental && npm run test:enrollment-security && npm run build
+      - run: npm ci --no-fund && npm audit --audit-level=high && node tools/check-network-config.mjs && npm run check:syntax && npm run test:login && npm run test:course-import && npm run test:vue-security && npm run test:icon-security && npm run test:session-store-experimental && npm run test:enrollment-security && npm run build
         working-directory: qbank-console-vue3
+      # Real browser and built SPA, but mock HTTP and candidate header, not deployed staging/TLS.
+      - name: Browser XSS and candidate CSP
+        working-directory: qbank-console-vue3
+        run: |
+          npm install --no-save --no-package-lock playwright-core@1.65.1
+          export CHROMIUM_PATH="$(command -v google-chrome || command -v chromium-browser || command -v chromium)"
+          test -n "$CHROMIUM_PATH"
+          VITE_API_BASE_URL=/api/web npm run dev -- --host 127.0.0.1 --port 5177 --strictPort > /tmp/qbank-dev.log 2>&1 & DEV=$!
+          npm run preview -- --host 127.0.0.1 --port 5181 --strictPort > /tmp/qbank-preview.log 2>&1 & PREVIEW=$!
+          trap 'kill "$DEV" "$PREVIEW" 2>/dev/null || true' EXIT
+          for port in 5177 5181; do
+            for n in $(seq 1 30); do curl -fsS "http://127.0.0.1:$port/" >/dev/null && break; sleep 1; done
+            curl -fsS "http://127.0.0.1:$port/" >/dev/null
+          done
+          SESSION_TEST_URL=http://127.0.0.1:5177/ node tools/check-vue-security-browser.mjs
+          CSP_TEST_URL=http://127.0.0.1:5181/ node tools/check-csp-browser.mjs
       - run: npm ci --no-fund && npm audit --audit-level=high && node tools/check-network-config.mjs && node tools/check-log-redaction.mjs && npm run build
         working-directory: fe_web_admin
       # Builds only the NGINX image; it does not start the full Compose stack.

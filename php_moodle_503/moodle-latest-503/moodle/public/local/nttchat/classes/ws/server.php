@@ -31,7 +31,8 @@ defined('MOODLE_INTERNAL') || die();
  *
  * Giới hạn đã biết: stream_select dùng select(2) nên tối đa khoảng 1000 kết nối đồng thời mỗi tiến trình (FD_SETSIZE).
  * Đủ cho một lớp học / một khoa; lớn hơn thì chạy sau proxy với nhiều tiến trình hoặc thay bằng Swoole / Workerman.
- * Chỉ chạy MỘT tiến trình cho mỗi site (bộ nhớ chống dùng lại vé nằm trong tiến trình).
+ * Vé được tiêu thụ atomic trong Redis chung, không dùng bộ nhớ riêng từng tiến trình.
+ * Thu hồi phiên và Redis failover vẫn cần kiểm thử và hoàn thiện trước production.
  *
  * @package    local_nttchat
  * @copyright  2026 NTTU
@@ -70,9 +71,6 @@ final class server {
 
     /** @var array<int, array<int, true>> userid => [id kết nối => true] */
     private array $byuser = [];
-
-    /** @var array<string, int> Mã dùng một lần (jti) của vé đã dùng => hạn của vé. */
-    private array $usedjti = [];
 
     /** @var redis_subscriber|null */
     private ?redis_subscriber $subscriber = null;
@@ -523,12 +521,12 @@ final class server {
         $claims = $data['t'] === 'auth' && isset($data['token']) && is_string($data['token'])
             ? token::verify($data['token'], (string) $this->o['secret'], (int) $now)
             : null;
-        if ($claims === null || isset($this->usedjti[$claims['j']])) {
+        $store = $claims === null ? null : \local_nttchat\redis_store::instance();
+        if ($claims === null || !$store || !$store->consume_ws_ticket($data['token'])) {
             $this->stats['rejected']++;
             $this->close($c, protocol::CLOSE_AUTH, 'invalid token');
             return;
         }
-        $this->usedjti[$claims['j']] = $claims['e'];
         $c->userid = $claims['u'];
         $c->tag = $claims['s'];
         $c->state = connection::OPEN;
@@ -697,14 +695,6 @@ final class server {
             } else if ($now - $c->lastrx > $this->o['pinginterval']) {
                 $c->awaitingpong = $now;
                 $this->queue($c, protocol::encode(protocol::OP_PING, ''));
-            }
-        }
-        if ($this->usedjti) {
-            $time = (int) $now;
-            foreach ($this->usedjti as $jti => $expires) {
-                if ($expires < $time) {
-                    unset($this->usedjti[$jti]);
-                }
             }
         }
         if ($this->subscriber) {
