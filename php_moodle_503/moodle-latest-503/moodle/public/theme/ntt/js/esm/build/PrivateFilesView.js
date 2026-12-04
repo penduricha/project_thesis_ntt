@@ -1,0 +1,5 @@
+import{useEffect as i,useState as l}from"react";import{jsx as p}from"react/jsx-runtime";function m({clientId:t,label:u}){let[c,d]=l(!1),[s,f]=l(!1);return i(()=>{let e=document.getElementById(`filemanager-${t}`),n=e?.querySelector(".fp-content");if(!e||!n||document.body.id!=="page-user-files")return;let r=()=>d(n.scrollHeight>n.clientHeight+1),o=new ResizeObserver(r),a=new MutationObserver(r);return o.observe(n),a.observe(n,{childList:!0,subtree:!0,attributes:!0}),r(),()=>{o.disconnect(),a.disconnect()}},[t]),i(()=>{let e=document.getElementById(`filemanager-${t}`);return e?.classList.toggle("ntt-files-expanded",s),()=>e?.classList.remove("ntt-files-expanded")},[t,s]),!c&&!s?null:p("button",{className:"ntt-files-expand",type:"button","aria-pressed":s,"aria-controls":`filemanager-${t}`,onClick:()=>f(e=>!e),children:u})}export{m as default};
+/** Presentation-only expansion for an overflowing private file list.
+ * @module theme_ntt/PrivateFilesView
+ * @license http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
+ */

@@ -190,3 +190,12 @@ borders and spacing. A small React button in the Moodle footer toggles compact
 rows for the current page without changing grades or preferences. Sticky cells
 keep opaque surfaces for legibility when scrolling. Private files uses a smaller
 header avatar; the Moodle file manager remains unchanged.
+
+Private files keeps Moodle's file manager and upload form. Decorative page and
+manager surfaces are transparent with borders; drag/upload and selected states
+remain Moodle-owned. When the file list actually overflows, a small React control
+can increase its visible height. Shared table chrome no longer imposes a tinted
+header or opaque responsive wrapper, while admin list tables use transparent
+base/stripe colours. Special plugin status and sticky surfaces are intentionally
+not forced transparent; this is not a claim that every Moodle plugin/page has
+been manually audited.

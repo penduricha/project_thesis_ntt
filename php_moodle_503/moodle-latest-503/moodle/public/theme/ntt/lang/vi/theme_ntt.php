@@ -42,3 +42,4 @@ $string['calendar_quick_title'] = 'Tổng quan tháng';
 $string['calendar_quick_hint'] = 'Chọn ngày để đến lịch Moodle. Dấu chấm đánh dấu ngày có sự kiện.';
 $string['calendar_quick_toggle'] = 'Hiện hoặc ẩn tổng quan tháng';
 $string['grader_density'] = 'Thu gọn hàng';
+$string['privatefiles_expand'] = 'Mở rộng danh sách tệp';

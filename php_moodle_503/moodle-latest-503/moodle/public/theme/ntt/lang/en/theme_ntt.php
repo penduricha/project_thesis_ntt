@@ -42,3 +42,4 @@ $string['calendar_quick_title'] = 'Month overview';
 $string['calendar_quick_hint'] = 'Select a date to find it in Moodle’s calendar. Dots mark days with events.';
 $string['calendar_quick_toggle'] = 'Show or hide month overview';
 $string['grader_density'] = 'Compact rows';
+$string['privatefiles_expand'] = 'Expand file list';

@@ -1,4 +1,5 @@
-// Bảng. Thiết kế: viền mảnh, đầu bảng nền nhạt chữ xám đậm, hàng rê chuột nền xanh nhạt.
+// Shared Moodle table typography and borders. Do not force a fill on plugin headers:
+// some headers and cells convey state, and sticky cells need an opaque surface.
 
 .table {
     --#{$prefix}table-border-color: var(--ntt-border);
@@ -12,7 +13,6 @@
 .generaltable > thead > tr > th,
 table.generaltable th.header,
 table.flexible th.header {
-    background-color: var(--ntt-surface-hover);
     color: var(--ntt-text-muted);
     font-weight: 700;
     white-space: nowrap;
@@ -23,7 +23,7 @@ table.flexible th.header {
 .table-responsive {
     border: 1px solid var(--ntt-border);
     border-radius: $ntt-radius;
-    background-color: var(--ntt-surface);
+    background-color: transparent;
 
     .table {
         border-top: 0;
@@ -34,4 +34,21 @@ table.flexible th.header {
 .generaltable tbody tr:hover > td,
 .generaltable tbody tr:hover > th {
     background-color: var(--ntt-primary-soft);
+}
+
+// Moodle admin listing tables use decorative stripes, not grading or status
+// colours. Keep .table-active, .table-danger, row-specific styles and plugin
+// cells intact; do not apply these defaults to question/grade/report tables.
+body.path-admin table.admintable.generaltable {
+    --#{$prefix}table-bg: transparent;
+    --#{$prefix}table-striped-bg: transparent;
+    border-color: var(--ntt-border-strong);
+}
+
+// Boost makes body cells inherit background-color, which can mask Bootstrap's
+// contextual row colours when a table canvas is transparent. Restore those
+// explicit semantic colours; do not apply to ordinary rows.
+body.path-admin table.admintable.generaltable > tbody > tr:is(.table-primary, .table-secondary, .table-success, .table-danger, .table-warning, .table-info, .table-light, .table-dark) > :is(th, td),
+body.path-admin table.admintable.generaltable > tbody > tr > :is(th, td):is(.table-primary, .table-secondary, .table-success, .table-danger, .table-warning, .table-info, .table-light, .table-dark) {
+    background-color: var(--#{$prefix}table-bg);
 }

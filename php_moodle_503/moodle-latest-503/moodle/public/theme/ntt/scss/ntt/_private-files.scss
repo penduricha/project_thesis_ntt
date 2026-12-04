@@ -1,0 +1,65 @@
+// Private files: the page canvas and empty manager chrome are decorative.
+// Moodle owns the upload form, file picker, views and drop state.
+body#page-user-files #region-main {
+    background-color: transparent;
+}
+
+body#page-user-files #userfilesform .fitem:not(.disabled) .filemanager:not(.fm-loading) {
+    .fp-navbar,
+    .filemanager-container {
+        background-color: transparent;
+        border-color: var(--ntt-border-strong);
+        box-shadow: none;
+    }
+
+    .fp-navbar {
+        border-radius: 10px 10px 0 0;
+    }
+
+    .filemanager-container {
+        border-radius: 0 0 10px 10px;
+    }
+
+    .fm-empty-container {
+        border-color: var(--ntt-border-strong);
+        border-radius: 8px;
+    }
+
+    // Moodle/YUI supplies !important zebra fills. Keep sorted/hovered rows,
+    // disabled controls and drag-over/upload indicators at their original style.
+    .yui3-datatable-odd:not(:hover):not(.yui3-datatable-highlight-row) .yui3-datatable-cell:not(.yui3-datatable-sorted):not(.yui3-datatable-highlight-cell),
+    .yui3-datatable-even:not(:hover):not(.yui3-datatable-highlight-row) .yui3-datatable-cell:not(.yui3-datatable-sorted):not(.yui3-datatable-highlight-cell):not(.yui3-datatable-highlight-col) {
+        background-color: transparent !important; // stylelint-disable-line declaration-no-important
+        border-bottom: 1px solid var(--ntt-border);
+    }
+
+    .yui3-datatable-header:not(.yui3-datatable-sorted):not(:hover) {
+        background: transparent !important; // stylelint-disable-line declaration-no-important
+        border-bottom-color: var(--ntt-border-strong) !important; // stylelint-disable-line declaration-no-important
+        color: var(--ntt-text) !important; // stylelint-disable-line declaration-no-important
+    }
+}
+
+body#page-user-files #userfilesform .filemanager.ntt-files-expanded .fp-content {
+    max-height: 900px;
+}
+
+body#page-user-files #userfilesform .ntt-files-expand {
+    background: transparent;
+    border: 1px solid var(--ntt-border-strong);
+    border-radius: 999px;
+    color: var(--ntt-text);
+    font-size: .875rem;
+    margin-top: .5rem;
+    padding: .35rem .75rem;
+
+    &[aria-pressed="true"] {
+        border-color: var(--ntt-primary);
+        color: var(--ntt-on-primary-soft);
+    }
+
+    &:focus-visible {
+        outline: 2px solid var(--ntt-primary);
+        outline-offset: 2px;
+    }
+}

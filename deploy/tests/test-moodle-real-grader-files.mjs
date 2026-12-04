@@ -50,19 +50,52 @@ try {
     await button.click();
     assert.equal(await button.getAttribute('aria-pressed'), 'true');
     step = 'private files page';
+    await page.setViewportSize({width:1440,height:900});
     await page.goto('http://moodle.local:8001/user/files.php');
     assert.equal(await page.locator('body').getAttribute('id'),'page-user-files');
     step = 'private files avatar';
     const avatar = page.locator('#page-header .page-header-image .userpicture, #page-header .page-header-image .userinitials').first();
     await avatar.waitFor();
     assert.equal(await avatar.evaluate(el => getComputedStyle(el).width), '40px');
+    step = 'private files surfaces';
+    const transparent = /^rgba\(\d+, \d+, \d+, 0\)$/;
+    const manager = page.locator('#userfilesform .filemanager');
+    await page.locator('#userfilesform .filemanager.fm-loaded').waitFor();
+    for (const selector of ['#region-main', '#userfilesform .fp-navbar', '#userfilesform .filemanager-container']) {
+        assert.match(await page.locator(selector).evaluate(el => getComputedStyle(el).backgroundColor), transparent, selector);
+    }
+    assert.notEqual(await manager.locator('.filemanager-container').evaluate(el => getComputedStyle(el).borderBottomWidth), '0px');
+    const host = page.locator('[data-react-component="@moodle/lms/theme_ntt/PrivateFilesView"]');
+    await host.waitFor({state:'attached'});
+    await page.waitForFunction(() => document.querySelector('[data-react-component="@moodle/lms/theme_ntt/PrivateFilesView"]')?.dataset.reactMounted === '1');
+    assert.equal(await page.locator('.ntt-files-expand').count(), 0, 'empty manager needs no expansion button');
     step = 'private files add';
     const add = page.locator('#userfilesform .fp-btn-add a').first();
     await add.waitFor({state:'visible'});
     await add.click();
     step = 'private file picker';
-    await page.locator('.file-picker').first().waitFor({state:'visible'});
-    console.log('PASS: Moodle grader rows and React density, sticky header, private files avatar and file picker');
+    const picker = page.locator('.file-picker:visible').first();
+    await picker.waitFor({state:'visible'});
+    step = 'private file upload';
+    await picker.locator('.fp-repo').filter({hasText:'Upload a file'}).first().click();
+    await picker.locator('input[name=repo_upload_file]').setInputFiles({name:'ntt-ci-private.txt', mimeType:'text/plain', buffer:Buffer.from('CI private file')});
+    await picker.locator('.fp-upload-btn').click();
+    await manager.getByText('ntt-ci-private.txt', {exact:false}).first().waitFor({state:'visible'});
+    // Exercise the React enhancement against Moodle's live list; the synthetic
+    // spacer is removed before saving and is not part of the uploaded content.
+    step = 'private files React expansion';
+    await manager.locator('.fp-content').evaluate(el => {const spacer=document.createElement('div');spacer.id='ntt-ci-spacer';spacer.style.height='1000px';el.append(spacer);});
+    const expand = page.locator('.ntt-files-expand');
+    await expand.waitFor({state:'visible'});
+    await expand.click(); assert.equal(await expand.getAttribute('aria-pressed'), 'true');
+    assert.equal(await manager.locator('.fp-content').evaluate(el => getComputedStyle(el).maxHeight), '900px');
+    await expand.click(); await page.locator('#ntt-ci-spacer').evaluate(el => el.remove());
+    step = 'private files save';
+    await page.locator('#userfilesform [name=submitbutton]').click();
+    await page.waitForFunction(() => document.querySelector('#userfilesform .filemanager')?.classList.contains('fm-loaded'));
+    await page.reload();
+    await page.locator('#userfilesform .filemanager').getByText('ntt-ci-private.txt', {exact:false}).first().waitFor({state:'visible'});
+    console.log('PASS: Moodle grader React density and sticky header; private files transparent, React expansion, upload and save');
 } catch (error) {
     console.error(`GRADER CI STEP ${step}: ${error.message.split('\n').filter(line => /Timeout|intercepts|outside|visible|waiting for locator/.test(line)).slice(-4).join(' ')}`);
     throw error;
