@@ -30,7 +30,8 @@ try {
     const icon = await nav.locator('svg').boundingBox();
     assert.ok(icon && icon.width <= 24 && icon.height <= 24, 'navigation icon must not fill the page');
     const mainColor = 'rgba(0, 0, 0, 0)';
-    assert.equal(await page.locator('#page > .main-inner').evaluate(el => getComputedStyle(el).backgroundColor), mainColor, 'profile panel is transparent');
+    const panelState = await page.locator('#page > .main-inner').evaluate(el => ({color: getComputedStyle(el).backgroundColor, bodyId: document.body.id, pageClass: el.parentElement.className, targetMatches: el.matches('#page-user-profile #page.drawers > .main-inner')}));
+    assert.equal(panelState.color, mainColor, `profile panel is transparent: ${JSON.stringify(panelState)}`);
     const header = page.locator('#page-header');
     const headerBox = await header.boundingBox();
     assert.ok(headerBox && headerBox.height <= 100, `desktop profile header should be compact, got ${headerBox?.height}`);
