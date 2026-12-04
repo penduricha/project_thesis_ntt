@@ -4,13 +4,13 @@ var __export = (target, all) => {
     __defProp(target, name, { get: all[name], enumerable: true });
 };
 
-// php_moodle_503/moodle-latest-503/moodle/public/theme/ntt/js/esm/src/CalendarQuickView.tsx
+// src/CalendarQuickView.tsx
 import { useEffect as useEffect2, useRef as useRef3, useState as useState3 } from "react";
 
-// php_moodle_503/moodle-latest-503/moodle/public/theme/ntt/js/esm/node_modules/@date-fns/tz/constants/index.js
+// node_modules/@date-fns/tz/constants/index.js
 var constructFromSymbol = Symbol.for("constructDateFrom");
 
-// php_moodle_503/moodle-latest-503/moodle/public/theme/ntt/js/esm/node_modules/@date-fns/tz/tzName/index.js
+// node_modules/@date-fns/tz/tzName/index.js
 function tzName(timeZone, date, format2 = "long") {
   return new Intl.DateTimeFormat("en-US", {
     // Enforces engine to render the time. Without the option JavaScriptCore omits it.
@@ -20,7 +20,7 @@ function tzName(timeZone, date, format2 = "long") {
   }).format(date).split(/\s/g).slice(2).join(" ");
 }
 
-// php_moodle_503/moodle-latest-503/moodle/public/theme/ntt/js/esm/node_modules/@date-fns/tz/tzOffset/index.js
+// node_modules/@date-fns/tz/tzOffset/index.js
 var offsetFormatCache = {};
 var offsetCache = {};
 function tzOffset(timeZone, date) {
@@ -47,7 +47,7 @@ function calcOffset(cacheStr, values) {
   return offsetCache[cacheStr] = hours * 60 + minutes > 0 ? hours * 60 + minutes + seconds : hours * 60 - minutes - seconds;
 }
 
-// php_moodle_503/moodle-latest-503/moodle/public/theme/ntt/js/esm/node_modules/@date-fns/tz/date/mini.js
+// node_modules/@date-fns/tz/date/mini.js
 var TZDateMini = class _TZDateMini extends Date {
   //#region static
   constructor(...args) {
@@ -198,7 +198,7 @@ function targetInternalTime(date, time) {
   return +internal;
 }
 
-// php_moodle_503/moodle-latest-503/moodle/public/theme/ntt/js/esm/node_modules/@date-fns/tz/date/index.js
+// node_modules/@date-fns/tz/date/index.js
 var TZDate = class _TZDate extends TZDateMini {
   //#region static
   static tz(tz, ...args) {
@@ -261,7 +261,7 @@ var TZDate = class _TZDate extends TZDateMini {
   //#endregion
 };
 
-// php_moodle_503/moodle-latest-503/moodle/public/theme/ntt/js/esm/node_modules/date-fns/constants.js
+// node_modules/date-fns/constants.js
 var daysInYear = 365.2425;
 var maxTime = Math.pow(10, 8) * 24 * 60 * 60 * 1e3;
 var minTime = -maxTime;
@@ -275,7 +275,7 @@ var secondsInMonth = secondsInYear / 12;
 var secondsInQuarter = secondsInMonth * 3;
 var constructFromSymbol2 = Symbol.for("constructDateFrom");
 
-// php_moodle_503/moodle-latest-503/moodle/public/theme/ntt/js/esm/node_modules/date-fns/constructFrom.js
+// node_modules/date-fns/constructFrom.js
 function constructFrom(date, value) {
   if (typeof date === "function") return date(value);
   if (date && typeof date === "object" && constructFromSymbol2 in date)
@@ -284,12 +284,12 @@ function constructFrom(date, value) {
   return new Date(value);
 }
 
-// php_moodle_503/moodle-latest-503/moodle/public/theme/ntt/js/esm/node_modules/date-fns/toDate.js
+// node_modules/date-fns/toDate.js
 function toDate(argument, context) {
   return constructFrom(context || argument, argument);
 }
 
-// php_moodle_503/moodle-latest-503/moodle/public/theme/ntt/js/esm/node_modules/date-fns/addDays.js
+// node_modules/date-fns/addDays.js
 function addDays(date, amount, options) {
   const _date = toDate(date, options?.in);
   if (isNaN(amount)) return constructFrom(options?.in || date, NaN);
@@ -298,7 +298,7 @@ function addDays(date, amount, options) {
   return _date;
 }
 
-// php_moodle_503/moodle-latest-503/moodle/public/theme/ntt/js/esm/node_modules/date-fns/addMonths.js
+// node_modules/date-fns/addMonths.js
 function addMonths(date, amount, options) {
   const _date = toDate(date, options?.in);
   if (isNaN(amount)) return constructFrom(options?.in || date, NaN);
@@ -321,13 +321,13 @@ function addMonths(date, amount, options) {
   }
 }
 
-// php_moodle_503/moodle-latest-503/moodle/public/theme/ntt/js/esm/node_modules/date-fns/_lib/defaultOptions.js
+// node_modules/date-fns/_lib/defaultOptions.js
 var defaultOptions = {};
 function getDefaultOptions() {
   return defaultOptions;
 }
 
-// php_moodle_503/moodle-latest-503/moodle/public/theme/ntt/js/esm/node_modules/date-fns/startOfWeek.js
+// node_modules/date-fns/startOfWeek.js
 function startOfWeek(date, options) {
   const defaultOptions2 = getDefaultOptions();
   const weekStartsOn = options?.weekStartsOn ?? options?.locale?.options?.weekStartsOn ?? defaultOptions2.weekStartsOn ?? defaultOptions2.locale?.options?.weekStartsOn ?? 0;
@@ -339,12 +339,12 @@ function startOfWeek(date, options) {
   return _date;
 }
 
-// php_moodle_503/moodle-latest-503/moodle/public/theme/ntt/js/esm/node_modules/date-fns/startOfISOWeek.js
+// node_modules/date-fns/startOfISOWeek.js
 function startOfISOWeek(date, options) {
   return startOfWeek(date, { ...options, weekStartsOn: 1 });
 }
 
-// php_moodle_503/moodle-latest-503/moodle/public/theme/ntt/js/esm/node_modules/date-fns/getISOWeekYear.js
+// node_modules/date-fns/getISOWeekYear.js
 function getISOWeekYear(date, options) {
   const _date = toDate(date, options?.in);
   const year = _date.getFullYear();
@@ -365,7 +365,7 @@ function getISOWeekYear(date, options) {
   }
 }
 
-// php_moodle_503/moodle-latest-503/moodle/public/theme/ntt/js/esm/node_modules/date-fns/_lib/getTimezoneOffsetInMilliseconds.js
+// node_modules/date-fns/_lib/getTimezoneOffsetInMilliseconds.js
 function getTimezoneOffsetInMilliseconds(date) {
   const _date = toDate(date);
   const utcDate = new Date(
@@ -383,7 +383,7 @@ function getTimezoneOffsetInMilliseconds(date) {
   return +date - +utcDate;
 }
 
-// php_moodle_503/moodle-latest-503/moodle/public/theme/ntt/js/esm/node_modules/date-fns/_lib/normalizeDates.js
+// node_modules/date-fns/_lib/normalizeDates.js
 function normalizeDates(context, ...dates) {
   const normalize = constructFrom.bind(
     null,
@@ -392,14 +392,14 @@ function normalizeDates(context, ...dates) {
   return dates.map(normalize);
 }
 
-// php_moodle_503/moodle-latest-503/moodle/public/theme/ntt/js/esm/node_modules/date-fns/startOfDay.js
+// node_modules/date-fns/startOfDay.js
 function startOfDay(date, options) {
   const _date = toDate(date, options?.in);
   _date.setHours(0, 0, 0, 0);
   return _date;
 }
 
-// php_moodle_503/moodle-latest-503/moodle/public/theme/ntt/js/esm/node_modules/date-fns/differenceInCalendarDays.js
+// node_modules/date-fns/differenceInCalendarDays.js
 function differenceInCalendarDays(laterDate, earlierDate, options) {
   const [laterDate_, earlierDate_] = normalizeDates(
     options?.in,
@@ -413,7 +413,7 @@ function differenceInCalendarDays(laterDate, earlierDate, options) {
   return Math.round((laterTimestamp - earlierTimestamp) / millisecondsInDay);
 }
 
-// php_moodle_503/moodle-latest-503/moodle/public/theme/ntt/js/esm/node_modules/date-fns/startOfISOWeekYear.js
+// node_modules/date-fns/startOfISOWeekYear.js
 function startOfISOWeekYear(date, options) {
   const year = getISOWeekYear(date, options);
   const fourthOfJanuary = constructFrom(options?.in || date, 0);
@@ -422,17 +422,17 @@ function startOfISOWeekYear(date, options) {
   return startOfISOWeek(fourthOfJanuary);
 }
 
-// php_moodle_503/moodle-latest-503/moodle/public/theme/ntt/js/esm/node_modules/date-fns/addWeeks.js
+// node_modules/date-fns/addWeeks.js
 function addWeeks(date, amount, options) {
   return addDays(date, amount * 7, options);
 }
 
-// php_moodle_503/moodle-latest-503/moodle/public/theme/ntt/js/esm/node_modules/date-fns/addYears.js
+// node_modules/date-fns/addYears.js
 function addYears(date, amount, options) {
   return addMonths(date, amount * 12, options);
 }
 
-// php_moodle_503/moodle-latest-503/moodle/public/theme/ntt/js/esm/node_modules/date-fns/max.js
+// node_modules/date-fns/max.js
 function max(dates, options) {
   let result;
   let context = options?.in;
@@ -445,7 +445,7 @@ function max(dates, options) {
   return constructFrom(context, result || NaN);
 }
 
-// php_moodle_503/moodle-latest-503/moodle/public/theme/ntt/js/esm/node_modules/date-fns/min.js
+// node_modules/date-fns/min.js
 function min(dates, options) {
   let result;
   let context = options?.in;
@@ -458,7 +458,7 @@ function min(dates, options) {
   return constructFrom(context, result || NaN);
 }
 
-// php_moodle_503/moodle-latest-503/moodle/public/theme/ntt/js/esm/node_modules/date-fns/isSameDay.js
+// node_modules/date-fns/isSameDay.js
 function isSameDay(laterDate, earlierDate, options) {
   const [dateLeft_, dateRight_] = normalizeDates(
     options?.in,
@@ -468,17 +468,17 @@ function isSameDay(laterDate, earlierDate, options) {
   return +startOfDay(dateLeft_) === +startOfDay(dateRight_);
 }
 
-// php_moodle_503/moodle-latest-503/moodle/public/theme/ntt/js/esm/node_modules/date-fns/isDate.js
+// node_modules/date-fns/isDate.js
 function isDate(value) {
   return value instanceof Date || typeof value === "object" && Object.prototype.toString.call(value) === "[object Date]";
 }
 
-// php_moodle_503/moodle-latest-503/moodle/public/theme/ntt/js/esm/node_modules/date-fns/isValid.js
+// node_modules/date-fns/isValid.js
 function isValid(date) {
   return !(!isDate(date) && typeof date !== "number" || isNaN(+toDate(date)));
 }
 
-// php_moodle_503/moodle-latest-503/moodle/public/theme/ntt/js/esm/node_modules/date-fns/differenceInCalendarMonths.js
+// node_modules/date-fns/differenceInCalendarMonths.js
 function differenceInCalendarMonths(laterDate, earlierDate, options) {
   const [laterDate_, earlierDate_] = normalizeDates(
     options?.in,
@@ -490,7 +490,7 @@ function differenceInCalendarMonths(laterDate, earlierDate, options) {
   return yearsDiff * 12 + monthsDiff;
 }
 
-// php_moodle_503/moodle-latest-503/moodle/public/theme/ntt/js/esm/node_modules/date-fns/endOfMonth.js
+// node_modules/date-fns/endOfMonth.js
 function endOfMonth(date, options) {
   const _date = toDate(date, options?.in);
   const month = _date.getMonth();
@@ -499,13 +499,13 @@ function endOfMonth(date, options) {
   return _date;
 }
 
-// php_moodle_503/moodle-latest-503/moodle/public/theme/ntt/js/esm/node_modules/date-fns/_lib/normalizeInterval.js
+// node_modules/date-fns/_lib/normalizeInterval.js
 function normalizeInterval(context, interval) {
   const [start, end] = normalizeDates(context, interval.start, interval.end);
   return { start, end };
 }
 
-// php_moodle_503/moodle-latest-503/moodle/public/theme/ntt/js/esm/node_modules/date-fns/eachMonthOfInterval.js
+// node_modules/date-fns/eachMonthOfInterval.js
 function eachMonthOfInterval(interval, options) {
   const { start, end } = normalizeInterval(options?.in, interval);
   let reversed = +start > +end;
@@ -527,7 +527,7 @@ function eachMonthOfInterval(interval, options) {
   return reversed ? dates.reverse() : dates;
 }
 
-// php_moodle_503/moodle-latest-503/moodle/public/theme/ntt/js/esm/node_modules/date-fns/startOfMonth.js
+// node_modules/date-fns/startOfMonth.js
 function startOfMonth(date, options) {
   const _date = toDate(date, options?.in);
   _date.setDate(1);
@@ -535,7 +535,7 @@ function startOfMonth(date, options) {
   return _date;
 }
 
-// php_moodle_503/moodle-latest-503/moodle/public/theme/ntt/js/esm/node_modules/date-fns/endOfYear.js
+// node_modules/date-fns/endOfYear.js
 function endOfYear(date, options) {
   const _date = toDate(date, options?.in);
   const year = _date.getFullYear();
@@ -544,7 +544,7 @@ function endOfYear(date, options) {
   return _date;
 }
 
-// php_moodle_503/moodle-latest-503/moodle/public/theme/ntt/js/esm/node_modules/date-fns/startOfYear.js
+// node_modules/date-fns/startOfYear.js
 function startOfYear(date, options) {
   const date_ = toDate(date, options?.in);
   date_.setFullYear(date_.getFullYear(), 0, 1);
@@ -552,7 +552,7 @@ function startOfYear(date, options) {
   return date_;
 }
 
-// php_moodle_503/moodle-latest-503/moodle/public/theme/ntt/js/esm/node_modules/date-fns/eachYearOfInterval.js
+// node_modules/date-fns/eachYearOfInterval.js
 function eachYearOfInterval(interval, options) {
   const { start, end } = normalizeInterval(options?.in, interval);
   let reversed = +start > +end;
@@ -574,7 +574,7 @@ function eachYearOfInterval(interval, options) {
   return reversed ? dates.reverse() : dates;
 }
 
-// php_moodle_503/moodle-latest-503/moodle/public/theme/ntt/js/esm/node_modules/date-fns/endOfWeek.js
+// node_modules/date-fns/endOfWeek.js
 function endOfWeek(date, options) {
   const defaultOptions2 = getDefaultOptions();
   const weekStartsOn = options?.weekStartsOn ?? options?.locale?.options?.weekStartsOn ?? defaultOptions2.weekStartsOn ?? defaultOptions2.locale?.options?.weekStartsOn ?? 0;
@@ -586,12 +586,12 @@ function endOfWeek(date, options) {
   return _date;
 }
 
-// php_moodle_503/moodle-latest-503/moodle/public/theme/ntt/js/esm/node_modules/date-fns/endOfISOWeek.js
+// node_modules/date-fns/endOfISOWeek.js
 function endOfISOWeek(date, options) {
   return endOfWeek(date, { ...options, weekStartsOn: 1 });
 }
 
-// php_moodle_503/moodle-latest-503/moodle/public/theme/ntt/js/esm/node_modules/date-fns/locale/en-US/_lib/formatDistance.js
+// node_modules/date-fns/locale/en-US/_lib/formatDistance.js
 var formatDistanceLocale = {
   lessThanXSeconds: {
     one: "less than a second",
@@ -675,7 +675,7 @@ var formatDistance = (token, count, options) => {
   return result;
 };
 
-// php_moodle_503/moodle-latest-503/moodle/public/theme/ntt/js/esm/node_modules/date-fns/locale/_lib/buildFormatLongFn.js
+// node_modules/date-fns/locale/_lib/buildFormatLongFn.js
 function buildFormatLongFn(args) {
   return (options = {}) => {
     const width = options.width ? String(options.width) : args.defaultWidth;
@@ -684,7 +684,7 @@ function buildFormatLongFn(args) {
   };
 }
 
-// php_moodle_503/moodle-latest-503/moodle/public/theme/ntt/js/esm/node_modules/date-fns/locale/en-US/_lib/formatLong.js
+// node_modules/date-fns/locale/en-US/_lib/formatLong.js
 var dateFormats = {
   full: "EEEE, MMMM do, y",
   long: "MMMM do, y",
@@ -718,7 +718,7 @@ var formatLong = {
   })
 };
 
-// php_moodle_503/moodle-latest-503/moodle/public/theme/ntt/js/esm/node_modules/date-fns/locale/en-US/_lib/formatRelative.js
+// node_modules/date-fns/locale/en-US/_lib/formatRelative.js
 var formatRelativeLocale = {
   lastWeek: "'last' eeee 'at' p",
   yesterday: "'yesterday at' p",
@@ -729,7 +729,7 @@ var formatRelativeLocale = {
 };
 var formatRelative = (token, _date, _baseDate, _options) => formatRelativeLocale[token];
 
-// php_moodle_503/moodle-latest-503/moodle/public/theme/ntt/js/esm/node_modules/date-fns/locale/_lib/buildLocalizeFn.js
+// node_modules/date-fns/locale/_lib/buildLocalizeFn.js
 function buildLocalizeFn(args) {
   return (value, options) => {
     const context = options?.context ? String(options.context) : "standalone";
@@ -748,7 +748,7 @@ function buildLocalizeFn(args) {
   };
 }
 
-// php_moodle_503/moodle-latest-503/moodle/public/theme/ntt/js/esm/node_modules/date-fns/locale/en-US/_lib/localize.js
+// node_modules/date-fns/locale/en-US/_lib/localize.js
 var eraValues = {
   narrow: ["B", "A"],
   abbreviated: ["BC", "AD"],
@@ -910,7 +910,7 @@ var localize = {
   })
 };
 
-// php_moodle_503/moodle-latest-503/moodle/public/theme/ntt/js/esm/node_modules/date-fns/locale/_lib/buildMatchFn.js
+// node_modules/date-fns/locale/_lib/buildMatchFn.js
 function buildMatchFn(args) {
   return (string, options = {}) => {
     const width = options.width;
@@ -952,7 +952,7 @@ function findIndex(array, predicate) {
   return void 0;
 }
 
-// php_moodle_503/moodle-latest-503/moodle/public/theme/ntt/js/esm/node_modules/date-fns/locale/_lib/buildMatchPatternFn.js
+// node_modules/date-fns/locale/_lib/buildMatchPatternFn.js
 function buildMatchPatternFn(args) {
   return (string, options = {}) => {
     const matchResult = string.match(args.matchPattern);
@@ -967,7 +967,7 @@ function buildMatchPatternFn(args) {
   };
 }
 
-// php_moodle_503/moodle-latest-503/moodle/public/theme/ntt/js/esm/node_modules/date-fns/locale/en-US/_lib/match.js
+// node_modules/date-fns/locale/en-US/_lib/match.js
 var matchOrdinalNumberPattern = /^(\d+)(th|st|nd|rd)?/i;
 var parseOrdinalNumberPattern = /\d+/i;
 var matchEraPatterns = {
@@ -1086,7 +1086,7 @@ var match = {
   })
 };
 
-// php_moodle_503/moodle-latest-503/moodle/public/theme/ntt/js/esm/node_modules/date-fns/locale/en-US.js
+// node_modules/date-fns/locale/en-US.js
 var enUS = {
   code: "en-US",
   formatDistance,
@@ -1100,7 +1100,7 @@ var enUS = {
   }
 };
 
-// php_moodle_503/moodle-latest-503/moodle/public/theme/ntt/js/esm/node_modules/date-fns/getDayOfYear.js
+// node_modules/date-fns/getDayOfYear.js
 function getDayOfYear(date, options) {
   const _date = toDate(date, options?.in);
   const diff = differenceInCalendarDays(_date, startOfYear(_date));
@@ -1108,14 +1108,14 @@ function getDayOfYear(date, options) {
   return dayOfYear;
 }
 
-// php_moodle_503/moodle-latest-503/moodle/public/theme/ntt/js/esm/node_modules/date-fns/getISOWeek.js
+// node_modules/date-fns/getISOWeek.js
 function getISOWeek(date, options) {
   const _date = toDate(date, options?.in);
   const diff = +startOfISOWeek(_date) - +startOfISOWeekYear(_date);
   return Math.round(diff / millisecondsInWeek) + 1;
 }
 
-// php_moodle_503/moodle-latest-503/moodle/public/theme/ntt/js/esm/node_modules/date-fns/getWeekYear.js
+// node_modules/date-fns/getWeekYear.js
 function getWeekYear(date, options) {
   const _date = toDate(date, options?.in);
   const year = _date.getFullYear();
@@ -1138,7 +1138,7 @@ function getWeekYear(date, options) {
   }
 }
 
-// php_moodle_503/moodle-latest-503/moodle/public/theme/ntt/js/esm/node_modules/date-fns/startOfWeekYear.js
+// node_modules/date-fns/startOfWeekYear.js
 function startOfWeekYear(date, options) {
   const defaultOptions2 = getDefaultOptions();
   const firstWeekContainsDate = options?.firstWeekContainsDate ?? options?.locale?.options?.firstWeekContainsDate ?? defaultOptions2.firstWeekContainsDate ?? defaultOptions2.locale?.options?.firstWeekContainsDate ?? 1;
@@ -1150,21 +1150,21 @@ function startOfWeekYear(date, options) {
   return _date;
 }
 
-// php_moodle_503/moodle-latest-503/moodle/public/theme/ntt/js/esm/node_modules/date-fns/getWeek.js
+// node_modules/date-fns/getWeek.js
 function getWeek(date, options) {
   const _date = toDate(date, options?.in);
   const diff = +startOfWeek(_date, options) - +startOfWeekYear(_date, options);
   return Math.round(diff / millisecondsInWeek) + 1;
 }
 
-// php_moodle_503/moodle-latest-503/moodle/public/theme/ntt/js/esm/node_modules/date-fns/_lib/addLeadingZeros.js
+// node_modules/date-fns/_lib/addLeadingZeros.js
 function addLeadingZeros(number, targetLength) {
   const sign = number < 0 ? "-" : "";
   const output = Math.abs(number).toString().padStart(targetLength, "0");
   return sign + output;
 }
 
-// php_moodle_503/moodle-latest-503/moodle/public/theme/ntt/js/esm/node_modules/date-fns/_lib/format/lightFormatters.js
+// node_modules/date-fns/_lib/format/lightFormatters.js
 var lightFormatters = {
   // Year
   y(date, token) {
@@ -1224,7 +1224,7 @@ var lightFormatters = {
   }
 };
 
-// php_moodle_503/moodle-latest-503/moodle/public/theme/ntt/js/esm/node_modules/date-fns/_lib/format/formatters.js
+// node_modules/date-fns/_lib/format/formatters.js
 var dayPeriodEnum = {
   am: "am",
   pm: "pm",
@@ -1870,7 +1870,7 @@ function formatTimezone(offset, delimiter = "") {
   return sign + hours + delimiter + minutes;
 }
 
-// php_moodle_503/moodle-latest-503/moodle/public/theme/ntt/js/esm/node_modules/date-fns/_lib/format/longFormatters.js
+// node_modules/date-fns/_lib/format/longFormatters.js
 var dateLongFormatter = (pattern, formatLong3) => {
   switch (pattern) {
     case "P":
@@ -1927,7 +1927,7 @@ var longFormatters = {
   P: dateTimeLongFormatter
 };
 
-// php_moodle_503/moodle-latest-503/moodle/public/theme/ntt/js/esm/node_modules/date-fns/_lib/protectedTokens.js
+// node_modules/date-fns/_lib/protectedTokens.js
 var dayOfYearTokenRE = /^D+$/;
 var weekYearTokenRE = /^Y+$/;
 var throwTokens = ["D", "DD", "YY", "YYYY"];
@@ -1947,7 +1947,7 @@ function message(token, format2, input) {
   return `Use \`${token.toLowerCase()}\` instead of \`${token}\` (in \`${format2}\`) for formatting ${subject} to the input \`${input}\`; see: https://github.com/date-fns/date-fns/blob/master/docs/unicodeTokens.md`;
 }
 
-// php_moodle_503/moodle-latest-503/moodle/public/theme/ntt/js/esm/node_modules/date-fns/format.js
+// node_modules/date-fns/format.js
 var formattingTokensRegExp = /[yYQqMLwIdDecihHKkms]o|(\w)\1*|''|'(''|[^'])+('|$)|./g;
 var longFormattingTokensRegExp = /P+p+|P+|p+|''|'(''|[^'])+('|$)|./g;
 var escapedStringRegExp = /^'([^]*?)'?$/;
@@ -2013,7 +2013,7 @@ function cleanEscapedString(input) {
   return matched[1].replace(doubleQuoteRegExp, "'");
 }
 
-// php_moodle_503/moodle-latest-503/moodle/public/theme/ntt/js/esm/node_modules/date-fns/getDaysInMonth.js
+// node_modules/date-fns/getDaysInMonth.js
 function getDaysInMonth(date, options) {
   const _date = toDate(date, options?.in);
   const year = _date.getFullYear();
@@ -2024,27 +2024,27 @@ function getDaysInMonth(date, options) {
   return lastDayOfMonth.getDate();
 }
 
-// php_moodle_503/moodle-latest-503/moodle/public/theme/ntt/js/esm/node_modules/date-fns/getMonth.js
+// node_modules/date-fns/getMonth.js
 function getMonth(date, options) {
   return toDate(date, options?.in).getMonth();
 }
 
-// php_moodle_503/moodle-latest-503/moodle/public/theme/ntt/js/esm/node_modules/date-fns/getYear.js
+// node_modules/date-fns/getYear.js
 function getYear(date, options) {
   return toDate(date, options?.in).getFullYear();
 }
 
-// php_moodle_503/moodle-latest-503/moodle/public/theme/ntt/js/esm/node_modules/date-fns/isAfter.js
+// node_modules/date-fns/isAfter.js
 function isAfter(date, dateToCompare) {
   return +toDate(date) > +toDate(dateToCompare);
 }
 
-// php_moodle_503/moodle-latest-503/moodle/public/theme/ntt/js/esm/node_modules/date-fns/isBefore.js
+// node_modules/date-fns/isBefore.js
 function isBefore(date, dateToCompare) {
   return +toDate(date) < +toDate(dateToCompare);
 }
 
-// php_moodle_503/moodle-latest-503/moodle/public/theme/ntt/js/esm/node_modules/date-fns/isSameMonth.js
+// node_modules/date-fns/isSameMonth.js
 function isSameMonth(laterDate, earlierDate, options) {
   const [laterDate_, earlierDate_] = normalizeDates(
     options?.in,
@@ -2054,7 +2054,7 @@ function isSameMonth(laterDate, earlierDate, options) {
   return laterDate_.getFullYear() === earlierDate_.getFullYear() && laterDate_.getMonth() === earlierDate_.getMonth();
 }
 
-// php_moodle_503/moodle-latest-503/moodle/public/theme/ntt/js/esm/node_modules/date-fns/isSameYear.js
+// node_modules/date-fns/isSameYear.js
 function isSameYear(laterDate, earlierDate, options) {
   const [laterDate_, earlierDate_] = normalizeDates(
     options?.in,
@@ -2064,7 +2064,7 @@ function isSameYear(laterDate, earlierDate, options) {
   return laterDate_.getFullYear() === earlierDate_.getFullYear();
 }
 
-// php_moodle_503/moodle-latest-503/moodle/public/theme/ntt/js/esm/node_modules/date-fns/setMonth.js
+// node_modules/date-fns/setMonth.js
 function setMonth(date, month, options) {
   const _date = toDate(date, options?.in);
   const year = _date.getFullYear();
@@ -2077,7 +2077,7 @@ function setMonth(date, month, options) {
   return _date;
 }
 
-// php_moodle_503/moodle-latest-503/moodle/public/theme/ntt/js/esm/node_modules/date-fns/setYear.js
+// node_modules/date-fns/setYear.js
 function setYear(date, year, options) {
   const date_ = toDate(date, options?.in);
   if (isNaN(+date_)) return constructFrom(options?.in || date, NaN);
@@ -2085,7 +2085,7 @@ function setYear(date, year, options) {
   return date_;
 }
 
-// php_moodle_503/moodle-latest-503/moodle/public/theme/ntt/js/esm/node_modules/react-day-picker/dist/esm/helpers/getBroadcastWeeksInMonth.js
+// node_modules/react-day-picker/dist/esm/helpers/getBroadcastWeeksInMonth.js
 var FIVE_WEEKS = 5;
 var FOUR_WEEKS = 4;
 function getBroadcastWeeksInMonth(month, dateLib) {
@@ -2097,7 +2097,7 @@ function getBroadcastWeeksInMonth(month, dateLib) {
   return numberOfWeeks;
 }
 
-// php_moodle_503/moodle-latest-503/moodle/public/theme/ntt/js/esm/node_modules/react-day-picker/dist/esm/helpers/startOfBroadcastWeek.js
+// node_modules/react-day-picker/dist/esm/helpers/startOfBroadcastWeek.js
 function startOfBroadcastWeek(date, dateLib) {
   const firstOfMonth = dateLib.startOfMonth(date);
   const dayOfWeek = firstOfMonth.getDay();
@@ -2110,7 +2110,7 @@ function startOfBroadcastWeek(date, dateLib) {
   }
 }
 
-// php_moodle_503/moodle-latest-503/moodle/public/theme/ntt/js/esm/node_modules/react-day-picker/dist/esm/helpers/endOfBroadcastWeek.js
+// node_modules/react-day-picker/dist/esm/helpers/endOfBroadcastWeek.js
 function endOfBroadcastWeek(date, dateLib) {
   const startDate = startOfBroadcastWeek(date, dateLib);
   const numberOfWeeks = getBroadcastWeeksInMonth(date, dateLib);
@@ -2118,7 +2118,7 @@ function endOfBroadcastWeek(date, dateLib) {
   return endDate;
 }
 
-// php_moodle_503/moodle-latest-503/moodle/public/theme/ntt/js/esm/node_modules/react-day-picker/dist/esm/classes/DateLib.js
+// node_modules/react-day-picker/dist/esm/classes/DateLib.js
 var DateLib = class _DateLib {
   /**
    * Creates an instance of `DateLib`.
@@ -2360,7 +2360,7 @@ DateLib.yearFirstLocales = /* @__PURE__ */ new Set([
 ]);
 var defaultDateLib = new DateLib();
 
-// php_moodle_503/moodle-latest-503/moodle/public/theme/ntt/js/esm/node_modules/react-day-picker/dist/esm/classes/CalendarDay.js
+// node_modules/react-day-picker/dist/esm/classes/CalendarDay.js
 var CalendarDay = class {
   constructor(date, displayMonth, dateLib = defaultDateLib) {
     this.date = date;
@@ -2380,7 +2380,7 @@ var CalendarDay = class {
   }
 };
 
-// php_moodle_503/moodle-latest-503/moodle/public/theme/ntt/js/esm/node_modules/react-day-picker/dist/esm/classes/CalendarMonth.js
+// node_modules/react-day-picker/dist/esm/classes/CalendarMonth.js
 var CalendarMonth = class {
   constructor(month, weeks) {
     this.date = month;
@@ -2388,7 +2388,7 @@ var CalendarMonth = class {
   }
 };
 
-// php_moodle_503/moodle-latest-503/moodle/public/theme/ntt/js/esm/node_modules/react-day-picker/dist/esm/classes/CalendarWeek.js
+// node_modules/react-day-picker/dist/esm/classes/CalendarWeek.js
 var CalendarWeek = class {
   constructor(weekNumber, days) {
     this.days = days;
@@ -2396,7 +2396,7 @@ var CalendarWeek = class {
   }
 };
 
-// php_moodle_503/moodle-latest-503/moodle/public/theme/ntt/js/esm/node_modules/react-day-picker/dist/esm/components/custom-components.js
+// node_modules/react-day-picker/dist/esm/components/custom-components.js
 var custom_components_exports = {};
 __export(custom_components_exports, {
   Button: () => Button,
@@ -2427,19 +2427,19 @@ __export(custom_components_exports, {
   YearsDropdown: () => YearsDropdown
 });
 
-// php_moodle_503/moodle-latest-503/moodle/public/theme/ntt/js/esm/node_modules/react-day-picker/dist/esm/components/Button.js
+// node_modules/react-day-picker/dist/esm/components/Button.js
 import React from "react";
 function Button(props) {
   return React.createElement("button", { ...props });
 }
 
-// php_moodle_503/moodle-latest-503/moodle/public/theme/ntt/js/esm/node_modules/react-day-picker/dist/esm/components/CaptionLabel.js
+// node_modules/react-day-picker/dist/esm/components/CaptionLabel.js
 import React2 from "react";
 function CaptionLabel(props) {
   return React2.createElement("span", { ...props });
 }
 
-// php_moodle_503/moodle-latest-503/moodle/public/theme/ntt/js/esm/node_modules/react-day-picker/dist/esm/components/Chevron.js
+// node_modules/react-day-picker/dist/esm/components/Chevron.js
 import React3 from "react";
 function Chevron(props) {
   const { size = 24, orientation = "left", className } = props;
@@ -2456,14 +2456,14 @@ function Chevron(props) {
   );
 }
 
-// php_moodle_503/moodle-latest-503/moodle/public/theme/ntt/js/esm/node_modules/react-day-picker/dist/esm/components/Day.js
+// node_modules/react-day-picker/dist/esm/components/Day.js
 import React4 from "react";
 function Day(props) {
   const { day, modifiers, ...tdProps } = props;
   return React4.createElement("td", { ...tdProps });
 }
 
-// php_moodle_503/moodle-latest-503/moodle/public/theme/ntt/js/esm/node_modules/react-day-picker/dist/esm/components/DayButton.js
+// node_modules/react-day-picker/dist/esm/components/DayButton.js
 import React5 from "react";
 function DayButton(props) {
   const { day, modifiers, ...buttonProps } = props;
@@ -2475,10 +2475,10 @@ function DayButton(props) {
   return React5.createElement("button", { ref, ...buttonProps });
 }
 
-// php_moodle_503/moodle-latest-503/moodle/public/theme/ntt/js/esm/node_modules/react-day-picker/dist/esm/components/Dropdown.js
+// node_modules/react-day-picker/dist/esm/components/Dropdown.js
 import React6 from "react";
 
-// php_moodle_503/moodle-latest-503/moodle/public/theme/ntt/js/esm/node_modules/react-day-picker/dist/esm/UI.js
+// node_modules/react-day-picker/dist/esm/UI.js
 var UI;
 (function(UI2) {
   UI2["Root"] = "root";
@@ -2533,7 +2533,7 @@ var Animation;
   Animation2["caption_before_exit"] = "caption_before_exit";
 })(Animation || (Animation = {}));
 
-// php_moodle_503/moodle-latest-503/moodle/public/theme/ntt/js/esm/node_modules/react-day-picker/dist/esm/components/Dropdown.js
+// node_modules/react-day-picker/dist/esm/components/Dropdown.js
 function Dropdown(props) {
   const { options, className, components, classNames, ...selectProps } = props;
   const cssClassSelect = [classNames[UI.Dropdown], className].join(" ");
@@ -2551,48 +2551,48 @@ function Dropdown(props) {
   );
 }
 
-// php_moodle_503/moodle-latest-503/moodle/public/theme/ntt/js/esm/node_modules/react-day-picker/dist/esm/components/DropdownNav.js
+// node_modules/react-day-picker/dist/esm/components/DropdownNav.js
 import React7 from "react";
 function DropdownNav(props) {
   return React7.createElement("div", { ...props });
 }
 
-// php_moodle_503/moodle-latest-503/moodle/public/theme/ntt/js/esm/node_modules/react-day-picker/dist/esm/components/Footer.js
+// node_modules/react-day-picker/dist/esm/components/Footer.js
 import React8 from "react";
 function Footer(props) {
   return React8.createElement("div", { ...props });
 }
 
-// php_moodle_503/moodle-latest-503/moodle/public/theme/ntt/js/esm/node_modules/react-day-picker/dist/esm/components/Month.js
+// node_modules/react-day-picker/dist/esm/components/Month.js
 import React9 from "react";
 function Month(props) {
   const { calendarMonth, displayIndex, ...divProps } = props;
   return React9.createElement("div", { ...divProps }, props.children);
 }
 
-// php_moodle_503/moodle-latest-503/moodle/public/theme/ntt/js/esm/node_modules/react-day-picker/dist/esm/components/MonthCaption.js
+// node_modules/react-day-picker/dist/esm/components/MonthCaption.js
 import React10 from "react";
 function MonthCaption(props) {
   const { calendarMonth, displayIndex, ...divProps } = props;
   return React10.createElement("div", { ...divProps });
 }
 
-// php_moodle_503/moodle-latest-503/moodle/public/theme/ntt/js/esm/node_modules/react-day-picker/dist/esm/components/MonthGrid.js
+// node_modules/react-day-picker/dist/esm/components/MonthGrid.js
 import React11 from "react";
 function MonthGrid(props) {
   return React11.createElement("table", { ...props });
 }
 
-// php_moodle_503/moodle-latest-503/moodle/public/theme/ntt/js/esm/node_modules/react-day-picker/dist/esm/components/Months.js
+// node_modules/react-day-picker/dist/esm/components/Months.js
 import React12 from "react";
 function Months(props) {
   return React12.createElement("div", { ...props });
 }
 
-// php_moodle_503/moodle-latest-503/moodle/public/theme/ntt/js/esm/node_modules/react-day-picker/dist/esm/components/MonthsDropdown.js
+// node_modules/react-day-picker/dist/esm/components/MonthsDropdown.js
 import React13 from "react";
 
-// php_moodle_503/moodle-latest-503/moodle/public/theme/ntt/js/esm/node_modules/react-day-picker/dist/esm/useDayPicker.js
+// node_modules/react-day-picker/dist/esm/useDayPicker.js
 import { createContext, useContext } from "react";
 var dayPickerContext = createContext(void 0);
 function useDayPicker() {
@@ -2603,13 +2603,13 @@ function useDayPicker() {
   return context;
 }
 
-// php_moodle_503/moodle-latest-503/moodle/public/theme/ntt/js/esm/node_modules/react-day-picker/dist/esm/components/MonthsDropdown.js
+// node_modules/react-day-picker/dist/esm/components/MonthsDropdown.js
 function MonthsDropdown(props) {
   const { components } = useDayPicker();
   return React13.createElement(components.Dropdown, { ...props });
 }
 
-// php_moodle_503/moodle-latest-503/moodle/public/theme/ntt/js/esm/node_modules/react-day-picker/dist/esm/components/Nav.js
+// node_modules/react-day-picker/dist/esm/components/Nav.js
 import React14, { useCallback } from "react";
 function Nav(props) {
   const { onPreviousClick, onNextClick, previousMonth, nextMonth, ...navProps } = props;
@@ -2640,53 +2640,53 @@ function Nav(props) {
   );
 }
 
-// php_moodle_503/moodle-latest-503/moodle/public/theme/ntt/js/esm/node_modules/react-day-picker/dist/esm/components/NextMonthButton.js
+// node_modules/react-day-picker/dist/esm/components/NextMonthButton.js
 import React15 from "react";
 function NextMonthButton(props) {
   const { components } = useDayPicker();
   return React15.createElement(components.Button, { ...props });
 }
 
-// php_moodle_503/moodle-latest-503/moodle/public/theme/ntt/js/esm/node_modules/react-day-picker/dist/esm/components/Option.js
+// node_modules/react-day-picker/dist/esm/components/Option.js
 import React16 from "react";
 function Option(props) {
   return React16.createElement("option", { ...props });
 }
 
-// php_moodle_503/moodle-latest-503/moodle/public/theme/ntt/js/esm/node_modules/react-day-picker/dist/esm/components/PreviousMonthButton.js
+// node_modules/react-day-picker/dist/esm/components/PreviousMonthButton.js
 import React17 from "react";
 function PreviousMonthButton(props) {
   const { components } = useDayPicker();
   return React17.createElement(components.Button, { ...props });
 }
 
-// php_moodle_503/moodle-latest-503/moodle/public/theme/ntt/js/esm/node_modules/react-day-picker/dist/esm/components/Root.js
+// node_modules/react-day-picker/dist/esm/components/Root.js
 import React18 from "react";
 function Root(props) {
   const { rootRef, ...rest } = props;
   return React18.createElement("div", { ...rest, ref: rootRef });
 }
 
-// php_moodle_503/moodle-latest-503/moodle/public/theme/ntt/js/esm/node_modules/react-day-picker/dist/esm/components/Select.js
+// node_modules/react-day-picker/dist/esm/components/Select.js
 import React19 from "react";
 function Select(props) {
   return React19.createElement("select", { ...props });
 }
 
-// php_moodle_503/moodle-latest-503/moodle/public/theme/ntt/js/esm/node_modules/react-day-picker/dist/esm/components/Week.js
+// node_modules/react-day-picker/dist/esm/components/Week.js
 import React20 from "react";
 function Week(props) {
   const { week, ...trProps } = props;
   return React20.createElement("tr", { ...trProps });
 }
 
-// php_moodle_503/moodle-latest-503/moodle/public/theme/ntt/js/esm/node_modules/react-day-picker/dist/esm/components/Weekday.js
+// node_modules/react-day-picker/dist/esm/components/Weekday.js
 import React21 from "react";
 function Weekday(props) {
   return React21.createElement("th", { ...props });
 }
 
-// php_moodle_503/moodle-latest-503/moodle/public/theme/ntt/js/esm/node_modules/react-day-picker/dist/esm/components/Weekdays.js
+// node_modules/react-day-picker/dist/esm/components/Weekdays.js
 import React22 from "react";
 function Weekdays(props) {
   return React22.createElement(
@@ -2696,36 +2696,36 @@ function Weekdays(props) {
   );
 }
 
-// php_moodle_503/moodle-latest-503/moodle/public/theme/ntt/js/esm/node_modules/react-day-picker/dist/esm/components/WeekNumber.js
+// node_modules/react-day-picker/dist/esm/components/WeekNumber.js
 import React23 from "react";
 function WeekNumber(props) {
   const { week, ...thProps } = props;
   return React23.createElement("th", { ...thProps });
 }
 
-// php_moodle_503/moodle-latest-503/moodle/public/theme/ntt/js/esm/node_modules/react-day-picker/dist/esm/components/WeekNumberHeader.js
+// node_modules/react-day-picker/dist/esm/components/WeekNumberHeader.js
 import React24 from "react";
 function WeekNumberHeader(props) {
   return React24.createElement("th", { ...props });
 }
 
-// php_moodle_503/moodle-latest-503/moodle/public/theme/ntt/js/esm/node_modules/react-day-picker/dist/esm/components/Weeks.js
+// node_modules/react-day-picker/dist/esm/components/Weeks.js
 import React25 from "react";
 function Weeks(props) {
   return React25.createElement("tbody", { ...props });
 }
 
-// php_moodle_503/moodle-latest-503/moodle/public/theme/ntt/js/esm/node_modules/react-day-picker/dist/esm/components/YearsDropdown.js
+// node_modules/react-day-picker/dist/esm/components/YearsDropdown.js
 import React26 from "react";
 function YearsDropdown(props) {
   const { components } = useDayPicker();
   return React26.createElement(components.Dropdown, { ...props });
 }
 
-// php_moodle_503/moodle-latest-503/moodle/public/theme/ntt/js/esm/node_modules/react-day-picker/dist/esm/DayPicker.js
+// node_modules/react-day-picker/dist/esm/DayPicker.js
 import React27, { useCallback as useCallback2, useMemo, useRef as useRef2 } from "react";
 
-// php_moodle_503/moodle-latest-503/moodle/public/theme/ntt/js/esm/node_modules/react-day-picker/dist/esm/utils/rangeIncludesDate.js
+// node_modules/react-day-picker/dist/esm/utils/rangeIncludesDate.js
 function rangeIncludesDate(range, date, excludeEnds = false, dateLib = defaultDateLib) {
   let { from, to } = range;
   const { differenceInCalendarDays: differenceInCalendarDays2, isSameDay: isSameDay2 } = dateLib;
@@ -2746,7 +2746,7 @@ function rangeIncludesDate(range, date, excludeEnds = false, dateLib = defaultDa
   return false;
 }
 
-// php_moodle_503/moodle-latest-503/moodle/public/theme/ntt/js/esm/node_modules/react-day-picker/dist/esm/utils/typeguards.js
+// node_modules/react-day-picker/dist/esm/utils/typeguards.js
 function isDateInterval(matcher) {
   return Boolean(matcher && typeof matcher === "object" && "before" in matcher && "after" in matcher);
 }
@@ -2766,7 +2766,7 @@ function isDatesArray(value, dateLib) {
   return Array.isArray(value) && value.every(dateLib.isDate);
 }
 
-// php_moodle_503/moodle-latest-503/moodle/public/theme/ntt/js/esm/node_modules/react-day-picker/dist/esm/utils/dateMatchModifiers.js
+// node_modules/react-day-picker/dist/esm/utils/dateMatchModifiers.js
 function dateMatchModifiers(date, matchers, dateLib = defaultDateLib) {
   const matchersArr = !Array.isArray(matchers) ? [matchers] : matchers;
   const { isSameDay: isSameDay2, differenceInCalendarDays: differenceInCalendarDays2, isAfter: isAfter2 } = dateLib;
@@ -2814,7 +2814,7 @@ function dateMatchModifiers(date, matchers, dateLib = defaultDateLib) {
   });
 }
 
-// php_moodle_503/moodle-latest-503/moodle/public/theme/ntt/js/esm/node_modules/react-day-picker/dist/esm/helpers/createGetModifiers.js
+// node_modules/react-day-picker/dist/esm/helpers/createGetModifiers.js
 function createGetModifiers(days, props, navStart, navEnd, dateLib) {
   const { disabled, hidden, modifiers, showOutsideDays, broadcastCalendar, today } = props;
   const { isSameDay: isSameDay2, isSameMonth: isSameMonth2, startOfMonth: startOfMonth2, isBefore: isBefore2, endOfMonth: endOfMonth2, isAfter: isAfter2 } = dateLib;
@@ -2883,7 +2883,7 @@ function createGetModifiers(days, props, navStart, navEnd, dateLib) {
   };
 }
 
-// php_moodle_503/moodle-latest-503/moodle/public/theme/ntt/js/esm/node_modules/react-day-picker/dist/esm/helpers/getClassNamesForModifiers.js
+// node_modules/react-day-picker/dist/esm/helpers/getClassNamesForModifiers.js
 function getClassNamesForModifiers(modifiers, classNames, modifiersClassNames = {}) {
   const modifierClassNames = Object.entries(modifiers).filter(([, active]) => active === true).reduce((previousValue, [key]) => {
     if (modifiersClassNames[key]) {
@@ -2898,7 +2898,7 @@ function getClassNamesForModifiers(modifiers, classNames, modifiersClassNames = 
   return modifierClassNames;
 }
 
-// php_moodle_503/moodle-latest-503/moodle/public/theme/ntt/js/esm/node_modules/react-day-picker/dist/esm/helpers/getComponents.js
+// node_modules/react-day-picker/dist/esm/helpers/getComponents.js
 function getComponents(customComponents) {
   return {
     ...custom_components_exports,
@@ -2906,7 +2906,7 @@ function getComponents(customComponents) {
   };
 }
 
-// php_moodle_503/moodle-latest-503/moodle/public/theme/ntt/js/esm/node_modules/react-day-picker/dist/esm/helpers/getDataAttributes.js
+// node_modules/react-day-picker/dist/esm/helpers/getDataAttributes.js
 function getDataAttributes(props) {
   const dataAttributes = {
     "data-mode": props.mode ?? void 0,
@@ -2924,7 +2924,7 @@ function getDataAttributes(props) {
   return dataAttributes;
 }
 
-// php_moodle_503/moodle-latest-503/moodle/public/theme/ntt/js/esm/node_modules/react-day-picker/dist/esm/helpers/getDefaultClassNames.js
+// node_modules/react-day-picker/dist/esm/helpers/getDefaultClassNames.js
 function getDefaultClassNames() {
   const classNames = {};
   for (const key in UI) {
@@ -2942,7 +2942,7 @@ function getDefaultClassNames() {
   return classNames;
 }
 
-// php_moodle_503/moodle-latest-503/moodle/public/theme/ntt/js/esm/node_modules/react-day-picker/dist/esm/formatters/index.js
+// node_modules/react-day-picker/dist/esm/formatters/index.js
 var formatters_exports = {};
 __export(formatters_exports, {
   formatCaption: () => formatCaption,
@@ -2956,29 +2956,29 @@ __export(formatters_exports, {
   formatYearDropdown: () => formatYearDropdown
 });
 
-// php_moodle_503/moodle-latest-503/moodle/public/theme/ntt/js/esm/node_modules/react-day-picker/dist/esm/formatters/formatCaption.js
+// node_modules/react-day-picker/dist/esm/formatters/formatCaption.js
 function formatCaption(month, options, dateLib) {
   const lib = dateLib ?? new DateLib(options);
   return lib.formatMonthYear(month);
 }
 var formatMonthCaption = formatCaption;
 
-// php_moodle_503/moodle-latest-503/moodle/public/theme/ntt/js/esm/node_modules/react-day-picker/dist/esm/formatters/formatDay.js
+// node_modules/react-day-picker/dist/esm/formatters/formatDay.js
 function formatDay(date, options, dateLib) {
   return (dateLib ?? new DateLib(options)).format(date, "d");
 }
 
-// php_moodle_503/moodle-latest-503/moodle/public/theme/ntt/js/esm/node_modules/react-day-picker/dist/esm/formatters/formatMonthDropdown.js
+// node_modules/react-day-picker/dist/esm/formatters/formatMonthDropdown.js
 function formatMonthDropdown(month, dateLib = defaultDateLib) {
   return dateLib.format(month, "LLLL");
 }
 
-// php_moodle_503/moodle-latest-503/moodle/public/theme/ntt/js/esm/node_modules/react-day-picker/dist/esm/formatters/formatWeekdayName.js
+// node_modules/react-day-picker/dist/esm/formatters/formatWeekdayName.js
 function formatWeekdayName(weekday, options, dateLib) {
   return (dateLib ?? new DateLib(options)).format(weekday, "cccccc");
 }
 
-// php_moodle_503/moodle-latest-503/moodle/public/theme/ntt/js/esm/node_modules/react-day-picker/dist/esm/formatters/formatWeekNumber.js
+// node_modules/react-day-picker/dist/esm/formatters/formatWeekNumber.js
 function formatWeekNumber(weekNumber, dateLib = defaultDateLib) {
   if (weekNumber < 10) {
     return dateLib.formatNumber(`0${weekNumber.toLocaleString()}`);
@@ -2986,18 +2986,18 @@ function formatWeekNumber(weekNumber, dateLib = defaultDateLib) {
   return dateLib.formatNumber(`${weekNumber.toLocaleString()}`);
 }
 
-// php_moodle_503/moodle-latest-503/moodle/public/theme/ntt/js/esm/node_modules/react-day-picker/dist/esm/formatters/formatWeekNumberHeader.js
+// node_modules/react-day-picker/dist/esm/formatters/formatWeekNumberHeader.js
 function formatWeekNumberHeader() {
   return ``;
 }
 
-// php_moodle_503/moodle-latest-503/moodle/public/theme/ntt/js/esm/node_modules/react-day-picker/dist/esm/formatters/formatYearDropdown.js
+// node_modules/react-day-picker/dist/esm/formatters/formatYearDropdown.js
 function formatYearDropdown(year, dateLib = defaultDateLib) {
   return dateLib.format(year, "yyyy");
 }
 var formatYearCaption = formatYearDropdown;
 
-// php_moodle_503/moodle-latest-503/moodle/public/theme/ntt/js/esm/node_modules/react-day-picker/dist/esm/helpers/getFormatters.js
+// node_modules/react-day-picker/dist/esm/helpers/getFormatters.js
 function getFormatters(customFormatters) {
   if (customFormatters?.formatMonthCaption && !customFormatters.formatCaption) {
     customFormatters.formatCaption = customFormatters.formatMonthCaption;
@@ -3011,7 +3011,7 @@ function getFormatters(customFormatters) {
   };
 }
 
-// php_moodle_503/moodle-latest-503/moodle/public/theme/ntt/js/esm/node_modules/react-day-picker/dist/esm/helpers/getMonthOptions.js
+// node_modules/react-day-picker/dist/esm/helpers/getMonthOptions.js
 function getMonthOptions(displayMonth, navStart, navEnd, formatters2, dateLib) {
   const { startOfMonth: startOfMonth2, startOfYear: startOfYear2, endOfYear: endOfYear2, eachMonthOfInterval: eachMonthOfInterval2, getMonth: getMonth2 } = dateLib;
   const months = eachMonthOfInterval2({
@@ -3027,7 +3027,7 @@ function getMonthOptions(displayMonth, navStart, navEnd, formatters2, dateLib) {
   return options;
 }
 
-// php_moodle_503/moodle-latest-503/moodle/public/theme/ntt/js/esm/node_modules/react-day-picker/dist/esm/helpers/getStyleForModifiers.js
+// node_modules/react-day-picker/dist/esm/helpers/getStyleForModifiers.js
 function getStyleForModifiers(dayModifiers, styles = {}, modifiersStyles = {}) {
   let style = { ...styles?.[UI.Day] };
   Object.entries(dayModifiers).filter(([, active]) => active === true).forEach(([modifier]) => {
@@ -3039,7 +3039,7 @@ function getStyleForModifiers(dayModifiers, styles = {}, modifiersStyles = {}) {
   return style;
 }
 
-// php_moodle_503/moodle-latest-503/moodle/public/theme/ntt/js/esm/node_modules/react-day-picker/dist/esm/helpers/getWeekdays.js
+// node_modules/react-day-picker/dist/esm/helpers/getWeekdays.js
 function getWeekdays(dateLib, ISOWeek, broadcastCalendar) {
   const today = dateLib.today();
   const start = broadcastCalendar ? dateLib.startOfBroadcastWeek(today, dateLib) : ISOWeek ? dateLib.startOfISOWeek(today) : dateLib.startOfWeek(today);
@@ -3051,7 +3051,7 @@ function getWeekdays(dateLib, ISOWeek, broadcastCalendar) {
   return days;
 }
 
-// php_moodle_503/moodle-latest-503/moodle/public/theme/ntt/js/esm/node_modules/react-day-picker/dist/esm/helpers/getYearOptions.js
+// node_modules/react-day-picker/dist/esm/helpers/getYearOptions.js
 function getYearOptions(navStart, navEnd, formatters2, dateLib, reverse = false) {
   if (!navStart)
     return void 0;
@@ -3073,7 +3073,7 @@ function getYearOptions(navStart, navEnd, formatters2, dateLib, reverse = false)
   });
 }
 
-// php_moodle_503/moodle-latest-503/moodle/public/theme/ntt/js/esm/node_modules/react-day-picker/dist/esm/labels/index.js
+// node_modules/react-day-picker/dist/esm/labels/index.js
 var labels_exports = {};
 __export(labels_exports, {
   labelCaption: () => labelCaption,
@@ -3091,7 +3091,7 @@ __export(labels_exports, {
   labelYearDropdown: () => labelYearDropdown
 });
 
-// php_moodle_503/moodle-latest-503/moodle/public/theme/ntt/js/esm/node_modules/react-day-picker/dist/esm/labels/labelDayButton.js
+// node_modules/react-day-picker/dist/esm/labels/labelDayButton.js
 function labelDayButton(date, modifiers, options, dateLib) {
   let label = (dateLib ?? new DateLib(options)).format(date, "PPPP");
   if (modifiers.today)
@@ -3102,14 +3102,14 @@ function labelDayButton(date, modifiers, options, dateLib) {
 }
 var labelDay = labelDayButton;
 
-// php_moodle_503/moodle-latest-503/moodle/public/theme/ntt/js/esm/node_modules/react-day-picker/dist/esm/labels/labelGrid.js
+// node_modules/react-day-picker/dist/esm/labels/labelGrid.js
 function labelGrid(date, options, dateLib) {
   const lib = dateLib ?? new DateLib(options);
   return lib.formatMonthYear(date);
 }
 var labelCaption = labelGrid;
 
-// php_moodle_503/moodle-latest-503/moodle/public/theme/ntt/js/esm/node_modules/react-day-picker/dist/esm/labels/labelGridcell.js
+// node_modules/react-day-picker/dist/esm/labels/labelGridcell.js
 function labelGridcell(date, modifiers, options, dateLib) {
   let label = (dateLib ?? new DateLib(options)).format(date, "PPPP");
   if (modifiers?.today) {
@@ -3118,47 +3118,47 @@ function labelGridcell(date, modifiers, options, dateLib) {
   return label;
 }
 
-// php_moodle_503/moodle-latest-503/moodle/public/theme/ntt/js/esm/node_modules/react-day-picker/dist/esm/labels/labelMonthDropdown.js
+// node_modules/react-day-picker/dist/esm/labels/labelMonthDropdown.js
 function labelMonthDropdown(_options) {
   return "Choose the Month";
 }
 
-// php_moodle_503/moodle-latest-503/moodle/public/theme/ntt/js/esm/node_modules/react-day-picker/dist/esm/labels/labelNav.js
+// node_modules/react-day-picker/dist/esm/labels/labelNav.js
 function labelNav() {
   return "";
 }
 
-// php_moodle_503/moodle-latest-503/moodle/public/theme/ntt/js/esm/node_modules/react-day-picker/dist/esm/labels/labelNext.js
+// node_modules/react-day-picker/dist/esm/labels/labelNext.js
 function labelNext(_month) {
   return "Go to the Next Month";
 }
 
-// php_moodle_503/moodle-latest-503/moodle/public/theme/ntt/js/esm/node_modules/react-day-picker/dist/esm/labels/labelPrevious.js
+// node_modules/react-day-picker/dist/esm/labels/labelPrevious.js
 function labelPrevious(_month) {
   return "Go to the Previous Month";
 }
 
-// php_moodle_503/moodle-latest-503/moodle/public/theme/ntt/js/esm/node_modules/react-day-picker/dist/esm/labels/labelWeekday.js
+// node_modules/react-day-picker/dist/esm/labels/labelWeekday.js
 function labelWeekday(date, options, dateLib) {
   return (dateLib ?? new DateLib(options)).format(date, "cccc");
 }
 
-// php_moodle_503/moodle-latest-503/moodle/public/theme/ntt/js/esm/node_modules/react-day-picker/dist/esm/labels/labelWeekNumber.js
+// node_modules/react-day-picker/dist/esm/labels/labelWeekNumber.js
 function labelWeekNumber(weekNumber, _options) {
   return `Week ${weekNumber}`;
 }
 
-// php_moodle_503/moodle-latest-503/moodle/public/theme/ntt/js/esm/node_modules/react-day-picker/dist/esm/labels/labelWeekNumberHeader.js
+// node_modules/react-day-picker/dist/esm/labels/labelWeekNumberHeader.js
 function labelWeekNumberHeader(_options) {
   return "Week Number";
 }
 
-// php_moodle_503/moodle-latest-503/moodle/public/theme/ntt/js/esm/node_modules/react-day-picker/dist/esm/labels/labelYearDropdown.js
+// node_modules/react-day-picker/dist/esm/labels/labelYearDropdown.js
 function labelYearDropdown(_options) {
   return "Choose the Year";
 }
 
-// php_moodle_503/moodle-latest-503/moodle/public/theme/ntt/js/esm/node_modules/react-day-picker/dist/esm/useAnimation.js
+// node_modules/react-day-picker/dist/esm/useAnimation.js
 import { useLayoutEffect, useRef } from "react";
 var asHtmlElement = (element) => {
   if (element instanceof HTMLElement)
@@ -3286,10 +3286,10 @@ function useAnimation(rootElRef, enabled, { classNames, months, focused, dateLib
   });
 }
 
-// php_moodle_503/moodle-latest-503/moodle/public/theme/ntt/js/esm/node_modules/react-day-picker/dist/esm/useCalendar.js
+// node_modules/react-day-picker/dist/esm/useCalendar.js
 import { useEffect } from "react";
 
-// php_moodle_503/moodle-latest-503/moodle/public/theme/ntt/js/esm/node_modules/react-day-picker/dist/esm/helpers/getDates.js
+// node_modules/react-day-picker/dist/esm/helpers/getDates.js
 function getDates(displayMonths, maxDate, props, dateLib) {
   const firstMonth = displayMonths[0];
   const lastMonth = displayMonths[displayMonths.length - 1];
@@ -3319,7 +3319,7 @@ function getDates(displayMonths, maxDate, props, dateLib) {
   return dates;
 }
 
-// php_moodle_503/moodle-latest-503/moodle/public/theme/ntt/js/esm/node_modules/react-day-picker/dist/esm/helpers/getDays.js
+// node_modules/react-day-picker/dist/esm/helpers/getDays.js
 function getDays(calendarMonths) {
   const initialDays = [];
   return calendarMonths.reduce((days, month) => {
@@ -3330,7 +3330,7 @@ function getDays(calendarMonths) {
   }, initialDays.slice());
 }
 
-// php_moodle_503/moodle-latest-503/moodle/public/theme/ntt/js/esm/node_modules/react-day-picker/dist/esm/helpers/getDisplayMonths.js
+// node_modules/react-day-picker/dist/esm/helpers/getDisplayMonths.js
 function getDisplayMonths(firstDisplayedMonth, calendarEndMonth, props, dateLib) {
   const { numberOfMonths = 1 } = props;
   const months = [];
@@ -3344,7 +3344,7 @@ function getDisplayMonths(firstDisplayedMonth, calendarEndMonth, props, dateLib)
   return months;
 }
 
-// php_moodle_503/moodle-latest-503/moodle/public/theme/ntt/js/esm/node_modules/react-day-picker/dist/esm/helpers/getInitialMonth.js
+// node_modules/react-day-picker/dist/esm/helpers/getInitialMonth.js
 function getInitialMonth(props, navStart, navEnd, dateLib) {
   const { month, defaultMonth, today = dateLib.today(), numberOfMonths = 1 } = props;
   let initialMonth = month || defaultMonth || today;
@@ -3359,7 +3359,7 @@ function getInitialMonth(props, navStart, navEnd, dateLib) {
   return startOfMonth2(initialMonth);
 }
 
-// php_moodle_503/moodle-latest-503/moodle/public/theme/ntt/js/esm/node_modules/react-day-picker/dist/esm/helpers/getMonths.js
+// node_modules/react-day-picker/dist/esm/helpers/getMonths.js
 function getMonths(displayMonths, dates, props, dateLib) {
   const { addDays: addDays2, endOfBroadcastWeek: endOfBroadcastWeek2, endOfISOWeek: endOfISOWeek2, endOfMonth: endOfMonth2, endOfWeek: endOfWeek2, getISOWeek: getISOWeek2, getWeek: getWeek2, startOfBroadcastWeek: startOfBroadcastWeek2, startOfISOWeek: startOfISOWeek2, startOfWeek: startOfWeek2 } = dateLib;
   const dayPickerMonths = displayMonths.reduce((months, month) => {
@@ -3398,7 +3398,7 @@ function getMonths(displayMonths, dates, props, dateLib) {
   }
 }
 
-// php_moodle_503/moodle-latest-503/moodle/public/theme/ntt/js/esm/node_modules/react-day-picker/dist/esm/helpers/getNavMonth.js
+// node_modules/react-day-picker/dist/esm/helpers/getNavMonth.js
 function getNavMonths(props, dateLib) {
   let { startMonth, endMonth } = props;
   const { startOfYear: startOfYear2, startOfDay: startOfDay2, startOfMonth: startOfMonth2, endOfMonth: endOfMonth2, addYears: addYears2, endOfYear: endOfYear2, newDate, today } = dateLib;
@@ -3436,7 +3436,7 @@ function getNavMonths(props, dateLib) {
   ];
 }
 
-// php_moodle_503/moodle-latest-503/moodle/public/theme/ntt/js/esm/node_modules/react-day-picker/dist/esm/helpers/getNextMonth.js
+// node_modules/react-day-picker/dist/esm/helpers/getNextMonth.js
 function getNextMonth(firstDisplayedMonth, calendarEndMonth, options, dateLib) {
   if (options.disableNavigation) {
     return void 0;
@@ -3455,7 +3455,7 @@ function getNextMonth(firstDisplayedMonth, calendarEndMonth, options, dateLib) {
   return addMonths2(month, offset);
 }
 
-// php_moodle_503/moodle-latest-503/moodle/public/theme/ntt/js/esm/node_modules/react-day-picker/dist/esm/helpers/getPreviousMonth.js
+// node_modules/react-day-picker/dist/esm/helpers/getPreviousMonth.js
 function getPreviousMonth(firstDisplayedMonth, calendarStartMonth, options, dateLib) {
   if (options.disableNavigation) {
     return void 0;
@@ -3474,7 +3474,7 @@ function getPreviousMonth(firstDisplayedMonth, calendarStartMonth, options, date
   return addMonths2(month, -offset);
 }
 
-// php_moodle_503/moodle-latest-503/moodle/public/theme/ntt/js/esm/node_modules/react-day-picker/dist/esm/helpers/getWeeks.js
+// node_modules/react-day-picker/dist/esm/helpers/getWeeks.js
 function getWeeks(months) {
   const initialWeeks = [];
   return months.reduce((weeks, month) => {
@@ -3482,7 +3482,7 @@ function getWeeks(months) {
   }, initialWeeks.slice());
 }
 
-// php_moodle_503/moodle-latest-503/moodle/public/theme/ntt/js/esm/node_modules/react-day-picker/dist/esm/helpers/useControlledValue.js
+// node_modules/react-day-picker/dist/esm/helpers/useControlledValue.js
 import { useState } from "react";
 function useControlledValue(defaultValue, controlledValue) {
   const [uncontrolledValue, setValue] = useState(defaultValue);
@@ -3490,7 +3490,7 @@ function useControlledValue(defaultValue, controlledValue) {
   return [value, setValue];
 }
 
-// php_moodle_503/moodle-latest-503/moodle/public/theme/ntt/js/esm/node_modules/react-day-picker/dist/esm/useCalendar.js
+// node_modules/react-day-picker/dist/esm/useCalendar.js
 function useCalendar(props, dateLib) {
   const [navStart, navEnd] = getNavMonths(props, dateLib);
   const { startOfMonth: startOfMonth2, endOfMonth: endOfMonth2 } = dateLib;
@@ -3547,10 +3547,10 @@ function useCalendar(props, dateLib) {
   return calendar;
 }
 
-// php_moodle_503/moodle-latest-503/moodle/public/theme/ntt/js/esm/node_modules/react-day-picker/dist/esm/useFocus.js
+// node_modules/react-day-picker/dist/esm/useFocus.js
 import { useState as useState2 } from "react";
 
-// php_moodle_503/moodle-latest-503/moodle/public/theme/ntt/js/esm/node_modules/react-day-picker/dist/esm/helpers/calculateFocusTarget.js
+// node_modules/react-day-picker/dist/esm/helpers/calculateFocusTarget.js
 var FocusTargetPriority;
 (function(FocusTargetPriority2) {
   FocusTargetPriority2[FocusTargetPriority2["Today"] = 0] = "Today";
@@ -3588,7 +3588,7 @@ function calculateFocusTarget(days, getModifiers, isSelected, lastFocused) {
   return focusTarget;
 }
 
-// php_moodle_503/moodle-latest-503/moodle/public/theme/ntt/js/esm/node_modules/react-day-picker/dist/esm/helpers/getFocusableDate.js
+// node_modules/react-day-picker/dist/esm/helpers/getFocusableDate.js
 function getFocusableDate(moveBy, moveDir, refDate, navStart, navEnd, props, dateLib) {
   const { ISOWeek, broadcastCalendar } = props;
   const { addDays: addDays2, addMonths: addMonths2, addWeeks: addWeeks2, addYears: addYears2, endOfBroadcastWeek: endOfBroadcastWeek2, endOfISOWeek: endOfISOWeek2, endOfWeek: endOfWeek2, max: max2, min: min2, startOfBroadcastWeek: startOfBroadcastWeek2, startOfISOWeek: startOfISOWeek2, startOfWeek: startOfWeek2 } = dateLib;
@@ -3609,7 +3609,7 @@ function getFocusableDate(moveBy, moveDir, refDate, navStart, navEnd, props, dat
   return focusableDate;
 }
 
-// php_moodle_503/moodle-latest-503/moodle/public/theme/ntt/js/esm/node_modules/react-day-picker/dist/esm/helpers/getNextFocus.js
+// node_modules/react-day-picker/dist/esm/helpers/getNextFocus.js
 function getNextFocus(moveBy, moveDir, refDay, calendarStartMonth, calendarEndMonth, props, dateLib, attempt = 0) {
   if (attempt > 365) {
     return void 0;
@@ -3625,7 +3625,7 @@ function getNextFocus(moveBy, moveDir, refDay, calendarStartMonth, calendarEndMo
   return getNextFocus(moveBy, moveDir, focusDay, calendarStartMonth, calendarEndMonth, props, dateLib, attempt + 1);
 }
 
-// php_moodle_503/moodle-latest-503/moodle/public/theme/ntt/js/esm/node_modules/react-day-picker/dist/esm/useFocus.js
+// node_modules/react-day-picker/dist/esm/useFocus.js
 function useFocus(props, calendar, getModifiers, isSelected, dateLib) {
   const { autoFocus } = props;
   const [lastFocused, setLastFocused] = useState2();
@@ -3663,7 +3663,7 @@ function useFocus(props, calendar, getModifiers, isSelected, dateLib) {
   return useFocus2;
 }
 
-// php_moodle_503/moodle-latest-503/moodle/public/theme/ntt/js/esm/node_modules/react-day-picker/dist/esm/selection/useMulti.js
+// node_modules/react-day-picker/dist/esm/selection/useMulti.js
 function useMulti(props, dateLib) {
   const { selected: initiallySelected, required, onSelect } = props;
   const [internallySelected, setSelected] = useControlledValue(initiallySelected, onSelect ? initiallySelected : void 0);
@@ -3703,7 +3703,7 @@ function useMulti(props, dateLib) {
   };
 }
 
-// php_moodle_503/moodle-latest-503/moodle/public/theme/ntt/js/esm/node_modules/react-day-picker/dist/esm/utils/addToRange.js
+// node_modules/react-day-picker/dist/esm/utils/addToRange.js
 function addToRange(date, initialRange, min2 = 0, max2 = 0, required = false, dateLib = defaultDateLib) {
   const { from, to } = initialRange || {};
   const { isSameDay: isSameDay2, isAfter: isAfter2, isBefore: isBefore2 } = dateLib;
@@ -3756,7 +3756,7 @@ function addToRange(date, initialRange, min2 = 0, max2 = 0, required = false, da
   return range;
 }
 
-// php_moodle_503/moodle-latest-503/moodle/public/theme/ntt/js/esm/node_modules/react-day-picker/dist/esm/utils/rangeContainsDayOfWeek.js
+// node_modules/react-day-picker/dist/esm/utils/rangeContainsDayOfWeek.js
 function rangeContainsDayOfWeek(range, dayOfWeek, dateLib = defaultDateLib) {
   const dayOfWeekArr = !Array.isArray(dayOfWeek) ? [dayOfWeek] : dayOfWeek;
   let date = range.from;
@@ -3771,12 +3771,12 @@ function rangeContainsDayOfWeek(range, dayOfWeek, dateLib = defaultDateLib) {
   return false;
 }
 
-// php_moodle_503/moodle-latest-503/moodle/public/theme/ntt/js/esm/node_modules/react-day-picker/dist/esm/utils/rangeOverlaps.js
+// node_modules/react-day-picker/dist/esm/utils/rangeOverlaps.js
 function rangeOverlaps(rangeLeft, rangeRight, dateLib = defaultDateLib) {
   return rangeIncludesDate(rangeLeft, rangeRight.from, false, dateLib) || rangeIncludesDate(rangeLeft, rangeRight.to, false, dateLib) || rangeIncludesDate(rangeRight, rangeLeft.from, false, dateLib) || rangeIncludesDate(rangeRight, rangeLeft.to, false, dateLib);
 }
 
-// php_moodle_503/moodle-latest-503/moodle/public/theme/ntt/js/esm/node_modules/react-day-picker/dist/esm/utils/rangeContainsModifiers.js
+// node_modules/react-day-picker/dist/esm/utils/rangeContainsModifiers.js
 function rangeContainsModifiers(range, modifiers, dateLib = defaultDateLib) {
   const matchers = Array.isArray(modifiers) ? modifiers : [modifiers];
   const nonFunctionMatchers = matchers.filter((matcher) => typeof matcher !== "function");
@@ -3830,7 +3830,7 @@ function rangeContainsModifiers(range, modifiers, dateLib = defaultDateLib) {
   return false;
 }
 
-// php_moodle_503/moodle-latest-503/moodle/public/theme/ntt/js/esm/node_modules/react-day-picker/dist/esm/selection/useRange.js
+// node_modules/react-day-picker/dist/esm/selection/useRange.js
 function useRange(props, dateLib) {
   const { disabled, excludeDisabled, selected: initiallySelected, required, onSelect } = props;
   const [internallySelected, setSelected] = useControlledValue(initiallySelected, onSelect ? initiallySelected : void 0);
@@ -3858,7 +3858,7 @@ function useRange(props, dateLib) {
   };
 }
 
-// php_moodle_503/moodle-latest-503/moodle/public/theme/ntt/js/esm/node_modules/react-day-picker/dist/esm/selection/useSingle.js
+// node_modules/react-day-picker/dist/esm/selection/useSingle.js
 function useSingle(props, dateLib) {
   const { selected: initiallySelected, required, onSelect } = props;
   const [internallySelected, setSelected] = useControlledValue(initiallySelected, onSelect ? initiallySelected : void 0);
@@ -3889,7 +3889,7 @@ function useSingle(props, dateLib) {
   };
 }
 
-// php_moodle_503/moodle-latest-503/moodle/public/theme/ntt/js/esm/node_modules/react-day-picker/dist/esm/useSelection.js
+// node_modules/react-day-picker/dist/esm/useSelection.js
 function useSelection(props, dateLib) {
   const single = useSingle(props, dateLib);
   const multi = useMulti(props, dateLib);
@@ -3906,7 +3906,7 @@ function useSelection(props, dateLib) {
   }
 }
 
-// php_moodle_503/moodle-latest-503/moodle/public/theme/ntt/js/esm/node_modules/react-day-picker/dist/esm/DayPicker.js
+// node_modules/react-day-picker/dist/esm/DayPicker.js
 function DayPicker(initialProps) {
   let props = initialProps;
   if (props.timeZone) {
@@ -4185,7 +4185,7 @@ function DayPicker(initialProps) {
   );
 }
 
-// php_moodle_503/moodle-latest-503/moodle/public/theme/ntt/js/esm/node_modules/date-fns/locale/vi/_lib/formatDistance.js
+// node_modules/date-fns/locale/vi/_lib/formatDistance.js
 var formatDistanceLocale2 = {
   lessThanXSeconds: {
     one: "d\u01B0\u1EDBi 1 gi\xE2y",
@@ -4269,7 +4269,7 @@ var formatDistance2 = (token, count, options) => {
   return result;
 };
 
-// php_moodle_503/moodle-latest-503/moodle/public/theme/ntt/js/esm/node_modules/date-fns/locale/vi/_lib/formatLong.js
+// node_modules/date-fns/locale/vi/_lib/formatLong.js
 var dateFormats2 = {
   // thứ Sáu, ngày 25 tháng 08 năm 2017
   full: "EEEE, 'ng\xE0y' d MMMM 'n\u0103m' y",
@@ -4309,7 +4309,7 @@ var formatLong2 = {
   })
 };
 
-// php_moodle_503/moodle-latest-503/moodle/public/theme/ntt/js/esm/node_modules/date-fns/locale/vi/_lib/formatRelative.js
+// node_modules/date-fns/locale/vi/_lib/formatRelative.js
 var formatRelativeLocale2 = {
   lastWeek: "eeee 'tu\u1EA7n tr\u01B0\u1EDBc v\xE0o l\xFAc' p",
   yesterday: "'h\xF4m qua v\xE0o l\xFAc' p",
@@ -4320,7 +4320,7 @@ var formatRelativeLocale2 = {
 };
 var formatRelative2 = (token, _date, _baseDate, _options) => formatRelativeLocale2[token];
 
-// php_moodle_503/moodle-latest-503/moodle/public/theme/ntt/js/esm/node_modules/date-fns/locale/vi/_lib/localize.js
+// node_modules/date-fns/locale/vi/_lib/localize.js
 var eraValues2 = {
   narrow: ["TCN", "SCN"],
   abbreviated: ["tr\u01B0\u1EDBc CN", "sau CN"],
@@ -4573,7 +4573,7 @@ var localize2 = {
   })
 };
 
-// php_moodle_503/moodle-latest-503/moodle/public/theme/ntt/js/esm/node_modules/date-fns/locale/vi/_lib/match.js
+// node_modules/date-fns/locale/vi/_lib/match.js
 var matchOrdinalNumberPattern2 = /^(\d+)/i;
 var parseOrdinalNumberPattern2 = /\d+/i;
 var matchEraPatterns2 = {
@@ -4713,7 +4713,7 @@ var match2 = {
   })
 };
 
-// php_moodle_503/moodle-latest-503/moodle/public/theme/ntt/js/esm/node_modules/date-fns/locale/vi.js
+// node_modules/date-fns/locale/vi.js
 var vi = {
   code: "vi",
   formatDistance: formatDistance2,
@@ -4727,7 +4727,7 @@ var vi = {
   }
 };
 
-// php_moodle_503/moodle-latest-503/moodle/public/theme/ntt/js/esm/src/CalendarQuickView.tsx
+// src/CalendarQuickView.tsx
 import { jsxDEV } from "react/jsx-dev-runtime";
 function readMonth(root) {
   const wrapper = root.querySelector('.calendarwrapper[data-view="month"]');
@@ -4742,7 +4742,19 @@ function readMonth(root) {
   const stamp = Number(first.dataset.dayTimestamp) * 1e3;
   if (!Number.isFinite(stamp) || Math.abs(stamp - Date.UTC(year, month - 1, 1)) > 864e5) return null;
   if (!days.every((day, i) => Number(day.dataset.day) === i + 1 && Array.from(day.parentElement.children).indexOf(day) === (firstColumn + i) % 7)) return null;
-  return { year, month, weekStartsOn, eventDays: days.filter((d) => d.classList.contains("hasevent")).map((d) => Number(d.dataset.day)) };
+  const hasVisibleEvent = (day) => {
+    if (!day.classList.contains("hasevent")) return false;
+    const items = Array.from(day.querySelectorAll('li[data-region="event-item"]'));
+    return items.some((item) => item.dataset.eventFiltered !== "true") || Boolean(day.querySelector("li.events-underway")) || items.length === 0;
+  };
+  const today = days.find((day) => day.classList.contains("today"));
+  return {
+    year,
+    month,
+    weekStartsOn,
+    eventDays: days.filter(hasVisibleEvent).map((d) => Number(d.dataset.day)),
+    today: today ? Number(today.dataset.day) : void 0
+  };
 }
 function CalendarQuickView() {
   const anchor = useRef3(null);
@@ -4755,13 +4767,13 @@ function CalendarQuickView() {
     const observer = new MutationObserver((records) => {
       if (records.some((r) => !anchor.current?.contains(r.target))) update();
     });
-    observer.observe(root, { childList: true, subtree: true, attributes: true, attributeFilter: ["class", "data-month", "data-year"] });
+    observer.observe(root, { childList: true, subtree: true, attributes: true, attributeFilter: ["class", "data-month", "data-year", "data-event-filtered"] });
     update();
     return () => observer.disconnect();
   }, []);
   if (!month) return /* @__PURE__ */ jsxDEV("div", { ref: anchor }, void 0, false, {
-    fileName: "php_moodle_503/moodle-latest-503/moodle/public/theme/ntt/js/esm/src/CalendarQuickView.tsx",
-    lineNumber: 42,
+    fileName: "src/CalendarQuickView.tsx",
+    lineNumber: 51,
     columnNumber: 24
   }, this);
   const island = anchor.current?.closest(".ntt-calendar-island");
@@ -4769,6 +4781,8 @@ function CalendarQuickView() {
   const hint = island?.dataset.hint || "";
   const toggle = island?.dataset.toggle || title;
   const locale = document.documentElement.lang.toLowerCase().startsWith("vi") ? vi : enUS;
+  const today = month.today ? new Date(month.year, month.month - 1, month.today) : /* @__PURE__ */ new Date(0);
+  if (!month.today) today.setFullYear(1, 0, 1);
   const choose = (date) => {
     const root = anchor.current?.closest('[data-template="core_calendar/month_detailed"]');
     const cell = root?.querySelector(`.calendarwrapper td[data-region="day"][data-day="${date.getDate()}"]`);
@@ -4781,20 +4795,21 @@ function CalendarQuickView() {
   };
   return /* @__PURE__ */ jsxDEV("div", { ref: anchor, className: "ntt-calendar-quick", children: [
     /* @__PURE__ */ jsxDEV("button", { className: "btn btn-outline-primary", type: "button", "aria-expanded": open, "aria-label": toggle, onClick: () => setOpen(!open), children: title }, void 0, false, {
-      fileName: "php_moodle_503/moodle-latest-503/moodle/public/theme/ntt/js/esm/src/CalendarQuickView.tsx",
-      lineNumber: 59,
+      fileName: "src/CalendarQuickView.tsx",
+      lineNumber: 71,
       columnNumber: 9
     }, this),
     open && /* @__PURE__ */ jsxDEV("div", { className: "ntt-calendar-quick-panel", children: [
       /* @__PURE__ */ jsxDEV("p", { children: hint }, void 0, false, {
-        fileName: "php_moodle_503/moodle-latest-503/moodle/public/theme/ntt/js/esm/src/CalendarQuickView.tsx",
-        lineNumber: 61,
+        fileName: "src/CalendarQuickView.tsx",
+        lineNumber: 73,
         columnNumber: 13
       }, this),
       /* @__PURE__ */ jsxDEV(
         DayPicker,
         {
           month: new Date(month.year, month.month - 1, 1),
+          today,
           disableNavigation: true,
           locale,
           weekStartsOn: month.weekStartsOn,
@@ -4805,20 +4820,20 @@ function CalendarQuickView() {
         void 0,
         false,
         {
-          fileName: "php_moodle_503/moodle-latest-503/moodle/public/theme/ntt/js/esm/src/CalendarQuickView.tsx",
-          lineNumber: 62,
+          fileName: "src/CalendarQuickView.tsx",
+          lineNumber: 74,
           columnNumber: 13
         },
         this
       )
     ] }, void 0, true, {
-      fileName: "php_moodle_503/moodle-latest-503/moodle/public/theme/ntt/js/esm/src/CalendarQuickView.tsx",
-      lineNumber: 60,
+      fileName: "src/CalendarQuickView.tsx",
+      lineNumber: 72,
       columnNumber: 18
     }, this)
   ] }, void 0, true, {
-    fileName: "php_moodle_503/moodle-latest-503/moodle/public/theme/ntt/js/esm/src/CalendarQuickView.tsx",
-    lineNumber: 58,
+    fileName: "src/CalendarQuickView.tsx",
+    lineNumber: 70,
     columnNumber: 12
   }, this);
 }

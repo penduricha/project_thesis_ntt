@@ -23,7 +23,7 @@ const imports = {react:'/react.js', 'react/jsx-runtime':'/jsx.js', 'react/jsx-de
     '@moodle/lms/core/profiler':'/profiler.js', '@moodle/lms/core/pending':'/pending.js', '@moodle/lms/theme_ntt/CalendarQuickView':'/calendar.js'};
 const html = `<!doctype html><html lang="en"><head><meta name="viewport" content="width=device-width,initial-scale=1"><script type="importmap">${JSON.stringify({imports})}</script><script>window.M={cfg:{jsrev:${dev ? -1 : 1}},util:{js_pending(){},js_complete(){}}}</script></head>
 <body id="page-calendar-view"><div data-template="core_calendar/month_detailed"><div class="ntt-calendar-island" data-title="Month overview" data-toggle="Show overview" data-hint="Select a date"><div data-react-component="@moodle/lms/theme_ntt/CalendarQuickView"></div></div><div class="calendarwrapper" data-view="month" data-year="2026" data-month="12"><table class="calendarmonth"><tbody></tbody></table></div></div>
-<script>window.drawMonth=(year,month)=>{const wrapper=document.querySelector('.calendarwrapper');wrapper.dataset.year=year;wrapper.dataset.month=month;let html='',start=(new Date(Date.UTC(year,month-1,1)).getUTCDay()+6)%7,n=new Date(Date.UTC(year,month,0)).getUTCDate();for(let i=0;i<42;i++){if(i%7===0) html+='<tr>';const d=i-start+1;html+=d>0&&d<=n?'<td class="'+(d===4?'day hasevent':'day')+'" data-region="day" data-day="'+d+'" data-day-timestamp="'+Date.UTC(year,month-1,d)/1000+'">'+(d===4?'<a data-action="view-day-link" href="#event">Event</a>':d)+'</td>':'<td class="dayblank"></td>';if(i%7===6)html+='</tr>'}wrapper.querySelector('tbody').innerHTML=html};window.drawMonth(2026,12);</script><script type="module">import '@moodle/lms/core/react_autoinit';</script></body></html>`;
+<script>window.drawMonth=(year,month)=>{const wrapper=document.querySelector('.calendarwrapper');wrapper.dataset.year=year;wrapper.dataset.month=month;let html='',start=(new Date(Date.UTC(year,month-1,1)).getUTCDay()+6)%7,n=new Date(Date.UTC(year,month,0)).getUTCDate();for(let i=0;i<42;i++){if(i%7===0) html+='<tr>';const d=i-start+1;html+=d>0&&d<=n?'<td class="'+(d===4?'day hasevent today':'day')+'" data-region="day" data-day="'+d+'" data-day-timestamp="'+Date.UTC(year,month-1,d)/1000+'">'+(d===4?'<a data-action="view-day-link" href="#event">Event</a><ul><li data-region="event-item" data-eventtype-user="1">Event</li></ul>':d)+'</td>':'<td class="dayblank"></td>';if(i%7===6)html+='</tr>'}wrapper.querySelector('tbody').innerHTML=html};window.drawMonth(2026,12);</script><script type="module">import '@moodle/lms/core/react_autoinit';</script></body></html>`;
 const server = createServer(async (req,res) => {
     if (req.url === '/') {res.writeHead(200, {'content-type':'text/html; charset=utf-8'}); return res.end(html);}
     if (!files[req.url]) {res.writeHead(404); return res.end();}
@@ -38,6 +38,11 @@ try {
     await host.getByRole('button',{name:'Show overview'}).click();
     await host.locator('.rdp-root').waitFor();
     assert.equal(await host.locator('.ntt-calendar-has-event').count(),1);
+    assert.equal((await host.locator('.rdp-today').innerText()).trim(),'4','today follows Moodle, not browser timezone');
+    await page.locator('[data-region=event-item]').evaluate(el => el.dataset.eventFiltered='true');
+    await page.waitForFunction(() => document.querySelectorAll('.ntt-calendar-has-event').length === 0);
+    await page.locator('[data-region=event-item]').evaluate(el => el.dataset.eventFiltered='false');
+    await page.waitForFunction(() => document.querySelectorAll('.ntt-calendar-has-event').length === 1);
     assert.equal(await host.locator('.rdp-weekday').count(),7);
     assert.equal(await host.locator('.rdp-weekday').first().textContent(),'Mo');
     await host.locator('.ntt-calendar-has-event button').click();

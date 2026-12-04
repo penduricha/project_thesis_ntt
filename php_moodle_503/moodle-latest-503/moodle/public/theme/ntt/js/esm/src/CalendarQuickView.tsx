@@ -4,7 +4,7 @@ import {useEffect, useRef, useState} from 'react';
 import {DayPicker} from 'react-day-picker';
 import {enUS, vi} from 'date-fns/locale';
 
-type Month = {year: number; month: number; weekStartsOn: 0 | 1 | 2 | 3 | 4 | 5 | 6; eventDays: number[]};
+type Month = {year: number; month: number; weekStartsOn: 0 | 1 | 2 | 3 | 4 | 5 | 6; eventDays: number[]; today?: number};
 
 function readMonth(root: HTMLElement): Month | null {
     const wrapper = root.querySelector<HTMLElement>('.calendarwrapper[data-view="month"]');
@@ -21,7 +21,16 @@ function readMonth(root: HTMLElement): Month | null {
     if (!Number.isFinite(stamp) || Math.abs(stamp - Date.UTC(year, month - 1, 1)) > 86400000) return null;
     if (!days.every((day, i) => Number(day.dataset.day) === i + 1 &&
         Array.from(day.parentElement!.children).indexOf(day) === (firstColumn + i) % 7)) return null;
-    return {year, month, weekStartsOn, eventDays: days.filter(d => d.classList.contains('hasevent')).map(d => Number(d.dataset.day))};
+    const hasVisibleEvent = (day: HTMLElement) => {
+        if (!day.classList.contains('hasevent')) return false;
+        const items = Array.from(day.querySelectorAll<HTMLElement>('li[data-region="event-item"]'));
+        // Moodle retains folded events in the DOM; only its event filter excludes them.
+        return items.some(item => item.dataset.eventFiltered !== 'true') ||
+            Boolean(day.querySelector('li.events-underway')) || items.length === 0;
+    };
+    const today = days.find(day => day.classList.contains('today'));
+    return {year, month, weekStartsOn, eventDays: days.filter(hasVisibleEvent).map(d => Number(d.dataset.day)),
+        today: today ? Number(today.dataset.day) : undefined};
 }
 
 export default function CalendarQuickView() {
@@ -35,7 +44,7 @@ export default function CalendarQuickView() {
         const observer = new MutationObserver(records => {
             if (records.some(r => !(anchor.current?.contains(r.target)))) update();
         });
-        observer.observe(root, {childList: true, subtree: true, attributes: true, attributeFilter: ['class', 'data-month', 'data-year']});
+        observer.observe(root, {childList: true, subtree: true, attributes: true, attributeFilter: ['class', 'data-month', 'data-year', 'data-event-filtered']});
         update();
         return () => observer.disconnect();
     }, []);
@@ -45,6 +54,9 @@ export default function CalendarQuickView() {
     const hint = island?.dataset.hint || '';
     const toggle = island?.dataset.toggle || title;
     const locale = document.documentElement.lang.toLowerCase().startsWith('vi') ? vi : enUS;
+    // Moodle determines today using the user's timezone, which may differ from the browser.
+    const today = month.today ? new Date(month.year, month.month - 1, month.today) : new Date(0);
+    if (!month.today) today.setFullYear(1, 0, 1);
     const choose = (date: Date) => {
         const root = anchor.current?.closest<HTMLElement>('[data-template="core_calendar/month_detailed"]');
         const cell = root?.querySelector<HTMLElement>(`.calendarwrapper td[data-region="day"][data-day="${date.getDate()}"]`);
@@ -59,7 +71,7 @@ export default function CalendarQuickView() {
         <button className="btn btn-outline-primary" type="button" aria-expanded={open} aria-label={toggle} onClick={() => setOpen(!open)}>{title}</button>
         {open && <div className="ntt-calendar-quick-panel">
             <p>{hint}</p>
-            <DayPicker month={new Date(month.year, month.month - 1, 1)} disableNavigation locale={locale}
+            <DayPicker month={new Date(month.year, month.month - 1, 1)} today={today} disableNavigation locale={locale}
                 weekStartsOn={month.weekStartsOn} onDayClick={choose}
                 modifiers={{hasEvent: month.eventDays.map(d => new Date(month.year, month.month - 1, d))}}
                 modifiersClassNames={{hasEvent: 'ntt-calendar-has-event'}} />
