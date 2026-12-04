@@ -24,6 +24,10 @@ try {
     const cell = table.locator('tr.userrow .cell').first();
     const original = await cell.evaluate(el => {window.nttTestCell=el; return getComputedStyle(el).paddingTop;});
     step = 'density button';
+    // A first-visit Moodle grader tour overlays the report; dismiss it normally.
+    const tourEnd = page.locator('[data-flexitour=container] [data-role=end]:visible').first();
+    try { await tourEnd.waitFor({state:'visible', timeout:5000}); await tourEnd.click(); }
+    catch (error) { if (error.name !== 'TimeoutError') throw error; }
     const button = page.locator('.ntt-grade-density');
     await button.waitFor({state:'visible'});
     assert.equal(await button.getAttribute('aria-pressed'), 'false');
