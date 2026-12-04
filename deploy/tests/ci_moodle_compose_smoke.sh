@@ -42,6 +42,21 @@ export MOODLE_CI_COURSE_ID="$("${compose[@]}" exec -T -u www-data moodle_php php
     echo $course->id;
 ')"
 [[ "$MOODLE_CI_COURSE_ID" =~ ^[0-9]+$ ]] || { echo 'Unexpected course id' >&2; exit 1; }
+# Create only a disposable empty quiz and a teacher enrolment for UI checks.
+export MOODLE_CI_QUIZ_CMID="$("${compose[@]}" exec -T -u www-data moodle_php php -r '
+    define("CLI_SCRIPT", true);
+    require "/var/www/moodle/config.php";
+    require_once($CFG->dirroot . "/lib/testing/generator/lib.php");
+    \core\session\manager::set_user(get_admin());
+    $generator = new testing_data_generator();
+    $course = $DB->get_record("course", ["shortname" => "CI-Drawer"], "*", MUST_EXIST);
+    if (!$generator->enrol_user(get_admin()->id, $course->id, "editingteacher")) {
+        throw new RuntimeException("Could not enrol CI teacher");
+    }
+    $quiz = $generator->create_module("quiz", ["course" => $course->id, "name" => "CI Quiz", "intro" => "Quiz introduction", "introformat" => FORMAT_HTML]);
+    echo $quiz->cmid;
+')"
+[[ "$MOODLE_CI_QUIZ_CMID" =~ ^[0-9]+$ ]] || { echo 'Unexpected quiz cmid' >&2; exit 1; }
 # NGINX's unrelated QBank upstream must resolve even though Spring is not part
 # of this targeted smoke test. A disposable stub is never exposed to clients.
 docker run -d --name ntt-ci-http-stub --network "${COMPOSE_PROJECT_NAME}_edge" \
@@ -56,6 +71,7 @@ export CHROMIUM_PATH="$(command -v google-chrome || command -v chromium || comma
 # Profile test does not depend on the separate chat and drawer fixtures below.
 node deploy/tests/test-moodle-real-profile.mjs
 node deploy/tests/test-moodle-real-calendar.mjs
+node deploy/tests/test-moodle-real-quiz-grade.mjs
 # Create only disposable CI accounts/conversations and exercise the deployed chat against core_message.
 export MOODLE_CI_CHAT_FIXTURE="$("${compose[@]}" exec -T -u www-data moodle_php php -r '
     define("CLI_SCRIPT", true);

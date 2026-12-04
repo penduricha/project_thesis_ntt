@@ -24,6 +24,19 @@ body[id^="page-course-view-"] .course-section .availabilityinfo {
     border-color: var(--ntt-border-strong);
 }
 
+// The grey canvas and tab bar on Moodle's quiz pages are not status indicators.
+// Keep the tab links, React navigation, focus rings and selected-state semantics.
+.path-mod-quiz #region-main,
+.path-mod-quiz .secondary-navigation .navigation {
+    background-color: transparent;
+}
+.path-mod-quiz .secondary-navigation .navigation.secondarynav-tabbar .mds-nav-pill.active,
+.path-mod-quiz .secondary-navigation .navigation.secondarynav-tabbar .mds-nav-pill--selected,
+.path-mod-quiz .secondary-navigation .navigation.secondarynav-tabbar .mds-nav-pill--selected:visited {
+    background-color: transparent;
+    border-bottom: 2px solid var(--ntt-on-primary-soft);
+}
+
 // Quiz and question preview; keep correct/incorrect feedback and controls intact.
 .path-mod-quiz .activity-details:not(:empty) {
     background-color: transparent;
@@ -83,4 +96,47 @@ body.path-mod-quiz table tbody tr.gradedattempt > td.sticky-column {
     background-color: var(--ntt-panel-surface);
     border-top: 2px solid var(--ntt-on-primary-soft);
     border-bottom: 2px solid var(--ntt-on-primary-soft);
+}
+
+// Grade overview's course list and the quiz view's attempt summary: remove
+// decorative table fills, not Moodle's status colours in other reports.
+#page-grade-report-overview-index #region-main {
+    background-color: transparent;
+}
+#page-grade-report-overview-index #region-main .table-responsive {
+    background-color: transparent;
+    border: 1px solid var(--ntt-border-strong);
+    border-radius: 10px;
+}
+#page-grade-report-overview-index #region-main table.generaltable {
+    --#{$prefix}table-bg: transparent;
+    --#{$prefix}table-hover-bg: transparent;
+    --#{$prefix}table-striped-bg: transparent;
+    background-color: transparent;
+}
+#page-grade-report-overview-index #region-main table.generaltable > thead > tr > th,
+#page-grade-report-overview-index #region-main table.generaltable > tbody > tr:hover > td:not(.sticky-column),
+#page-grade-report-overview-index #region-main table.generaltable > tbody > tr:hover > th:not(.sticky-column) {
+    background-color: transparent;
+}
+#page-mod-quiz-view #region-main table.quizreviewsummary {
+    --#{$prefix}table-bg: transparent;
+    background-color: transparent;
+    border-top: 1px solid var(--ntt-border);
+}
+#page-mod-quiz-view #region-main table.quizreviewsummary th.cell,
+#page-mod-quiz-view #region-main table.quizreviewsummary td.cell {
+    background-color: transparent;
+    border-color: var(--ntt-border);
+}
+#page-mod-quiz-view #region-main table.quizreviewsummary th.cell {
+    border-inline-end: 1px solid var(--ntt-border);
+}
+#page-mod-quiz-view #region-main .card:has(> table.quizreviewsummary) {
+    background-color: transparent;
+    border: 1px solid var(--ntt-border-strong);
+    border-radius: 10px;
+}
+#page-mod-quiz-view #region-main .card:has(> table.quizreviewsummary) > .card-header {
+    background-color: transparent;
 }

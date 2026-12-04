@@ -164,8 +164,9 @@ Profile (bao gồm điều hướng React) có nền trong suốt, viền và g�
 canvas chung để chữ luôn rõ. Drawer profile desktop và hai block điều hướng/cài đặt
 trong suốt; drawer overlay trên mobile vẫn có nền đặc để không nhìn xuyên chữ phía
 sau. React đánh dấu mục điều hướng vừa được nhấn bằng viền và `aria-current`; không
-thay thế các liên kết/nội dung Moodle. Phần câu hỏi quiz/preview và các section,
-activity thông thường của khóa học dùng nền trong suốt và viền, nhưng để nguyên màu
+thay thế các liên kết/nội dung Moodle. Các vùng nội dung quiz, thanh tab React, bảng danh sách môn ở tổng quan điểm,
+phần câu hỏi quiz/preview và các section, activity thông thường của khóa học dùng nền
+trong suốt và viền, nhưng để nguyên màu
 trạng thái đúng/sai, cảnh báo, các phần tử kéo-thả và ô bảng sticky (cần nền đặc khi
 cuộn). Các override cũ trên `.card`, `.table`, `.alert` toàn cục đã được bỏ khỏi
 `_surfaces.scss`; plugin, nội dung do người dùng tạo và các trang khác có thể vẫn dùng
@@ -179,4 +180,5 @@ quyền, plugin và fallback, vượt phạm vi thay đổi theme mà giữ nguy
 
 Kiểm tra `deploy/tests/test-moodle-neutral-surfaces.mjs` (fixture, không phải E2E),
 `test-moodle-profile-react.mjs` (React), `test_moodle_theme_scss.php` (scssphp thực của
-Moodle). CI Compose có kiểm tra profile và khóa học thật; chưa thay thế test làm bài quiz.
+Moodle). CI Compose có kiểm tra profile, khóa học, tổng quan điểm và trang quiz rỗng
+thật; chưa thay thế test làm bài hoặc nộp quiz.

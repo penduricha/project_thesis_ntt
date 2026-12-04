@@ -8,15 +8,15 @@ const sass = createRequire(import.meta.url)(process.env.SASS_MODULE);
 const {chromium} = await import(process.env.PLAYWRIGHT_MODULE);
 const root = 'php_moodle_503/moodle-latest-503/moodle/public';
 const file = path => readFile(`${root}/${path}`, 'utf8');
-const [boost, quizOriginal, question, quiz, course, profile, surfaces] = await Promise.all([
+const [boost, quizOriginal, question, quiz, course, profile, surfaces, tables, cards] = await Promise.all([
     file('theme/boost/style/moodle.css'), file('mod/quiz/styles.css'),
     file('theme/ntt/scss/ntt/_question.scss'), file('theme/ntt/scss/ntt/_quiz.scss'),
     file('theme/ntt/scss/ntt/_calendar-course.scss'), file('theme/ntt/scss/ntt/_profile.scss'),
-    file('theme/ntt/scss/ntt/_surfaces.scss'),
+    file('theme/ntt/scss/ntt/_surfaces.scss'), file('theme/ntt/scss/ntt/_tables.scss'), file('theme/ntt/scss/ntt/_cards.scss'),
 ]);
-const css = sass.compileString(`$prefix: bs-; $border-radius-sm: 6px; $border-radius-pill: 999px; $ntt-radius: 8px; $ntt-radius-card: 12px;
+const css = sass.compileString(`$prefix: bs-; $border-radius-sm: 6px; $border-radius-pill: 999px; $ntt-radius: 8px; $ntt-radius-card: 12px; $ntt-shadow-card: none;
 @mixin ntt-badge($bg,$border,$color) {background-color:$bg !important; border-color:$border !important; color:$color !important;}
-${question}\n${quiz}\n${course}\n${profile}\n${surfaces}`).css;
+${tables}\n${cards}\n${question}\n${quiz}\n${course}\n${profile}\n${surfaces}`).css;
 const tokens = `:root {--ntt-panel-surface:#fff;--ntt-surface:#fff;--ntt-surface-hover:#eee;--ntt-tile:#fff;--ntt-border:#c9c9c9;--ntt-border-strong:#888;--ntt-text:#222;--ntt-text-muted:#666;--ntt-primary:#004b87;--ntt-on-primary-soft:#004b87;--ntt-primary-soft:#e8f1fa;--ntt-success-soft:#dcf6e4;--ntt-success-border:#70b687;--ntt-success:#166534;--ntt-danger-soft:#fadee0;--ntt-danger-border:#c88;--ntt-danger:#a51818;--ntt-warning-soft:#ffeab0;--ntt-warning-tint:#fff8e1;--ntt-warning-border:#ddc;--ntt-warning-text:#764500}
 [data-bs-theme=dark]{--ntt-panel-surface:#212529;--ntt-surface:#212529;--ntt-surface-hover:#343a40;--ntt-tile:#212529;--ntt-border:#777;--ntt-text:#eee;--ntt-text-muted:#aaa;--ntt-on-primary-soft:#a6cdf0;--ntt-success-soft:#254033;--ntt-danger-soft:#493032;}`;
 const html = `<!doctype html><html><head><meta name="viewport" content="width=device-width"><style>${boost}</style><style>${quizOriginal}</style><style>${tokens}${css}</style></head>
@@ -51,6 +51,18 @@ try {
     await page.locator('#completion').click(); await page.locator('#submit').click();
     assert.deepEqual(await page.evaluate(()=>[window.clicks,window.submits,document.querySelector('input[name=answer]:checked').value]),[1,1,'a']);
     assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth <= innerWidth),true);
+    // Real Moodle quiz view template shape: grey region, React navigation and attempt summary.
+    await page.evaluate(() => {
+        document.body.id = 'page-mod-quiz-view';
+        const region = document.querySelector('#region-main');
+        region.insertAdjacentHTML('beforebegin', '<div class="secondary-navigation"><nav class="navigation secondarynav-tabbar"><a class="mds-nav-pill active" aria-current="page" href="#tab" id="quiz-tab">Quiz</a></nav></div>');
+        region.insertAdjacentHTML('beforeend', '<div class="card" id="attempt-card"><div class="card-header border-bottom-0" id="attempt-header">Attempt 1</div><table class="table generaltable quizreviewsummary" id="summary"><tbody><tr><th class="cell" scope="row">Status</th><td class="cell">In progress</td></tr></tbody></table></div>');
+    });
+    for (const sel of ['#region-main','.secondary-navigation .navigation','#quiz-tab','#attempt-card','#attempt-header','#summary th','#summary td']) assert.equal(await color(page,sel),expected,`quiz view ${sel}`);
+    assert.notEqual(await color(page,'#quiz-tab','borderBottomWidth'),'0px','selected tab has a border');
+    assert.notEqual(await color(page,'#attempt-card','borderTopLeftRadius'),'0px','attempt card has rounded border');
+    await page.locator('#quiz-tab').focus(); await page.keyboard.press('Tab'); await page.keyboard.press('Shift+Tab');
+    assert.notEqual(await color(page,'#quiz-tab','outlineStyle'),'none','keyboard focus on navigation remains visible');
     await page.setContent(courseHtml); if(dark) await page.evaluate(()=>document.documentElement.dataset.bsTheme='dark');
     for (const sel of ['#region-main','#section','#item','#availability']) assert.equal(await color(page,sel),expected,sel);
     assert.notEqual(await color(page,'#item','borderTopColor'),'rgba(0, 0, 0, 0)');
@@ -59,6 +71,12 @@ try {
     await page.evaluate(()=>document.body.classList.remove('editing'));
     for (const sel of ['#region-main','#section','#item']) assert.equal(await color(page,sel),expected,`non-edit ${sel}`);
     assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth <= innerWidth),true);
+    // Grade overview uses Moodle html_writer's generaltable and a responsive wrapper.
+    await page.setContent(`<!doctype html><html><head><style>${boost}${tokens}${css}</style></head><body id="page-grade-report-overview-index"><main id="region-main"><div class="table-responsive"><table class="generaltable table table-hover"><thead><tr><th class="header">Course name</th></tr></thead><tbody><tr><td><a id="grade-link" href="#course">Course</a></td></tr></tbody></table></div></main></body></html>`);
+    if(dark) await page.evaluate(()=>document.documentElement.dataset.bsTheme='dark');
+    for(const sel of ['#region-main','.table-responsive','table.generaltable','table.generaltable th']) assert.equal(await color(page,sel),expected,`grade ${sel}`);
+    assert.notEqual(await color(page,'.table-responsive','borderTopWidth'),'0px','course list retains border');
+    await page.locator('#grade-link').click(); assert.match(page.url(),/#course$/,'original course link works');
     await page.close();
  }
  // The scoped rules must not change unrelated plugin/status UI.
