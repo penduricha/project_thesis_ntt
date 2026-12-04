@@ -98,7 +98,7 @@ body#page-user-files #page-header .page-header-image {
 
 body.path-grade-report-grader {
     #region-main,
-    .moremenu.navigation .secondarynav-tabbar,
+    .secondary-navigation,
     .gradeparent {
         background-color: transparent;
     }
@@ -106,9 +106,9 @@ body.path-grade-report-grader {
     // Tab đang chọn dùng trọng đậm chữ + aria-current, KHÔNG gạch chân dưới,
     // đồng bộ với yêu cầu "bỏ hoàn toàn underline" trên màn hình bảng điểm.
     // Dùng cùng mixin ntt-nav-pill-active() với mọi trang để style đồng nhất.
-    .moremenu.navigation .secondarynav-tabbar .mds-nav-pill.active,
-    .moremenu.navigation .secondarynav-tabbar .mds-nav-pill[aria-current="true"],
-    .moremenu.navigation .secondarynav-tabbar .mds-nav-pill.mds-nav-pill--selected {
+    .secondary-navigation .mds-nav-pill.active,
+    .secondary-navigation .mds-nav-pill[aria-current="true"],
+    .secondary-navigation .mds-nav-pill.mds-nav-pill--selected {
         @include ntt-nav-pill-active();
     }
 

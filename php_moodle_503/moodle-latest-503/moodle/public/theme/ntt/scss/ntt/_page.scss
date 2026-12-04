@@ -20,14 +20,18 @@
     }
 }
 
-// Điều hướng phụ (tab: Course, Settings, Participants, Question bank, ...).
-// Tùy chỉnh để các tab trên mọi trang (khoá học, cài đặt, grader, ...) dùng CÙNG một
-// style pill: nền, bo góc, viền, active/hover/focus đồng bộ, không bị "vỡ" CSS khi
 // Điều hướng phụ (tab: Course, Settings, Participants, Grades, Activities, More).
-// Cấu trúc HTML thực tế: nav.moremenu.navigation > ul.secondarynav-tabbar >
-// li.nav-item > a.mds-nav-pill. Selector phải khớp chính xác để override Boost.
+// Cấu trúc HTML thực tế:
+//   <div class="secondary-navigation">
+//     <nav class="moremenu navigation [secondarynav-tabbar]">
+//       <ul class="nav more-nav ...">
+//         <li class="nav-item"><a class="mds-nav-pill ...">Course</a></li>
+//       </ul>
+//     </nav>
+//   </div>
+// Selector .secondary-navigation .mds-nav-pill khớp đúng DOM, override Boost.
 // Không dùng React — chỉ override presentation, không phá quyền/AJAX khi chuyển trang.
-.moremenu.navigation .secondarynav-tabbar .mds-nav-pill {
+.secondary-navigation .mds-nav-pill {
     @include ntt-nav-pill-base();
 
     &.active,
@@ -35,13 +39,26 @@
     &.mds-nav-pill--selected {
         @include ntt-nav-pill-active();
     }
+
+    // Boost áp dụng :visited → nền pill bị reset về trong suốt. Giữ lại màu active
+    // sau khi liên kết đã được truy cập (luôn xảy ra vì active pill trỏ về trang hiện tại).
+    &:active:visited,
+    &[aria-current="true"]:visited,
+    &.mds-nav-pill--selected:visited {
+        @include ntt-nav-pill-active();
+    }
 }
 
 // Đảm bảo active/selected pill trên mọi trang có nền tô phân biệt rõ ràng.
-.moremenu.navigation .secondarynav-tabbar .mds-nav-pill.active,
-.moremenu.navigation .secondarynav-tabbar .mds-nav-pill[aria-current="true"],
-.moremenu.navigation .secondarynav-tabbar .mds-nav-pill.mds-nav-pill--selected {
+.secondary-navigation .mds-nav-pill.active,
+.secondary-navigation .mds-nav-pill[aria-current="true"],
+.secondary-navigation .mds-nav-pill.mds-nav-pill--selected {
     @include ntt-nav-pill-active();
+
+    // Bỏ dấu chấm 4px của Boost trên tab active.
+    &::before {
+        display: none;
+    }
 }
 
 // Nút trợ giúp ở chân trang (popover).

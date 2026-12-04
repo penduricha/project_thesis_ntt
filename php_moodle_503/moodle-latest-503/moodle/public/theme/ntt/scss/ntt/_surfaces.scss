@@ -27,13 +27,13 @@ body[id^="page-course-view-"] .course-section .availabilityinfo {
 // The grey canvas and tab bar on Moodle's quiz pages are not status indicators.
 // Keep the tab links, React navigation, focus rings and selected-state semantics.
 .path-mod-quiz #region-main,
-.path-mod-quiz .moremenu.navigation .secondarynav-tabbar {
+.path-mod-quiz .secondary-navigation {
     background-color: transparent;
 }
-.path-mod-quiz .moremenu.navigation .secondarynav-tabbar .mds-nav-pill.active,
-.path-mod-quiz .moremenu.navigation .secondarynav-tabbar .mds-nav-pill[aria-current="true"],
-.path-mod-quiz .moremenu.navigation .secondarynav-tabbar .mds-nav-pill.mds-nav-pill--selected,
-.path-mod-quiz .moremenu.navigation .secondarynav-tabbar .mds-nav-pill.mds-nav-pill--selected:visited {
+.path-mod-quiz .secondary-navigation .mds-nav-pill.active,
+.path-mod-quiz .secondary-navigation .mds-nav-pill[aria-current="true"],
+.path-mod-quiz .secondary-navigation .mds-nav-pill.mds-nav-pill--selected,
+.path-mod-quiz .secondary-navigation .mds-nav-pill.mds-nav-pill--selected:visited {
     @include ntt-nav-pill-active();
 }
 

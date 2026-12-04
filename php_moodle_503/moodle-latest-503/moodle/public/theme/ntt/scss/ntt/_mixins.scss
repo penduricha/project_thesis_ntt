@@ -8,7 +8,13 @@
 
 // Base style cho secondary nav pill (Course, Settings, Participants, Grades, ...).
 // Áp dụng cho .mds-nav-pill trên mọi trang. Cấu trúc HTML thực tế:
-//   nav.moremenu.navigation > ul.secondarynav-tabbar > li.nav-item > a.mds-nav-pill
+//   <div class="secondary-navigation">
+//     <nav class="moremenu navigation [secondarynav-tabbar]">
+//       <ul class="nav more-nav ...">
+//         <li class="nav-item"><a class="mds-nav-pill ...">Course</a></li>
+//       </ul>
+//     </nav>
+//   </div>
 // Gọi mixin này ở mọi nơi xuất hiện nav pill để đảm bảo MỘT style duy nhất.
 // Không override trạng thái semantic (status, alert, focus, disabled, sticky).
 @mixin ntt-nav-pill-base() {
