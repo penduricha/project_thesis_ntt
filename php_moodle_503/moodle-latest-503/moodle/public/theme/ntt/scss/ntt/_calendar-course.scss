@@ -1,17 +1,13 @@
 // Neutral inner surfaces on the pages shown in the design. Leave status,
 // event-type, selection and drag/drop colours alone: they convey meaning.
-#page-course-view-topics,
-#page-course-view-weeks,
-#page-calendar-view {
-    #region-main {
-        background-color: var(--ntt-panel-surface);
-    }
+#page-calendar-view #region-main {
+    background-color: var(--ntt-panel-surface);
 }
 
 body[id^="page-course-view-"] {
     #region-main,
     .secondary-navigation .navigation {
-        background-color: var(--ntt-panel-surface);
+        background-color: transparent;
     }
 }
 

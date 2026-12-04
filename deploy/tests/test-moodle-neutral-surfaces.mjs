@@ -31,7 +31,7 @@ const html = `<!doctype html><html><head><meta name="viewport" content="width=de
 <div class="alert alert-info" id="info">Information</div><div class="alert alert-danger" id="danger">Warning</div>
 <section class="userprofile"><nav class="ntt-profile-nav"><div class="ntt-profile-nav-links"><button id="react-style">Profile link</button></div></nav></section>
 </main><script>window.submits=0;document.querySelector('#quizform').addEventListener('submit',e=>{e.preventDefault();window.submits++});window.clicks=0;document.querySelector('#completion').onclick=()=>window.clicks++;</script></body></html>`;
-const courseHtml = `<!doctype html><html><head><meta name="viewport" content="width=device-width"><style>${boost}</style><style>${tokens}${css}</style></head><body id="page-course-view-topics" class="editing"><div class="course-content"><div class="course-section current"><div class="section-item"><div class="course-content-item-content"><div class="section-content-inner" id="section"><div class="availabilityinfo" id="availability">Restricted</div><div class="activity" id="activity"><div class="activity-item" id="item"><a href="#" id="course-link">Lesson</a><button id="edit">Edit</button></div></div><div class="activity dragging"><div class="activity-item" id="drag">Dragging</div></div></div></div></div></div></div><script>window.edits=0;document.querySelector('#edit').onclick=()=>window.edits++;</script></body></html>`;
+const courseHtml = `<!doctype html><html><head><meta name="viewport" content="width=device-width"><style>${boost}</style><style>${tokens}${css}</style></head><body id="page-course-view-topics" class="editing"><main id="region-main"><div class="course-content"><div class="course-section current"><div class="section-item"><div class="course-content-item-content"><div class="section-content-inner" id="section"><div class="availabilityinfo" id="availability">Restricted</div><div class="activity" id="activity"><div class="activity-item" id="item"><a href="#" id="course-link">Lesson</a><button id="edit">Edit</button></div></div><div class="activity dragging"><div class="activity-item" id="drag">Dragging</div></div></div></div></div></div></div></main><script>window.edits=0;document.querySelector('#edit').onclick=()=>window.edits++;</script></body></html>`;
 const color = (page, selector, prop='backgroundColor') => page.locator(selector).evaluate((el,p)=>getComputedStyle(el)[p],prop);
 const browser = await chromium.launch({headless:true,executablePath:process.env.CHROMIUM_PATH,args:['--no-sandbox','--disable-dev-shm-usage']});
 try {
@@ -52,10 +52,12 @@ try {
     assert.deepEqual(await page.evaluate(()=>[window.clicks,window.submits,document.querySelector('input[name=answer]:checked').value]),[1,1,'a']);
     assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth <= innerWidth),true);
     await page.setContent(courseHtml); if(dark) await page.evaluate(()=>document.documentElement.dataset.bsTheme='dark');
-    for (const sel of ['#section','#item','#availability']) assert.equal(await color(page,sel),expected,sel);
+    for (const sel of ['#region-main','#section','#item','#availability']) assert.equal(await color(page,sel),expected,sel);
     assert.notEqual(await color(page,'#item','borderTopColor'),'rgba(0, 0, 0, 0)');
     assert.notEqual(await color(page,'#drag','borderTopColor'),await color(page,'#item','borderTopColor'),'editing drag indicator kept');
     await page.locator('#edit').click(); assert.equal(await page.evaluate(()=>window.edits),1);
+    await page.evaluate(()=>document.body.classList.remove('editing'));
+    for (const sel of ['#region-main','#section','#item']) assert.equal(await color(page,sel),expected,`non-edit ${sel}`);
     assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth <= innerWidth),true);
     await page.close();
  }
