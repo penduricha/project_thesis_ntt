@@ -206,3 +206,10 @@ visible). Grader, custom reports index and preferences use scoped transparent
 surfaces; the grader's sticky/average cells stay opaque and grading states retain
 their colours. The React grader footer shows the number of student rows on the
 current page and toggles compact spacing; Moodle still owns the table and forms.
+
+`deploy/tests/test-moodle-real-grade-save.mjs` is run only inside disposable
+Compose CI: it exercises Moodle's edit switch and quick-grade form, checks that
+an invalid sesskey is rejected, saves a numeric grade, reloads, verifies an
+unmodified student's grade, and uses the native sort menu. The CI shell also
+checks both values directly in Moodle's database. It does not test every grade
+type, permission combination, activity or concurrent edit scenario.

@@ -83,6 +83,45 @@ node deploy/tests/test-moodle-real-calendar.mjs
 node deploy/tests/test-moodle-real-quiz-grade.mjs
 node deploy/tests/test-moodle-real-grader-files.mjs
 node deploy/tests/test-moodle-real-report-pages.mjs
+# A separate disposable numeric grade item and two students for actual grading.
+# This modifies only the fresh CI database, never a developer or production Moodle.
+export MOODLE_CI_GRADE_FIXTURE="$("${compose[@]}" exec -T -u www-data moodle_php php -r '
+    define("CLI_SCRIPT", true);
+    require "/var/www/moodle/config.php";
+    require_once($CFG->dirroot . "/lib/testing/generator/lib.php");
+    require_once($CFG->libdir . "/gradelib.php");
+    \core\session\manager::set_user(get_admin());
+    $generator = new testing_data_generator();
+    $course = $DB->get_record("course", ["shortname" => "CI-Drawer"], "*", MUST_EXIST);
+    $first = $DB->get_record("user", ["firstname" => "CI", "lastname" => "GradeStudent"], "*", MUST_EXIST);
+    ob_start();
+    $second = $generator->create_user(["username" => "ci_grade_control", "firstname" => "CI", "lastname" => "GradeControl"]);
+    if (!$generator->enrol_user($second->id, $course->id, "student")) {
+        throw new RuntimeException("Could not enrol grade control student");
+    }
+    $item = $generator->create_grade_item(["courseid" => $course->id, "itemname" => "CI Manual Grade", "grademin" => 0, "grademax" => 100]);
+    $generator->create_grade_grade(["itemid" => $item->id, "userid" => $first->id, "grade" => 64]);
+    $generator->create_grade_grade(["itemid" => $item->id, "userid" => $second->id, "grade" => 88]);
+    grade_regrade_final_grades($course->id);
+    set_user_preference("grade_report_quickgrading", 1, get_admin()->id);
+    $output = ob_get_clean();
+    if ($output !== "") { fwrite(STDERR, $output); }
+    echo json_encode(["course" => (int)$course->id, "item" => (int)$item->id, "first" => (int)$first->id, "second" => (int)$second->id]);
+')"
+node deploy/tests/test-moodle-real-grade-save.mjs
+# Check persistence independently in Moodle's database, including an untouched student.
+read -r grade_item grade_first grade_second <<< "$(node -e 'const f=JSON.parse(process.env.MOODLE_CI_GRADE_FIXTURE); console.log(f.item, f.first, f.second)')"
+"${compose[@]}" exec -T -u www-data moodle_php php -r '
+    define("CLI_SCRIPT", true);
+    require "/var/www/moodle/config.php";
+    [$itemid, $firstid, $secondid] = array_map("intval", array_slice($argv, 1));
+    $first = $DB->get_field("grade_grades", "finalgrade", ["itemid" => $itemid, "userid" => $firstid], MUST_EXIST);
+    $second = $DB->get_field("grade_grades", "finalgrade", ["itemid" => $itemid, "userid" => $secondid], MUST_EXIST);
+    if (abs((float)$first - 82.5) > 0.00001 || abs((float)$second - 88) > 0.00001) {
+        throw new RuntimeException("Unexpected saved grades in Moodle database: first=$first, second=$second");
+    }
+    echo "PASS: Moodle database confirms saved 82.5 and untouched 88\n";
+' "$grade_item" "$grade_first" "$grade_second"
 # Create only disposable CI accounts/conversations and exercise the deployed chat against core_message.
 export MOODLE_CI_CHAT_FIXTURE="$("${compose[@]}" exec -T -u www-data moodle_php php -r '
     define("CLI_SCRIPT", true);
