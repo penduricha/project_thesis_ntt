@@ -1,0 +1,47 @@
+// Disposable Compose Moodle: actual grader table and private files form.
+import assert from 'node:assert/strict';
+for (const key of ['PLAYWRIGHT_MODULE','CHROMIUM_PATH','MOODLE_CI_COURSE_ID']) if (!process.env[key]) throw new Error(`Set ${key}`);
+const {chromium} = await import(process.env.PLAYWRIGHT_MODULE);
+const browser = await chromium.launch({headless:true, executablePath:process.env.CHROMIUM_PATH, args:['--no-sandbox']});
+try {
+    const page = await browser.newPage({viewport:{width:1440,height:900}});
+    const url = `http://moodle.local:8001/grade/report/grader/index.php?id=${process.env.MOODLE_CI_COURSE_ID}`;
+    await page.goto(url);
+    for (let i=0; i<2 && page.url().includes('/login/'); i++) {
+        await page.locator('input[name=username]').fill('admin');
+        await page.locator('input[name=password]').fill('Ci-only-Admin123!');
+        await Promise.all([page.waitForNavigation({waitUntil:'domcontentloaded'}),page.locator('#loginbtn').click()]);
+        if (page.url().includes('/login/') && i===0) await page.goto(url);
+    }
+    if (page.url().includes('/login/')) throw new Error('CI admin login failed');
+    await page.goto(url);
+    assert.equal(await page.locator('body').getAttribute('id'),'page-grade-report-grader-index');
+    const table = page.locator('#user-grades');
+    await table.waitFor({state:'visible'});
+    assert.match(await table.innerText(), /GradeStudent/);
+    const cell = table.locator('tr.userrow .cell').first();
+    const original = await cell.evaluate(el => {window.nttTestCell=el; return getComputedStyle(el).paddingTop;});
+    const button = page.locator('.ntt-grade-density');
+    await button.waitFor({state:'visible'});
+    assert.equal(await button.getAttribute('aria-pressed'), 'false');
+    await button.click();
+    assert.equal(await button.getAttribute('aria-pressed'), 'true');
+    assert.notEqual(await cell.evaluate(el => getComputedStyle(el).paddingTop), original);
+    assert.equal(await cell.evaluate(el => el === window.nttTestCell), true, 'Moodle cells remain intact');
+    await button.click();
+    assert.equal(await cell.evaluate(el => getComputedStyle(el).paddingTop), original);
+    assert.equal(await table.locator('tr.heading').first().evaluate(el => getComputedStyle(el).position), 'sticky');
+    await page.setViewportSize({width:390,height:844});
+    await button.click();
+    assert.equal(await button.getAttribute('aria-pressed'), 'true');
+    await page.goto('http://moodle.local:8001/user/files.php');
+    assert.equal(await page.locator('body').getAttribute('id'),'page-user-files');
+    const avatar = page.locator('#page-header .page-header-image .userpicture, #page-header .page-header-image .userinitials').first();
+    await avatar.waitFor();
+    assert.equal(await avatar.evaluate(el => getComputedStyle(el).width), '40px');
+    const add = page.locator('#userfilesform .fp-btn-add a').first();
+    await add.waitFor({state:'visible'});
+    await add.click();
+    await page.locator('.file-picker').first().waitFor({state:'visible'});
+    console.log('PASS: Moodle grader rows and React density, sticky header, private files avatar and file picker');
+} finally { await browser.close(); }

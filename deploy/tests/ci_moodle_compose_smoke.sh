@@ -53,6 +53,10 @@ export MOODLE_CI_QUIZ_CMID="$("${compose[@]}" exec -T -u www-data moodle_php php
     if (!$generator->enrol_user(get_admin()->id, $course->id, "editingteacher")) {
         throw new RuntimeException("Could not enrol CI teacher");
     }
+    $student = $generator->create_user(["firstname" => "CI", "lastname" => "GradeStudent"]);
+    if (!$generator->enrol_user($student->id, $course->id, "student")) {
+        throw new RuntimeException("Could not enrol CI student");
+    }
     $quiz = $generator->create_module("quiz", ["course" => $course->id, "name" => "CI Quiz", "intro" => "Quiz introduction", "introformat" => FORMAT_HTML]);
     echo $quiz->cmid;
 ')"
@@ -72,6 +76,7 @@ export CHROMIUM_PATH="$(command -v google-chrome || command -v chromium || comma
 node deploy/tests/test-moodle-real-profile.mjs
 node deploy/tests/test-moodle-real-calendar.mjs
 node deploy/tests/test-moodle-real-quiz-grade.mjs
+node deploy/tests/test-moodle-real-grader-files.mjs
 # Create only disposable CI accounts/conversations and exercise the deployed chat against core_message.
 export MOODLE_CI_CHAT_FIXTURE="$("${compose[@]}" exec -T -u www-data moodle_php php -r '
     define("CLI_SCRIPT", true);

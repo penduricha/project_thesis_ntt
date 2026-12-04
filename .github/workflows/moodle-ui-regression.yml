@@ -46,6 +46,8 @@ jobs:
           run_fixture drawer-react-dev env MOODLE_JS_DEV=1 node deploy/tests/test-moodle-drawer-react.mjs
           run_fixture profile-react node deploy/tests/test-moodle-profile-react.mjs
           run_fixture profile-react-dev env MOODLE_JS_DEV=1 node deploy/tests/test-moodle-profile-react.mjs
+          run_fixture grader-react node deploy/tests/test-moodle-grader-react.mjs
+          run_fixture grader-react-dev env MOODLE_JS_DEV=1 node deploy/tests/test-moodle-grader-react.mjs
           run_fixture calendar-react node deploy/tests/test-moodle-calendar-react.mjs
           run_fixture calendar-react-dev env MOODLE_JS_DEV=1 node deploy/tests/test-moodle-calendar-react.mjs
           run_fixture demo-eval-ui node server-ai-worker/tools/test-demo-eval-ui.mjs

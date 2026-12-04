@@ -1,0 +1,76 @@
+// Grader report is a Moodle-owned table: do not change its scroll container,
+// sticky positioning, action menus, or the backgrounds of grade/status cells.
+body.path-grade-report-grader {
+    .gradeparent #user-grades {
+        border: 1px solid var(--ntt-border-strong);
+        border-radius: 10px;
+        border-spacing: 0;
+        padding: 0;
+        margin-bottom: 1.5rem;
+    }
+
+    .gradeparent #user-grades .cell {
+        border: 0;
+        border-bottom: 1px solid var(--ntt-border);
+        padding: .75rem 1rem;
+        vertical-align: middle;
+    }
+
+    // Moodle's sticky column and header need an opaque surface while scrolling.
+    .gradeparent #user-grades .heading .cell,
+    .gradeparent #user-grades .userrow th.header,
+    .gradeparent #user-grades .avg .header {
+        background-color: var(--ntt-panel-surface);
+    }
+
+    .gradeparent #user-grades .heading .cell {
+        border-bottom-color: var(--ntt-border-strong);
+        font-weight: 600;
+    }
+
+    .gradeparent #user-grades .heading .cell:not(.noborder),
+    .gradeparent #user-grades .userrow th.header,
+    .gradeparent #user-grades .avg .header {
+        border-inline-end: 1px solid var(--ntt-border);
+    }
+
+    .gradeparent.ntt-grade-compact #user-grades .cell {
+        padding-top: .4rem;
+        padding-bottom: .4rem;
+    }
+
+    .ntt-grade-density-host {
+        display: inline-block;
+    }
+
+    .ntt-grade-density {
+        background: transparent;
+        border: 1px solid var(--ntt-border-strong);
+        border-radius: 999px;
+        color: var(--ntt-text);
+        font-size: .875rem;
+        margin-inline-start: .75rem;
+        padding: .35rem .75rem;
+    }
+
+    .ntt-grade-density[aria-pressed="true"] {
+        border-color: var(--ntt-primary);
+        color: var(--ntt-on-primary-soft);
+    }
+
+    .ntt-grade-density:focus-visible {
+        outline: 2px solid var(--ntt-primary);
+        outline-offset: 2px;
+    }
+}
+
+// Limit the smaller user image to Private files, not profiles or file icons.
+body#page-user-files #page-header .page-header-image {
+    .userpicture,
+    .userinitials {
+        width: 40px;
+        height: 40px;
+        font-size: .875rem;
+        border-radius: 50%;
+    }
+}

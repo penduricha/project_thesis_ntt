@@ -182,3 +182,11 @@ Kiểm tra `deploy/tests/test-moodle-neutral-surfaces.mjs` (fixture, không ph�
 `test-moodle-profile-react.mjs` (React), `test_moodle_theme_scss.php` (scssphp thực của
 Moodle). CI Compose có kiểm tra profile, khóa học, tổng quan điểm và trang quiz rỗng
 thật; chưa thay thế test làm bài hoặc nộp quiz.
+
+### Grader report & Private files
+
+The grader remains Moodle's own table and grading form; NTT only refines its
+borders and spacing. A small React button in the Moodle footer toggles compact
+rows for the current page without changing grades or preferences. Sticky cells
+keep opaque surfaces for legibility when scrolling. Private files uses a smaller
+header avatar; the Moodle file manager remains unchanged.
