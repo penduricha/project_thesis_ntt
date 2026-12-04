@@ -14,13 +14,12 @@
 }
 
 // Boost tô drawer trái xám (gray-200) và drawer phải xám (gray-100); thiết kế dùng
-// đúng một bộ style giống hệt nhau cho hai bên: cùng nền panel, cùng viền mảnh cạnh
-// bên trong, cùng bo góc, không tô nền xám nào bên trong, trên cả hai chế độ màu.
-// (Trai = viền phải, phải = viền trái để đối xứng theo LTR.)
+// đúng một bộ style giống hệt nhau cho hai bên: cùng nền panel, cùng viền mảnh cao đầy
+// 100% chiều cao bên trong, KHÔNG bo góc, không tô nền xám nào bên trong, trên cả hai
+// chế độ màu. (Trai = viền phải, phải = viền trái để đối xứng theo LTR.)
 .drawer.drawer-left,
 .drawer.drawer-right {
     background-color: var(--ntt-panel-surface);
-    border-radius: 12px;
 }
 
 .drawer.drawer-left {

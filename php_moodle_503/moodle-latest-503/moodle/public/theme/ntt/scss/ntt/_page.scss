@@ -21,6 +21,9 @@
 }
 
 // Điều hướng phụ (tab: Course, Settings, Participants, Question bank, ...).
+// Tùy chỉnh để các tab trên mọi trang (khoá học, cài đặt, grader, ...) dùng CÙNG một
+// style pill: nền, bo góc, viền, active/hover/focus đồng bộ, không bị "vỡ" CSS khi
+// chuyển trang. Không dùng React — chỉ override presentation của Boost/Moodle.
 .secondary-navigation {
     .nav-link {
         font-weight: 500;
@@ -31,10 +34,48 @@
         font-weight: 600;
     }
 
-    // Bỏ dấu chấm 4px trước tab đang chọn (Boost vẽ bằng ::before của .mds-nav-pill.active). Tab đang chọn vẫn
-    // phân biệt được nhờ nền viên thuốc + chữ đậm + aria-current. Cùng selector với Boost, theme đứng sau nên thắng.
-    .navigation.secondarynav-tabbar .mds-nav-pill.active::before {
-        display: none;
+    // Tabbar pill đồng bộ: mỗi tab là một pill mảnh, cùng kích thước, cùng bo góc.
+    .navigation.secondarynav-tabbar {
+        .mds-nav-pill {
+            background-color: transparent;
+            border: 1px solid transparent;
+            border-radius: $ntt-radius;
+            color: var(--ntt-text-muted);
+            font-weight: 500;
+            margin-inline-start: .25rem;
+            padding: .35rem .85rem;
+            transition: background-color .15s ease, border-color .15s ease, color .15s ease;
+
+            &:hover {
+                background-color: var(--ntt-surface-hover);
+                border-color: var(--ntt-border);
+                color: var(--ntt-text);
+            }
+
+            &:focus-visible {
+                outline: 2px solid var(--ntt-primary);
+                outline-offset: 2px;
+            }
+
+            // Bỏ dấu chấm 4px của Boost; active phân biệt bằng nền pill + chữ đậm.
+            &.active::before {
+                display: none;
+            }
+
+            &.active,
+            &[aria-current="true"],
+            &.mds-nav-pill--selected {
+                background-color: var(--ntt-primary-soft);
+                border-color: var(--ntt-primary);
+                color: var(--ntt-on-primary-soft);
+                font-weight: 600;
+            }
+        }
+
+        // Nút "More" dropdown giữ cùng style pill với các tab còn lại.
+        .mds-nav-pill.dropdown-toggle {
+            padding-inline-end: 2.5rem; // chừa chỗ cho caret
+        }
     }
 }
 
