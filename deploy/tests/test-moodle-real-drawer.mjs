@@ -22,6 +22,10 @@ try {
         throw new Error(`CI login failed: ${message.join(' ').trim() || 'returned to login'}`);
     }
     await page.goto(courseURL);
+    const courseHeading = page.locator('#page-header .page-header-headings h1');
+    const alignment = await courseHeading.evaluate(el => { const head = document.querySelector('#page-header').getBoundingClientRect(); const title = el.getBoundingClientRect(); return {offset: title.left - head.left, max: getComputedStyle(document.querySelector('#page-header')).maxWidth}; });
+    assert.equal(alignment.max, 'none', 'course heading is not centered in a fixed-width header');
+    assert.ok(alignment.offset < 40, `course title aligns to content edge: ${JSON.stringify(alignment)}`);
     assert.match(await page.locator('#region-main').evaluate(el => getComputedStyle(el).backgroundColor), /^rgba\(\d+, \d+, \d+, 0\)$/, 'course content is transparent');
     const sectionInner = page.locator('.course-section .section-content-inner').first();
     if (await sectionInner.count()) {
@@ -50,6 +54,7 @@ try {
     // Inject a pageitem class only to verify the read-only React status update on the real template.
     // It is not a replacement for exercising an actual activity/quiz navigation.
     await title.evaluate(el => el.classList.add('pageitem'));
+    assert.equal(await title.evaluate(el => getComputedStyle(el).borderInlineStartWidth), '0px', 'active drawer item has no border');
     await host.locator('.ntt-drawer-current strong').waitFor();
     assert.notEqual((await host.locator('.ntt-drawer-current strong').innerText()).trim(), '');
     await title.evaluate(el => el.classList.remove('pageitem'));

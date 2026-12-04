@@ -16,12 +16,20 @@ export default function GraderDensity() {
     const root = useRef<HTMLSpanElement>(null);
     const [label, setLabel] = useState('');
     const [enabled, setEnabled] = useState(false);
+    const [countLabel, setCountLabel] = useState('');
+    const [count, setCount] = useState(0);
 
     useEffect(() => {
         const host = root.current?.closest<HTMLElement>('.ntt-grade-density-host');
-        if (document.body.id === 'page-grade-report-grader-index' && document.querySelector('.gradeparent')) {
-            setLabel(host?.dataset.label || '');
-        }
+        const table = document.querySelector('#user-grades');
+        if (document.body.id !== 'page-grade-report-grader-index' || !table) return;
+        setLabel(host?.dataset.label || '');
+        setCountLabel(host?.dataset.countLabel || '');
+        const update = () => setCount(table.querySelectorAll('tr.userrow').length);
+        const observer = new MutationObserver(update);
+        observer.observe(table, {childList: true, subtree: true});
+        update();
+        return () => observer.disconnect();
     }, []);
 
     useEffect(() => {
@@ -30,6 +38,6 @@ export default function GraderDensity() {
         return () => table?.classList.remove('ntt-grade-compact');
     }, [enabled]);
 
-    return <span ref={root}>{label && <button type="button" className="ntt-grade-density" aria-pressed={enabled}
+    return <span ref={root} className="ntt-grade-tools">{countLabel && <span className="ntt-grade-count" aria-live="polite">{countLabel}: <strong>{count}</strong></span>}{label && <button type="button" className="ntt-grade-density" aria-pressed={enabled}
         onClick={() => setEnabled(value => !value)}>{label}</button>}</span>;
 }

@@ -41,7 +41,7 @@ ${css}</style><script type="importmap">${JSON.stringify({imports})}</script>
 <script>window.M={cfg:{jsrev:${dev ? -1 : 1}},util:{js_pending(){},js_complete(){}}};</script></head>
 <body id="page-grade-report-grader-index" class="path-grade-report-grader">
 <div class="gradeparent"><table class="table gradereport-grader-table" id="user-grades"><thead><tr class="heading"><th class="cell header" id="studentheader">Student</th><th class="cell">Quiz</th></tr></thead><tbody><tr class="userrow"><th class="cell header">Student</th><td class="cell gradecell ajaxoverridden"><input value="42"><button id="action">Action</button><span class="gradefail">Fail</span></td></tr></tbody></table></div>
-<div class="ntt-grade-density-host" data-label="Compact rows"><div data-react-component="@moodle/lms/theme_ntt/GraderDensity" data-react-props="{}"></div></div>
+<div class="ntt-grade-density-host" data-label="Compact rows" data-count-label="Students on this page"><div data-react-component="@moodle/lms/theme_ntt/GraderDensity" data-react-props="{}"></div></div>
 <header id="page-header"><div class="page-header-image"><img class="userpicture" src="data:image/gif;base64,R0lGODlhAQABAAD/ACwAAAAAAQABAAACADs=" alt="Avatar"><span class="userinitials">AU</span></div></header><img class="userpicture" id="file-icon" src="data:image/gif;base64,R0lGODlhAQABAAD/ACwAAAAAAQABAAACADs=" style="width:72px" alt="File">
 <script>window.originalCell=document.querySelector('.gradecell');window.clicked=0;document.querySelector('#action').onclick=()=>window.clicked++;</script>
 <script type="module">import '@moodle/lms/core/react_autoinit';</script></body></html>`;
@@ -59,6 +59,9 @@ try {
     await page.goto(`http://127.0.0.1:${server.address().port}/`);
     if(dark) await page.evaluate(()=>document.documentElement.dataset.bsTheme='dark');
     const btn=page.getByRole('button',{name:'Compact rows'}); await btn.waitFor();
+    const count=page.locator('.ntt-grade-count'); assert.equal((await count.innerText()).trim(), 'Students on this page: 1');
+    await page.evaluate(()=>document.querySelector('#user-grades tbody').insertAdjacentHTML('beforeend', '<tr class="userrow"><th class="cell header">Another student</th><td class="cell">-</td></tr>'));
+    await page.waitForFunction(()=>document.querySelector('.ntt-grade-count strong')?.textContent==='2');
     const cell=page.locator('.gradecell'), height=await cell.evaluate(el=>getComputedStyle(el).paddingTop);
     const status=await cell.evaluate(el=>getComputedStyle(el).backgroundColor);
     await btn.click(); assert.equal(await btn.getAttribute('aria-pressed'),'true');

@@ -1,0 +1,58 @@
+// Course titles should align with the left edge of the content, rather than
+// with Boost's centred, fixed-width header. Keep RTL's logical starting edge.
+body[id^="page-course-view-"] #page-header.header-maxwidth,
+body.path-grade-report-grader #page-header.header-maxwidth {
+    max-width: none;
+    margin-inline: 0;
+    text-align: start;
+}
+
+// Report builder list: scope to its index; editor surfaces and status messages
+// retain Moodle's contrast and interaction states.
+body#page-admin-reportbuilder-index {
+    #region-main,
+    .secondary-navigation .navigation {
+        background-color: transparent;
+    }
+
+    .secondary-navigation .navigation {
+        border: 1px solid var(--ntt-border);
+        border-radius: 10px;
+    }
+
+    .secondary-navigation .navigation.secondarynav-tabbar .mds-nav-pill.active,
+    .secondary-navigation .navigation.secondarynav-tabbar .mds-nav-pill--selected {
+        background-color: transparent;
+        border-bottom: 2px solid var(--ntt-on-primary-soft);
+    }
+
+    #region-main .reportbuilder-report > .reportbuilder-wrapper {
+        border: 1px solid var(--ntt-border-strong);
+        border-radius: 12px;
+        padding: 1rem;
+        background-color: transparent;
+    }
+}
+
+// Preferences is a list of authorised Moodle navigation nodes, not React-owned
+// links. Keep its original grid, actions and per-user permissions.
+body#page-user-preferences {
+    #region-main,
+    #region-main .card {
+        background-color: transparent;
+    }
+
+    #region-main .card {
+        border: 1px solid var(--ntt-border-strong);
+        border-radius: 12px;
+        box-shadow: none;
+    }
+
+    #page-header .page-header-image .userpicture,
+    #page-header .page-header-image .userinitials {
+        width: 40px;
+        height: 40px;
+        font-size: .875rem;
+        border-radius: 50%;
+    }
+}

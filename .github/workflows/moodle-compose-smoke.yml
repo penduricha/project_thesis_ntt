@@ -19,7 +19,7 @@ jobs:
         run: |
           if ! bash deploy/tests/ci_moodle_compose_smoke.sh > "$RUNNER_TEMP/moodle-smoke.log" 2>&1; then
             # Preserve the test label/assertion as well as the tail when CI logs cannot be downloaded.
-            grep -E 'PASS:|AssertionError|TimeoutError|Error:|GRADER CI STEP' "$RUNNER_TEMP/moodle-smoke.log" | tail -n 6 | while IFS= read -r line; do echo "::error::$line"; done || true
+            grep -E 'PASS:|AssertionError|TimeoutError|Error:|GRADER CI STEP|REPORT PAGES CI STEP' "$RUNNER_TEMP/moodle-smoke.log" | tail -n 6 | while IFS= read -r line; do echo "::error::$line"; done || true
             tail -n 6 "$RUNNER_TEMP/moodle-smoke.log" | while IFS= read -r line; do echo "::error::$line"; done
             exit 1
           fi

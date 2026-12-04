@@ -68,8 +68,8 @@
         &.pageitem:not(.dragging):hover,
         &.pageitem:not(.dragging):focus,
         &.pageitem:not(.dragging):active {
-            // Vạch mảnh + chữ đậm giữ được vị trí hiện tại cả khi không có React.
-            border-inline-start: 3px solid var(--ntt-on-primary-soft);
+            // Chỉ màu chữ và độ đậm cho trang hiện tại; giữ outline khi focus bàn phím.
+            border: 0;
             color: var(--ntt-on-primary-soft);
             font-weight: 700;
 

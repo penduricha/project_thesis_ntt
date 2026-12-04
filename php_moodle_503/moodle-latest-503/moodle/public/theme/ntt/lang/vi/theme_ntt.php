@@ -43,3 +43,5 @@ $string['calendar_quick_hint'] = 'Chọn ngày để đến lịch Moodle. Dấu
 $string['calendar_quick_toggle'] = 'Hiện hoặc ẩn tổng quan tháng';
 $string['grader_density'] = 'Thu gọn hàng';
 $string['privatefiles_expand'] = 'Mở rộng danh sách tệp';
+
+$string['grader_visible_students'] = 'Học viên trên trang này';

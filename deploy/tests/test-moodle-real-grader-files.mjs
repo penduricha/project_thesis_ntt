@@ -22,6 +22,8 @@ try {
     await table.waitFor({state:'visible'});
     assert.match(await table.innerText(), /GradeStudent/);
     const cell = table.locator('tr.userrow .cell').first();
+    assert.match(await page.locator('#region-main').evaluate(el => getComputedStyle(el).backgroundColor), /^rgba\(\d+, \d+, \d+, 0\)$/, 'grader region is transparent');
+    assert.match(await table.locator('tr.userrow td.cell:not(.overridden):not(.ajaxoverridden)').first().evaluate(el => getComputedStyle(el).backgroundColor), /^rgba\(\d+, \d+, \d+, 0\)$/, 'ordinary grade cells are transparent');
     const original = await cell.evaluate(el => {window.nttTestCell=el; return getComputedStyle(el).paddingTop;});
     step = 'density button';
     // A first-visit Moodle grader tour overlays the report; dismiss it normally.
@@ -30,6 +32,7 @@ try {
     catch (error) { if (error.name !== 'TimeoutError') throw error; }
     const button = page.locator('.ntt-grade-density');
     await button.waitFor({state:'visible'});
+    await page.waitForFunction(() => Number(document.querySelector('.ntt-grade-count strong')?.textContent) === document.querySelectorAll('#user-grades tr.userrow').length);
     assert.equal(await button.getAttribute('aria-pressed'), 'false');
     step = 'density click desktop';
     await button.click();

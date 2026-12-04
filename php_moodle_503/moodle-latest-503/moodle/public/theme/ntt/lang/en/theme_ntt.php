@@ -43,3 +43,5 @@ $string['calendar_quick_hint'] = 'Select a date to find it in Moodle’s calenda
 $string['calendar_quick_toggle'] = 'Show or hide month overview';
 $string['grader_density'] = 'Compact rows';
 $string['privatefiles_expand'] = 'Expand file list';
+
+$string['grader_visible_students'] = 'Students on this page';

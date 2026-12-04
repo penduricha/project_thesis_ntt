@@ -83,8 +83,10 @@ try {
         await status.getByText('Quiz word family TOEIC').waitFor();
         const clicked = page.locator('#item2');
         assert.equal(await clicked.evaluate(el => getComputedStyle(el).backgroundColor), 'rgba(0, 0, 0, 0)');
-        assert.equal(await clicked.evaluate(el => getComputedStyle(el).borderInlineStartColor), dark ? 'rgb(166, 205, 240)' : 'rgb(0, 75, 135)',
-            'current-page marker must remain visible while hovered');
+        assert.equal(await clicked.evaluate(el => getComputedStyle(el).borderInlineStartWidth), '0px',
+            'current page has no decorative border');
+        assert.equal(await clicked.locator('a').evaluate(el => getComputedStyle(el).color), dark ? 'rgb(166, 205, 240)' : 'rgb(0, 75, 135)');
+        assert.equal(await clicked.evaluate(el => getComputedStyle(el).fontWeight), '700');
         assert.notEqual(await clicked.locator('a').evaluate(el => getComputedStyle(el).color), 'rgb(255, 255, 255)');
         await page.locator('#section .courseindex-section-title').click();
         assert.equal(await page.locator('#section').getAttribute('aria-expanded'), 'false');

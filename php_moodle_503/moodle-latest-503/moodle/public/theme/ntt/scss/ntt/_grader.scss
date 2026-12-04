@@ -18,8 +18,9 @@ body.path-grade-report-grader {
 
     // Moodle's sticky column and header need an opaque surface while scrolling.
     .gradeparent #user-grades .heading .cell,
+    .gradeparent #user-grades .heading_name_row .cell,
     .gradeparent #user-grades .userrow th.header,
-    .gradeparent #user-grades .avg .header {
+    .gradeparent #user-grades .avg .cell {
         background-color: var(--ntt-panel-surface);
     }
 
@@ -72,5 +73,51 @@ body#page-user-files #page-header .page-header-image {
         height: 40px;
         font-size: .875rem;
         border-radius: 50%;
+    }
+}
+
+body.path-grade-report-grader {
+    #region-main,
+    .secondary-navigation .navigation,
+    .gradeparent {
+        background-color: transparent;
+    }
+
+    .secondary-navigation .navigation.secondarynav-tabbar .mds-nav-pill.active,
+    .secondary-navigation .navigation.secondarynav-tabbar .mds-nav-pill--selected {
+        background-color: transparent;
+        border-bottom: 2px solid var(--ntt-on-primary-soft);
+    }
+
+    #region-main .tertiary-navigation {
+        background: transparent;
+        border: 1px solid var(--ntt-border);
+        border-radius: 10px;
+        padding: .35rem .5rem;
+        margin-bottom: .9rem;
+
+        > .d-flex {
+            flex-wrap: wrap;
+            row-gap: .35rem;
+        }
+    }
+
+    // The body cells are not sticky. Leave overridden/AJAX cells and all
+    // category, header and average cells untouched so state/sticky remains legible.
+    .gradeparent #user-grades tr.userrow td.cell:not(.overridden):not(.ajaxoverridden):not(.category):not(.sticky-column) {
+        background-color: transparent;
+    }
+
+    .ntt-grade-tools {
+        display: inline-flex;
+        align-items: center;
+        flex-wrap: wrap;
+        gap: .25rem;
+    }
+
+    .ntt-grade-count {
+        color: var(--ntt-text-muted);
+        font-size: .8125rem;
+        margin-inline-start: .75rem;
     }
 }

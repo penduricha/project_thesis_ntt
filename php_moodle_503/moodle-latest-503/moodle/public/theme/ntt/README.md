@@ -199,3 +199,10 @@ header or opaque responsive wrapper, while admin list tables use transparent
 base/stripe colours. Special plugin status and sticky surfaces are intentionally
 not forced transparent; this is not a claim that every Moodle plugin/page has
 been manually audited.
+
+The course heading uses the content's logical starting edge. The drawer's current
+item uses bold, coloured text without a decorative border (keyboard focus remains
+visible). Grader, custom reports index and preferences use scoped transparent
+surfaces; the grader's sticky/average cells stay opaque and grading states retain
+their colours. The React grader footer shows the number of student rows on the
+current page and toggles compact spacing; Moodle still owns the table and forms.

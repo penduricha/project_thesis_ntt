@@ -82,6 +82,7 @@ node deploy/tests/test-moodle-real-profile.mjs
 node deploy/tests/test-moodle-real-calendar.mjs
 node deploy/tests/test-moodle-real-quiz-grade.mjs
 node deploy/tests/test-moodle-real-grader-files.mjs
+node deploy/tests/test-moodle-real-report-pages.mjs
 # Create only disposable CI accounts/conversations and exercise the deployed chat against core_message.
 export MOODLE_CI_CHAT_FIXTURE="$("${compose[@]}" exec -T -u www-data moodle_php php -r '
     define("CLI_SCRIPT", true);
