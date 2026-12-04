@@ -1,0 +1,79 @@
+// Trang cài đặt khoá học (course/settings): thống nhất với trang hồ sơ —
+// nền trắng, viền mảnh, bo góc, focus ring màu chính. Không động đến trạng thái
+// valid/invalid, disabled, focus hay quyền của Moodle form API (mform).
+body.path-course-edit {
+    .mform {
+        // Mỗi trường form là một khung nhẹ giống card trên trang hồ sơ.
+        .fitem {
+            background-color: var(--ntt-panel-surface);
+            border: 1px solid var(--ntt-border-strong);
+            border-radius: $ntt-radius-card;
+            padding: 1rem 1.2rem;
+            margin-bottom: 1rem;
+            transition: border-color .15s ease;
+
+            &:last-child {
+                margin-bottom: 0;
+            }
+
+            // Trường bị lỗi validation giữ viền đỏ của Moodle, không bị che mất.
+            &.is-invalid,
+            .is-invalid & {
+                border-color: var(--ntt-danger);
+            }
+        }
+
+        // Nhãn trường: xám nhỏ, đậm nhẹ như thiết kế hồ sơ.
+        .fitemtitle,
+        .fitem .fitemtitle {
+            color: var(--ntt-text-muted);
+            font-size: .875rem;
+            font-weight: 500;
+            margin-bottom: .5rem;
+            display: block;
+        }
+
+        // Ô nhập và select: nền trắng, viền xám xanh, focus màu chính.
+        .form-control,
+        .form-select,
+        input[type="text"],
+        input[type="email"],
+        input[type="number"],
+        input[type="url"],
+        input[type="date"],
+        input[type="time"],
+        input[type="datetime-local"],
+        select {
+            background-color: var(--ntt-surface);
+            border-color: var(--ntt-border-strong);
+            transition: border-color .15s ease, box-shadow .15s ease;
+
+            &:hover:not(:disabled):not(:focus) {
+                border-color: var(--ntt-primary);
+            }
+
+            &:focus {
+                border-color: var(--ntt-primary);
+            }
+
+            &:disabled,
+            &[readonly] {
+                background-color: var(--ntt-surface-hover);
+            }
+        }
+
+        // Nhóm nhập (ví dụ ngày bắt đầu/kết thúc có nhiều select cạnh nhau).
+        .fgroup {
+            display: flex;
+            gap: .5rem;
+            flex-wrap: wrap;
+            align-items: center;
+
+            > .form-control,
+            > select {
+                flex: 1 1 auto;
+                min-width: 0;
+            }
+        }
+    }
+}

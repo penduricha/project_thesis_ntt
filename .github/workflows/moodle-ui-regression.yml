@@ -56,5 +56,6 @@ jobs:
           run_fixture quiz node deploy/tests/test-moodle-quiz-drawer.mjs
           run_fixture report-pages node deploy/tests/test-moodle-report-pages.mjs
           run_fixture neutral-surfaces node deploy/tests/test-moodle-neutral-surfaces.mjs
+          run_fixture course-edit node deploy/tests/test-moodle-course-edit.mjs
           run_fixture react node deploy/tests/test-moodle-react-filter.mjs
           run_fixture react-dev env MOODLE_JS_DEV=1 node deploy/tests/test-moodle-react-filter.mjs
