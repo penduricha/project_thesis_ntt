@@ -55,6 +55,7 @@ export CHROMIUM_PATH="$(command -v google-chrome || command -v chromium || comma
 [[ -n "$CHROMIUM_PATH" ]] || { echo 'No Chrome/Chromium on CI runner' >&2; exit 1; }
 # Profile test does not depend on the separate chat and drawer fixtures below.
 node deploy/tests/test-moodle-real-profile.mjs
+node deploy/tests/test-moodle-real-calendar.mjs
 # Create only disposable CI accounts/conversations and exercise the deployed chat against core_message.
 export MOODLE_CI_CHAT_FIXTURE="$("${compose[@]}" exec -T -u www-data moodle_php php -r '
     define("CLI_SCRIPT", true);

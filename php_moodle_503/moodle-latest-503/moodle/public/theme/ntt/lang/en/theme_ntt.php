@@ -38,3 +38,6 @@ $string['rawscsspre_desc'] = 'SCSS added before everything else, normally used t
 $string['drawer_current'] = 'Now viewing';
 $string['profile_nav_title'] = 'Profile overview';
 $string['profile_nav_hint'] = 'Jump to a section';
+$string['calendar_quick_title'] = 'Month overview';
+$string['calendar_quick_hint'] = 'Select a date to find it in Moodle’s calendar. Dots mark days with events.';
+$string['calendar_quick_toggle'] = 'Show or hide month overview';

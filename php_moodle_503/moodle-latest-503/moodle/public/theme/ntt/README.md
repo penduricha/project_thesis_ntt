@@ -140,3 +140,19 @@ Sau khi cập nhật theme, chạy `php admin/cli/purge_caches.php` từ gốc `
 `php ../admin/cli/purge_caches.php` từ `moodle/public/`), rồi tải lại cứng trang. Fixture browser
 `deploy/tests/test-moodle-profile-react.mjs` kiểm mobile/desktop, sáng/tối, escaped text và fallback;
 `deploy/tests/test-moodle-real-profile.mjs` chạy với Moodle Compose CI dùng dữ liệu thử nghiệm.
+
+### Lịch tháng: React DayPicker + lịch Moodle
+
+`CalendarQuickView` thêm lịch tổng quan tùy chọn (React DayPicker 9.11.1) vào trang tháng;
+chấm đánh dấu ngày đang có sự kiện Moodle, chọn ngày sẽ cuộn/đặt tiêu điểm tại ô lịch gốc.
+Đây là **phần bổ sung**, không thay thế lưới lịch, dữ liệu, chọn khóa học, bộ lọc, tạo/sửa/xóa,
+kéo thả hay phân quyền của Moodle. Chuyển tháng qua điều hướng Moodle sẽ cập nhật tổng quan.
+Nếu module không tải, hoặc lịch Moodle không khớp cấu trúc ngày Gregorian, chỉ hiện lịch gốc.
+Lịch tổng quan hiện dịch tiếng Anh và tiếng Việt; ngôn ngữ khác dùng tiếng Anh.
+
+Mã nguồn nằm tại `js/esm/src/CalendarQuickView.tsx`. Build tái lập: từ `js/esm/` chạy
+`npm ci && npm run build:calendar`; React/runtime dùng ESM của Moodle, DayPicker và date-fns được
+bundle. Các giấy phép MIT nằm trong `js/esm/licenses/`. Template override
+`templates/core_calendar/calendar_month.mustache` cần so sánh với Moodle khi nâng cấp. Xóa cache
+sau khi triển khai. Kiểm tra browser fixture `deploy/tests/test-moodle-calendar-react.mjs`; CI Compose
+có kiểm tra tích hợp với Moodle thật.

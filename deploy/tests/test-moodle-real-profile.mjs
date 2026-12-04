@@ -35,6 +35,8 @@ try {
     assert.ok(headerBox && headerBox.height <= 100, `desktop profile header should be compact, got ${headerBox?.height}`);
     assert.equal(await header.evaluate(el => getComputedStyle(el).backgroundColor), mainColor, 'header matches main surface');
     assert.equal(await header.evaluate(el => getComputedStyle(el).backgroundImage), 'none', 'no tinted gradient on profile header');
+    const navBox = await nav.boundingBox();
+    assert.ok(navBox && Math.abs(headerBox.x - navBox.x) < 2 && Math.abs(headerBox.width - navBox.width) < 2, `header edges must align with profile cards: ${JSON.stringify({headerBox,navBox})}`);
     assert.equal(await page.locator('#region-main').evaluate(el => getComputedStyle(el).backgroundColor), mainColor, 'profile inner canvas matches main surface');
     const avatar = header.locator('.page-header-image .userpicture, .page-header-image .userinitials').first();
     const avatarBox = await avatar.boundingBox();

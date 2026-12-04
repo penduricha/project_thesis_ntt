@@ -38,3 +38,6 @@ $string['rawscsspre_desc'] = 'SCSS thêm vào trước mọi thứ, thường d�
 $string['drawer_current'] = 'Đang xem';
 $string['profile_nav_title'] = 'Tổng quan hồ sơ';
 $string['profile_nav_hint'] = 'Đi nhanh đến mục';
+$string['calendar_quick_title'] = 'Tổng quan tháng';
+$string['calendar_quick_hint'] = 'Chọn ngày để đến lịch Moodle. Dấu chấm đánh dấu ngày có sự kiện.';
+$string['calendar_quick_toggle'] = 'Hiện hoặc ẩn tổng quan tháng';

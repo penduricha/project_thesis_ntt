@@ -22,6 +22,10 @@ try {
         throw new Error(`CI login failed: ${message.join(' ').trim() || 'returned to login'}`);
     }
     await page.goto(courseURL);
+    const panelColor = await page.locator('#page > .main-inner').evaluate(el => getComputedStyle(el).backgroundColor);
+    assert.equal(await page.locator('#region-main').evaluate(el => getComputedStyle(el).backgroundColor), panelColor, 'course content background matches panel');
+    const sectionInner = page.locator('.course-section .section-content-inner').first();
+    if (await sectionInner.count()) assert.equal(await sectionInner.evaluate(el => getComputedStyle(el).backgroundColor), panelColor, 'section contents match panel');
     const drawer = page.locator('#theme_boost-drawers-courseindex');
     const opener = page.locator('[data-target="theme_boost-drawers-courseindex"][data-action="toggle"]');
     if (!await drawer.evaluate(el => el.classList.contains('show'))) await opener.click();

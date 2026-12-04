@@ -1,0 +1,14 @@
+{
+  "private": true,
+  "description": "Reproducible build dependencies for the NTT React calendar island",
+  "scripts": {
+    "build:calendar": "esbuild src/CalendarQuickView.tsx --bundle --minify --format=esm --jsx=automatic --external:react --external:react/* --outfile=build/CalendarQuickView.js && esbuild src/CalendarQuickView.tsx --bundle --format=esm --jsx=automatic --jsx-dev --external:react --external:react/* --sourcemap --outfile=build/CalendarQuickView.dev.js"
+  },
+  "dependencies": {
+    "date-fns": "4.1.0",
+    "react-day-picker": "9.11.1"
+  },
+  "devDependencies": {
+    "esbuild": "0.25.12"
+  }
+}

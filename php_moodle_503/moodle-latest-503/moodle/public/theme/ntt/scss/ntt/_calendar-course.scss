@@ -1,0 +1,99 @@
+// Neutral inner surfaces on the pages shown in the design. Leave status,
+// event-type, selection and drag/drop colours alone: they convey meaning.
+#page-course-view-topics,
+#page-course-view-weeks,
+#page-calendar-view {
+    #region-main {
+        background-color: var(--ntt-panel-surface);
+    }
+}
+
+body[id^="page-course-view-"] {
+    #region-main,
+    .secondary-navigation .navigation {
+        background-color: var(--ntt-panel-surface);
+    }
+}
+
+// Editing, hidden and drag/drop states keep their original Moodle feedback.
+body:not(.editing)[id^="page-course-view-"] {
+    .course-section .section-item .section-content-inner,
+    .course-content .activity-item:not(.hiddenactivity):not(.dragging) {
+        background-color: var(--ntt-panel-surface);
+    }
+
+    .course-section:not(.hidden) > .section-item,
+    .course-content .activity-item:not(.hiddenactivity):not(.dragging) {
+        border: 1px solid var(--ntt-border);
+    }
+}
+
+#page-calendar-view .ntt-calendar-quick {
+    margin: .5rem 0;
+
+    .ntt-calendar-quick-panel {
+        background: var(--ntt-panel-surface);
+        border: 1px solid var(--ntt-border);
+        border-radius: 12px;
+        color: var(--ntt-text);
+        display: inline-block;
+        margin-top: .5rem;
+        max-width: 100%;
+        padding: .8rem 1rem;
+
+        p {
+            color: var(--ntt-text-muted);
+            font-size: .85rem;
+            margin: 0 0 .75rem;
+        }
+    }
+
+    .rdp-root table {
+        border-collapse: collapse;
+        width: auto;
+    }
+
+    .rdp-month_caption {
+        font-weight: 700;
+        margin-bottom: .35rem;
+    }
+
+    .rdp-weekday,
+    .rdp-day {
+        padding: 0;
+        text-align: center;
+        width: 2.5rem;
+    }
+
+    .rdp-day_button {
+        background: transparent;
+        border: 1px solid transparent;
+        border-radius: 8px;
+        color: inherit;
+        font: inherit;
+        height: 2.5rem;
+        position: relative;
+        width: 2.5rem;
+
+        &:hover,
+        &:focus-visible {
+            border-color: var(--ntt-on-primary-soft);
+        }
+    }
+
+    .rdp-today .rdp-day_button {
+        color: var(--ntt-on-primary-soft);
+        font-weight: 700;
+    }
+
+    .ntt-calendar-has-event .rdp-day_button::after {
+        background: var(--ntt-on-primary-soft);
+        border-radius: 50%;
+        bottom: 3px;
+        content: '';
+        height: 4px;
+        left: calc(50% - 2px);
+        position: absolute;
+        width: 4px;
+    }
+}
