@@ -42,6 +42,11 @@ try {
     assert.equal(await table.locator('tr.heading').first().evaluate(el => getComputedStyle(el).position), 'sticky');
     await page.setViewportSize({width:390,height:844});
     step = 'density click mobile';
+    const drawer = page.locator('#theme_boost-drawers-courseindex.show');
+    if (await drawer.isVisible()) {
+        await drawer.locator('[data-action=closedrawer]').click();
+        await page.waitForFunction(() => !document.querySelector('#theme_boost-drawers-courseindex')?.classList.contains('show'));
+    }
     await button.click();
     assert.equal(await button.getAttribute('aria-pressed'), 'true');
     step = 'private files page';
