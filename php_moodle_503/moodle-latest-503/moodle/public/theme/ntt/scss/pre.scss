@@ -32,12 +32,12 @@ $mds-color-blue-700: #002c50 !default;
 $mds-color-blue-800: #001e36 !default;
 $mds-color-blue-900: #000f1b !default;
 
-// Xám pha xanh (nền, viền, chữ). 100 = nền trang, 300 = viền, 500 = viền ô nhập, 600 = chữ phụ, 900 = chữ chính.
+// Nền và đường viền trung tính; chữ và màu thương hiệu vẫn giữ bản sắc NTT.
 $mds-color-gray-white: #ffffff !default;
-$mds-color-gray-100:   #f8faff !default;
-$mds-color-gray-200:   #f1f5fa !default;
-$mds-color-gray-300:   #e3ebf5 !default;
-$mds-color-gray-400:   #c8d3e1 !default;
+$mds-color-gray-100:   #f7f7f7 !default;
+$mds-color-gray-200:   #eeeeee !default;
+$mds-color-gray-300:   #d8d8d8 !default;
+$mds-color-gray-400:   #bdbdbd !default;
 $mds-color-gray-500:   #8596ad !default;
 $mds-color-gray-600:   #5b6b82 !default;
 $mds-color-gray-700:   #44546b !default;

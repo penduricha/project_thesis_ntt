@@ -1,0 +1,67 @@
+// Isolated Boost/Moodle CSS fixture. Tests presentation and native controls;
+// it does not simulate a real Moodle quiz submission or course editing backend.
+import assert from 'node:assert/strict';
+import {readFile} from 'node:fs/promises';
+import {createRequire} from 'node:module';
+for (const key of ['PLAYWRIGHT_MODULE','CHROMIUM_PATH','SASS_MODULE']) if (!process.env[key]) throw new Error(`Set ${key}`);
+const sass = createRequire(import.meta.url)(process.env.SASS_MODULE);
+const {chromium} = await import(process.env.PLAYWRIGHT_MODULE);
+const root = 'php_moodle_503/moodle-latest-503/moodle/public';
+const file = path => readFile(`${root}/${path}`, 'utf8');
+const [boost, quizOriginal, question, quiz, course, profile, surfaces] = await Promise.all([
+    file('theme/boost/style/moodle.css'), file('mod/quiz/styles.css'),
+    file('theme/ntt/scss/ntt/_question.scss'), file('theme/ntt/scss/ntt/_quiz.scss'),
+    file('theme/ntt/scss/ntt/_calendar-course.scss'), file('theme/ntt/scss/ntt/_profile.scss'),
+    file('theme/ntt/scss/ntt/_surfaces.scss'),
+]);
+const css = sass.compileString(`$prefix: bs-; $border-radius-sm: 6px; $border-radius-pill: 999px; $ntt-radius: 8px; $ntt-radius-card: 12px;
+@mixin ntt-badge($bg,$border,$color) {background-color:$bg !important; border-color:$border !important; color:$color !important;}
+${question}\n${quiz}\n${course}\n${profile}\n${surfaces}`).css;
+const tokens = `:root {--ntt-panel-surface:#fff;--ntt-surface:#fff;--ntt-surface-hover:#eee;--ntt-tile:#fff;--ntt-border:#c9c9c9;--ntt-border-strong:#888;--ntt-text:#222;--ntt-text-muted:#666;--ntt-primary:#004b87;--ntt-on-primary-soft:#004b87;--ntt-primary-soft:#e8f1fa;--ntt-success-soft:#dcf6e4;--ntt-success-border:#70b687;--ntt-success:#166534;--ntt-danger-soft:#fadee0;--ntt-danger-border:#c88;--ntt-danger:#a51818;--ntt-warning-soft:#ffeab0;--ntt-warning-tint:#fff8e1;--ntt-warning-border:#ddc;--ntt-warning-text:#764500}
+[data-bs-theme=dark]{--ntt-panel-surface:#212529;--ntt-surface:#212529;--ntt-surface-hover:#343a40;--ntt-tile:#212529;--ntt-border:#777;--ntt-text:#eee;--ntt-text-muted:#aaa;--ntt-on-primary-soft:#a6cdf0;--ntt-success-soft:#254033;--ntt-danger-soft:#493032;}`;
+const html = `<!doctype html><html><head><meta name="viewport" content="width=device-width"><style>${boost}</style><style>${quizOriginal}</style><style>${tokens}${css}</style></head>
+<body id="page-mod-quiz-attempt" class="path-mod path-mod-quiz"><main id="region-main">
+<div class="activity-details" id="details"><div>Opens Monday <button id="completion">Mark done</button></div></div>
+<form id="quizform"><div class="que multichoice"><div class="info">Question 1</div><div class="formulation"><div class="qtext">Choose</div><div class="answer">
+<div class="r0" id="option-a"><label><input type="radio" name="answer" value="a"> A</label></div><div class="r1" id="option-b"><label><input type="radio" name="answer" value="b"> B</label></div>
+</div></div></div><button type="submit" id="submit">Next</button></form>
+<div class="que multichoice" id="review"><div class="answer"><div class="r0 correct" id="correct"><input type="radio" checked> Correct</div><div class="r1 incorrect" id="incorrect">Incorrect</div></div></div>
+<a class="qnbutton correct" id="q-correct" href="#">1</a><a class="qnbutton incorrect" id="q-incorrect" href="#">2</a>
+<table class="generaltable"><tbody><tr class="gradedattempt"><td id="graded">Graded attempt</td><td class="sticky-column" id="sticky">Grade</td></tr></tbody></table>
+<div class="alert alert-info" id="info">Information</div><div class="alert alert-danger" id="danger">Warning</div>
+<section class="userprofile"><nav class="ntt-profile-nav"><div class="ntt-profile-nav-links"><button id="react-style">Profile link</button></div></nav></section>
+</main><script>window.submits=0;document.querySelector('#quizform').addEventListener('submit',e=>{e.preventDefault();window.submits++});window.clicks=0;document.querySelector('#completion').onclick=()=>window.clicks++;</script></body></html>`;
+const courseHtml = `<!doctype html><html><head><meta name="viewport" content="width=device-width"><style>${boost}</style><style>${tokens}${css}</style></head><body id="page-course-view-topics" class="editing"><div class="course-content"><div class="course-section current"><div class="section-item"><div class="course-content-item-content"><div class="section-content-inner" id="section"><div class="availabilityinfo" id="availability">Restricted</div><div class="activity" id="activity"><div class="activity-item" id="item"><a href="#" id="course-link">Lesson</a><button id="edit">Edit</button></div></div><div class="activity dragging"><div class="activity-item" id="drag">Dragging</div></div></div></div></div></div></div><script>window.edits=0;document.querySelector('#edit').onclick=()=>window.edits++;</script></body></html>`;
+const color = (page, selector, prop='backgroundColor') => page.locator(selector).evaluate((el,p)=>getComputedStyle(el)[p],prop);
+const browser = await chromium.launch({headless:true,executablePath:process.env.CHROMIUM_PATH,args:['--no-sandbox','--disable-dev-shm-usage']});
+try {
+ for (const width of [390,1440]) for (const dark of [false,true]) {
+    const page = await browser.newPage({viewport:{width,height:900}});
+    await page.setContent(html); if(dark) await page.evaluate(()=>document.documentElement.dataset.bsTheme='dark');
+    const expected = dark ? 'rgb(33, 37, 41)' : 'rgb(255, 255, 255)';
+    for(const sel of ['#details','.que .info','.que .formulation','#graded','#sticky','#info']) assert.equal(await color(page,sel),expected,sel);
+    for(const sel of ['#details','.que .info','.que .formulation','#graded','#info']) assert.notEqual(await color(page,sel,'borderTopColor'),'rgba(0, 0, 0, 0)',sel);
+    await page.locator('#option-a input').check(); await page.waitForTimeout(200); assert.equal(await color(page,'#option-a'),expected);
+    assert.notEqual(await color(page,'#option-a','boxShadow'),'none','selected answer has a border indicator');
+    assert.notEqual(await color(page,'#correct'),expected); assert.notEqual(await color(page,'#incorrect'),expected);
+    await page.locator('#correct').hover(); assert.notEqual(await color(page,'#correct'),expected,'correct feedback must survive hover');
+    await page.locator('#q-correct').hover(); assert.notEqual(await color(page,'#q-correct'),expected,'navigation correctness must survive hover');
+    await page.locator('#completion').click(); await page.locator('#submit').click();
+    assert.deepEqual(await page.evaluate(()=>[window.clicks,window.submits,document.querySelector('input[name=answer]:checked').value]),[1,1,'a']);
+    assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth <= innerWidth),true);
+    await page.setContent(courseHtml); if(dark) await page.evaluate(()=>document.documentElement.dataset.bsTheme='dark');
+    for (const sel of ['#section','#item','#availability']) assert.equal(await color(page,sel),expected,sel);
+    assert.notEqual(await color(page,'#item','borderTopColor'),'rgba(0, 0, 0, 0)');
+    assert.notEqual(await color(page,'#drag','borderTopColor'),await color(page,'#item','borderTopColor'),'editing drag indicator kept');
+    await page.locator('#edit').click(); assert.equal(await page.evaluate(()=>window.edits),1);
+    assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth <= innerWidth),true);
+    await page.close();
+ }
+ const fallback = await browser.newPage({javaScriptEnabled:false,viewport:{width:390,height:900}});
+ await fallback.setContent(html);
+ assert.equal(await color(fallback,'.que .formulation'),'rgb(255, 255, 255)','neutral CSS must not depend on React loading');
+ await fallback.locator('#option-b input').check();
+ assert.equal(await fallback.locator('#option-b input').isChecked(),true,'native form works with JS disabled');
+ await fallback.close();
+ console.log('PASS: neutral quiz/course/other surfaces, selections, review, editing, controls, no-JS fallback and responsive light/dark');
+} finally {await browser.close()}

@@ -22,3 +22,5 @@
 @import "ntt/login";
 // Phải đứng cuối: ghi đè trạng thái :active và :focus-do-chuột của mọi thành phần phía trên.
 @import "ntt/no-active";
+// Neutral surfaces are presentation-only; keep Moodle status and focus states.
+@import "ntt/surfaces";

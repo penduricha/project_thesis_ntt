@@ -25,7 +25,12 @@ try {
     const panelColor = await page.locator('#page > .main-inner').evaluate(el => getComputedStyle(el).backgroundColor);
     assert.equal(await page.locator('#region-main').evaluate(el => getComputedStyle(el).backgroundColor), panelColor, 'course content background matches panel');
     const sectionInner = page.locator('.course-section .section-content-inner').first();
-    if (await sectionInner.count()) assert.equal(await sectionInner.evaluate(el => getComputedStyle(el).backgroundColor), panelColor, 'section contents match panel');
+    if (await sectionInner.count()) {
+        assert.equal(await sectionInner.evaluate(el => getComputedStyle(el).backgroundColor), panelColor, 'section contents match panel');
+        const sectionCard = sectionInner.locator('xpath=ancestor::div[contains(concat(" ", normalize-space(@class), " "), " section-item ")][1]');
+        assert.equal(await sectionCard.evaluate(el => getComputedStyle(el).borderTopStyle), 'solid', 'real course section has border');
+        assert.notEqual(await sectionCard.evaluate(el => getComputedStyle(el).borderTopWidth), '0px', 'real course section border is visible');
+    }
     const drawer = page.locator('#theme_boost-drawers-courseindex');
     const opener = page.locator('[data-target="theme_boost-drawers-courseindex"][data-action="toggle"]');
     if (!await drawer.evaluate(el => el.classList.contains('show'))) await opener.click();

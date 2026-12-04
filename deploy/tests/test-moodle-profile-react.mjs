@@ -83,6 +83,14 @@ try {
         assert.notEqual(await page.locator('#details').evaluate(el => getComputedStyle(el).borderColor), 'rgba(0, 0, 0, 0)');
         const surface = await page.locator('#details').evaluate(el => getComputedStyle(el).backgroundColor);
         assert.equal(await nav.evaluate(el => getComputedStyle(el).backgroundColor), surface, 'profile cards and navigation share one surface');
+        const navButton = nav.getByRole('button', {name: 'Reports'});
+        assert.equal(await navButton.evaluate(el => getComputedStyle(el).backgroundColor), surface, 'React navigation uses a neutral surface');
+        assert.notEqual(await navButton.evaluate(el => getComputedStyle(el).borderColor), 'rgba(0, 0, 0, 0)', 'React navigation uses a visible border');
+        await navButton.focus();
+        await page.keyboard.press('Tab');
+        await page.keyboard.press('Shift+Tab');
+        assert.equal(await navButton.evaluate(el => el.matches(':focus-visible')), true, 'keyboard focus returns to the React button');
+        assert.notEqual(await navButton.evaluate(el => getComputedStyle(el).outlineStyle), 'none', 'keyboard focus remains visible');
         assert.equal(await page.locator('#region-main').evaluate(el => getComputedStyle(el).backgroundColor), surface, 'inner canvas has no tinted background');
         assert.equal(await page.locator('#page-header').evaluate(el => getComputedStyle(el).backgroundColor), surface, 'header shares the panel surface');
         assert.equal(await page.locator('#page-header').evaluate(el => getComputedStyle(el).backgroundImage), 'none', 'no tinted header gradient');

@@ -36,9 +36,9 @@ html:has(body.path-mod-quiz) {
         color: var(--ntt-text);
         transition: background-color .15s ease, border-color .15s ease;
 
-        &:hover {
+        &:not(.correct):not(.incorrect):not(.partiallycorrect):not(.notanswered):hover {
             border-color: var(--ntt-primary);
-            background-color: var(--ntt-primary-soft);
+            background-color: var(--ntt-panel-surface);
         }
     }
 
@@ -109,17 +109,17 @@ html:has(body.path-mod-quiz) {
         background-color: var(--ntt-surface);
         transition: background-color .15s ease, border-color .15s ease;
 
-        &:hover {
+        &:not(.correct):not(.incorrect):hover {
             border-color: var(--ntt-primary);
-            background-color: var(--ntt-primary-soft);
+            background-color: var(--ntt-panel-surface);
         }
     }
 
-    // Lựa chọn đang được chọn: viền thương hiệu + nền nhạt. Không dùng :active (đã tắt toàn cục).
-    .que.multichoice .answer div.r0:has(input[type="radio"]:checked),
-    .que.multichoice .answer div.r1:has(input[type="radio"]:checked) {
+    // The selection remains obvious by its border, without covering review feedback.
+    .que.multichoice .answer div.r0:not(.correct):not(.incorrect):has(input[type="radio"]:checked),
+    .que.multichoice .answer div.r1:not(.correct):not(.incorrect):has(input[type="radio"]:checked) {
         border-color: var(--ntt-primary);
-        background-color: var(--ntt-primary-soft);
+        background-color: var(--ntt-panel-surface);
     }
 
     // Đáp án đúng/sai khi XEM LẠI bài — tô đậm để sinh viên thấy ngay.

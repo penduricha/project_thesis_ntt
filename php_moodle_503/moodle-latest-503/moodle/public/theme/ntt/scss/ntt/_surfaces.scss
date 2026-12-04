@@ -1,0 +1,140 @@
+// Neutral presentation for Moodle-owned content and React islands. Never replace
+// DOM, event handlers, state or semantic correctness/completion/drag indicators.
+// This is a CSS fallback even when JavaScript/React is unavailable.
+
+// Moodle activity details (quiz, assignment, forum, etc.).
+.path-mod .activity-details:not(:empty) {
+    background-color: var(--ntt-panel-surface);
+    border: 1px solid var(--ntt-border);
+}
+
+// Course sections, including editing mode: do not style hidden/dragged items or
+// the drop zones. The current-section marker and focus outlines stay intact.
+body[id^="page-course-view-"] .course-section:not(.hidden):not(.dragging) > .section-item {
+    background-color: var(--ntt-panel-surface);
+    border: 1px solid var(--ntt-border);
+}
+body[id^="page-course-view-"] .course-section:not(.hidden):not(.dragging) > .section-item .section-content-inner {
+    background-color: var(--ntt-panel-surface);
+    border-top-color: var(--ntt-border);
+}
+body[id^="page-course-view-"] .course-content .activity:not(.dragging) > .activity-item:not(.hiddenactivity):not(.dragging) {
+    background-color: var(--ntt-panel-surface);
+    border-color: var(--ntt-border);
+}
+.course-section .availabilityinfo {
+    background-color: var(--ntt-panel-surface);
+    border-color: var(--ntt-border);
+}
+
+// Question preview/attempt: same surface inside and outside the formulation.
+.que .info,
+.que .formulation,
+[data-bs-theme="dark"] .que .formulation {
+    background-color: var(--ntt-panel-surface);
+    border: 1px solid var(--ntt-border);
+    color: var(--ntt-text);
+}
+.que .formulation,
+[data-bs-theme="dark"] .que .formulation {
+    background-image: none;
+}
+// Do not mask Moodle's correct/incorrect feedback in review mode.
+.path-mod-quiz .que.multichoice .answer div.correct {
+    border-color: var(--ntt-success-border);
+    background-color: var(--ntt-success-soft);
+}
+.path-mod-quiz .que.multichoice .answer div.incorrect {
+    border-color: var(--ntt-danger-border);
+    background-color: var(--ntt-danger-soft);
+}
+.que.multichoice .answer > div:not(.correct):not(.incorrect):has(input:checked),
+.path-mod-quiz .que.multichoice .answer div.r0:not(.correct):not(.incorrect):has(input:checked),
+.path-mod-quiz .que.multichoice .answer div.r1:not(.correct):not(.incorrect):has(input:checked) {
+    background-color: var(--ntt-panel-surface);
+    border-color: var(--ntt-on-primary-soft);
+    box-shadow: inset 3px 0 0 var(--ntt-on-primary-soft);
+}
+.path-mod-quiz .que.multichoice .answer div.r0:not(.correct):not(.incorrect):hover,
+.path-mod-quiz .que.multichoice .answer div.r1:not(.correct):not(.incorrect):hover {
+    background-color: var(--ntt-panel-surface);
+    border-color: var(--ntt-on-primary-soft);
+}
+.path-mod-quiz .qnbutton:not(.correct):not(.incorrect):not(.partiallycorrect):not(.notanswered):hover {
+    background-color: var(--ntt-panel-surface);
+    border-color: var(--ntt-on-primary-soft);
+}
+
+// Moodle marks the graded attempt in blue. Keep it identifiable with a stronger
+// border and the original text, including horizontally sticky report cells.
+body.path-mod-quiz .gradedattempt,
+body.path-mod-quiz table tbody tr.gradedattempt > td,
+body.path-mod-quiz table tbody tr.gradedattempt > td.sticky-column {
+    background-color: var(--ntt-panel-surface);
+    border-color: var(--ntt-on-primary-soft);
+}
+body.path-mod-quiz table tbody tr.gradedattempt > td {
+    border-top: 2px solid var(--ntt-on-primary-soft);
+    border-bottom: 2px solid var(--ntt-on-primary-soft);
+}
+#page-mod-quiz-report .highlight {
+    background-color: var(--ntt-panel-surface);
+    border: 1px solid var(--ntt-on-primary-soft);
+    color: var(--ntt-text);
+}
+
+// Shared UI around Moodle and the React profile navigation. Selection stays
+// visible through border/weight rather than a pale blue background.
+.card {
+    --#{$prefix}card-cap-bg: var(--ntt-panel-surface);
+}
+.card.dashboard-card:hover,
+.card.course-card:hover,
+.card.activity-card:hover {
+    background-color: var(--ntt-panel-surface);
+}
+.list-group {
+    --#{$prefix}list-group-action-hover-bg: var(--ntt-panel-surface);
+}
+.list-group-item-action:hover:not(.active) {
+    border-color: var(--ntt-on-primary-soft);
+}
+.table {
+    --#{$prefix}table-hover-bg: var(--ntt-panel-surface);
+    --#{$prefix}table-striped-bg: var(--ntt-panel-surface);
+}
+.table > thead > tr > th,
+.generaltable > thead > tr > th,
+table.generaltable th.header,
+table.flexible th.header,
+table.question-bank-table th.header {
+    background-color: var(--ntt-panel-surface);
+}
+.generaltable tbody tr:hover > td,
+.generaltable tbody tr:hover > th,
+table.question-bank-table > tbody > tr:hover > td,
+table.question-bank-table > tbody > tr:has(input[type="checkbox"]:checked) > td {
+    background-color: var(--ntt-panel-surface);
+}
+table.question-bank-table > tbody > tr:has(input[type="checkbox"]:checked) > td {
+    border-top: 1px solid var(--ntt-on-primary-soft);
+    border-bottom: 1px solid var(--ntt-on-primary-soft);
+}
+.alert-primary,
+.alert-info {
+    --#{$prefix}alert-bg: var(--ntt-panel-surface);
+    --#{$prefix}alert-border-color: var(--ntt-on-primary-soft);
+}
+.badge.bg-primary,
+.badge.text-bg-primary {
+    @include ntt-badge(var(--ntt-panel-surface), var(--ntt-on-primary-soft), var(--ntt-on-primary-soft));
+}
+.modchoosercontent .optionscontainer .option.selected {
+    background-color: var(--ntt-panel-surface);
+    border-color: var(--ntt-on-primary-soft);
+}
+.block-add,
+.block-add:hover {
+    background: var(--ntt-panel-surface);
+    border-color: var(--ntt-on-primary-soft);
+}
