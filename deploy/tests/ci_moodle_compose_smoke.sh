@@ -53,11 +53,16 @@ export MOODLE_CI_QUIZ_CMID="$("${compose[@]}" exec -T -u www-data moodle_php php
     if (!$generator->enrol_user(get_admin()->id, $course->id, "editingteacher")) {
         throw new RuntimeException("Could not enrol CI teacher");
     }
+    // Do not send welcome mail or mix generator output into the numeric fixture id.
+    $DB->set_field("enrol", "customint1", 0, ["courseid" => $course->id, "enrol" => "manual"]);
+    ob_start();
     $student = $generator->create_user(["firstname" => "CI", "lastname" => "GradeStudent"]);
     if (!$generator->enrol_user($student->id, $course->id, "student")) {
         throw new RuntimeException("Could not enrol CI student");
     }
     $quiz = $generator->create_module("quiz", ["course" => $course->id, "name" => "CI Quiz", "intro" => "Quiz introduction", "introformat" => FORMAT_HTML]);
+    $output = ob_get_clean();
+    if ($output !== "") { fwrite(STDERR, $output); }
     echo $quiz->cmid;
 ')"
 [[ "$MOODLE_CI_QUIZ_CMID" =~ ^[0-9]+$ ]] || { echo 'Unexpected quiz cmid' >&2; exit 1; }
