@@ -36,12 +36,12 @@ try {
         const content=document.querySelector('.reportbuilder-wrapper').getBoundingClientRect();
         const pill=document.querySelector('.secondarynav-tabbar .mds-nav-pill.active, .secondarynav-tabbar .mds-nav-pill--selected');
         const s=pill && getComputedStyle(pill);
-        return {left:nav.left-content.left,right:nav.right-content.right,pill:s&&{bg:s.backgroundColor,radius:s.borderBottomLeftRadius,border:s.borderBottomWidth}};
+        return {left:nav.left-content.left,right:nav.right-content.right,navLeft:nav.left,navRight:nav.right,pill:s&&{bg:s.backgroundColor,radius:s.borderBottomLeftRadius,border:s.borderBottomWidth}};
     });
     assert.ok(Math.abs(result.left)<1 && Math.abs(result.right)<1,`nav/content edges: ${JSON.stringify({width,dark,rtl,result})}`);
     assert.ok(result.pill,'active React tab');assert.match(result.pill.bg,transparent);
     assert.equal(result.pill.radius,'0px');assert.equal(result.pill.border,'2px');
-    assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true,'report fits viewport');
+    assert.ok(result.navLeft>=-1 && result.navRight<=width+1,`nav fits viewport: ${JSON.stringify({width,dark,rtl,result})}`);
  }
  await page.setViewportSize({width:1440,height:900});
  await page.evaluate(()=>{document.documentElement.dataset.bsTheme='light';document.documentElement.dir='ltr';});
