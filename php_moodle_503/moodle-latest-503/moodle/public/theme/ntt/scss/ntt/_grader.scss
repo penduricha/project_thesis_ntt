@@ -98,18 +98,18 @@ body#page-user-files #page-header .page-header-image {
 
 body.path-grade-report-grader {
     #region-main,
-    .secondary-navigation .navigation,
+    .moremenu.navigation .secondarynav-tabbar,
     .gradeparent {
         background-color: transparent;
     }
 
     // Tab đang chọn dùng trọng đậm chữ + aria-current, KHÔNG gạch chân dưới,
     // đồng bộ với yêu cầu "bỏ hoàn toàn underline" trên màn hình bảng điểm.
-    .secondary-navigation .navigation.secondarynav-tabbar .mds-nav-pill.active,
-    .secondary-navigation .navigation.secondarynav-tabbar .mds-nav-pill--selected {
-        background-color: transparent;
-        border-bottom: 0;
-        font-weight: 600;
+    // Dùng cùng mixin ntt-nav-pill-active() với mọi trang để style đồng nhất.
+    .moremenu.navigation .secondarynav-tabbar .mds-nav-pill.active,
+    .moremenu.navigation .secondarynav-tabbar .mds-nav-pill[aria-current="true"],
+    .moremenu.navigation .secondarynav-tabbar .mds-nav-pill.mds-nav-pill--selected {
+        @include ntt-nav-pill-active();
     }
 
     #region-main .tertiary-navigation {
