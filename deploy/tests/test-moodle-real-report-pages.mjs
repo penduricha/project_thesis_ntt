@@ -22,6 +22,29 @@ try {
  for(const sel of ['#region-main','.secondary-navigation .navigation','.reportbuilder-wrapper']) assert.match(await bg(sel),transparent,sel);
  assert.notEqual(await page.locator('.reportbuilder-wrapper').evaluate(el=>getComputedStyle(el).borderTopWidth),'0px');
  assert.equal(await page.locator('[data-action=report-create]').count(),1,'new report Moodle action remains');
+ // The mounted navigation must be React's measured landmark, with Moodle's
+ // actual links. Compare the border boxes rather than a synthetic viewport width.
+ step='report React nav and geometry';
+ await page.waitForFunction(()=>document.querySelector('.secondarynav-tabbar.secondarynav-measured nav .mds-nav-pill'));
+ assert.ok(await page.locator('.secondarynav-tabbar nav a[href]').count(),'React navigation links');
+ for(const width of [1440,390]) for(const dark of [false,true]) for(const rtl of [false,true]) {
+    await page.setViewportSize({width,height:900});
+    await page.evaluate(({dark,rtl})=>{document.documentElement.dataset.bsTheme=dark?'dark':'light';document.documentElement.dir=rtl?'rtl':'ltr';},{dark,rtl});
+    await page.waitForTimeout(300); // ResizeObserver settles the React overflow split.
+    const result=await page.evaluate(()=>{
+        const nav=document.querySelector('.secondary-navigation .navigation').getBoundingClientRect();
+        const content=document.querySelector('.reportbuilder-wrapper').getBoundingClientRect();
+        const pill=document.querySelector('.secondarynav-tabbar .mds-nav-pill.active, .secondarynav-tabbar .mds-nav-pill--selected');
+        const s=pill && getComputedStyle(pill);
+        return {left:nav.left-content.left,right:nav.right-content.right,pill:s&&{bg:s.backgroundColor,radius:s.borderBottomLeftRadius,border:s.borderBottomWidth}};
+    });
+    assert.ok(Math.abs(result.left)<1 && Math.abs(result.right)<1,`nav/content edges: ${JSON.stringify({width,dark,rtl,result})}`);
+    assert.ok(result.pill,'active React tab');assert.match(result.pill.bg,transparent);
+    assert.equal(result.pill.radius,'0px');assert.equal(result.pill.border,'2px');
+    assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true,'report fits viewport');
+ }
+ await page.setViewportSize({width:1440,height:900});
+ await page.evaluate(()=>{document.documentElement.dataset.bsTheme='light';document.documentElement.dir='ltr';});
  step='report filter';
  const filter=page.locator('#dropdownFiltersButton');await filter.click();
  assert.equal(await filter.getAttribute('aria-expanded'),'true');
