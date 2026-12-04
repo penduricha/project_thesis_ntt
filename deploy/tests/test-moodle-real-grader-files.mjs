@@ -27,14 +27,17 @@ try {
     const button = page.locator('.ntt-grade-density');
     await button.waitFor({state:'visible'});
     assert.equal(await button.getAttribute('aria-pressed'), 'false');
+    step = 'density click desktop';
     await button.click();
     assert.equal(await button.getAttribute('aria-pressed'), 'true');
     assert.notEqual(await cell.evaluate(el => getComputedStyle(el).paddingTop), original);
     assert.equal(await cell.evaluate(el => el === window.nttTestCell), true, 'Moodle cells remain intact');
+    step = 'density restore desktop';
     await button.click();
     assert.equal(await cell.evaluate(el => getComputedStyle(el).paddingTop), original);
     assert.equal(await table.locator('tr.heading').first().evaluate(el => getComputedStyle(el).position), 'sticky');
     await page.setViewportSize({width:390,height:844});
+    step = 'density click mobile';
     await button.click();
     assert.equal(await button.getAttribute('aria-pressed'), 'true');
     step = 'private files page';
@@ -52,6 +55,6 @@ try {
     await page.locator('.file-picker').first().waitFor({state:'visible'});
     console.log('PASS: Moodle grader rows and React density, sticky header, private files avatar and file picker');
 } catch (error) {
-    console.error(`GRADER CI STEP ${step}: ${error.message.split('\n').slice(0, 4).join(' ')}`);
+    console.error(`GRADER CI STEP ${step}: ${error.message.split('\n').filter(line => /Timeout|intercepts|outside|visible|waiting for locator/.test(line)).slice(-4).join(' ')}`);
     throw error;
 } finally { await browser.close(); }
