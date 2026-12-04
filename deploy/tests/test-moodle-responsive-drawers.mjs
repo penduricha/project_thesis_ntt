@@ -60,6 +60,14 @@ try {
         assert.equal(appearance.radius, '12px');
         assert.equal(appearance.background, await page.locator('.main-inner').evaluate(el => getComputedStyle(el).backgroundColor), 'drawer matches main panel');
         if (dark) assert.notEqual(appearance.background, 'rgb(255, 255, 255)', 'dark drawer is not white');
+        // Cả hai drawer phải cùng nền panel (trắng sáng, body-bg tối), không còn xám Boost.
+        const leftColor = await page.locator('#theme_boost-drawers-courseindex').evaluate(el => getComputedStyle(el).backgroundColor);
+        const rightColor = await page.locator('#theme_boost-drawers-blocks').evaluate(el => getComputedStyle(el).backgroundColor);
+        const expected = dark ? 'rgb(29, 33, 37)' : 'rgb(255, 255, 255)';
+        assert.equal(leftColor, expected, `left drawer ${dark ? 'dark' : 'light'}`);
+        assert.equal(rightColor, expected, `right drawer ${dark ? 'dark' : 'light'}`);
+        assert.equal(await page.locator('#theme_boost-drawers-courseindex').evaluate(el => getComputedStyle(el).borderRightWidth), '1px', 'left drawer border');
+        assert.equal(await page.locator('#theme_boost-drawers-blocks').evaluate(el => getComputedStyle(el).borderLeftWidth), '1px', 'right drawer border');
         await page.locator('#close-left').click(); await page.locator('#close-right').click();
     }
     for (const dark of [false, true]) {

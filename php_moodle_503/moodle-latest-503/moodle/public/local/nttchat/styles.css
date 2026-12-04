@@ -18,7 +18,8 @@
     padding: .25rem .5rem;
     border: 1px solid var(--bs-border-color, #dee2e6);
     border-radius: var(--bs-border-radius, .375rem);
-    background-color: var(--bs-body-bg, #fff);
+    background-color: var(--ntt-surface, #fff);
+    color: var(--ntt-text, var(--bs-body-color));
 }
 
 /* Thông báo tin mới (toast bấm được để mở chat). */

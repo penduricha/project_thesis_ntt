@@ -9,6 +9,23 @@ body {
     line-height: $line-height-base;
 }
 
+// Màu nền toàn trang và vùng chính: giống trang hồ sơ — nền trắng ở chế độ sáng,
+// nền body-bg ở chế độ tối. Boost mặc định tô xám (#f8f9fa) lên body, .main-inner
+// và #region-main; quy tắc này thu gọn lại để thẻ trắng có viền (như hồ sơ) tự
+// tạo phân cấp, không phải nền xám phân cách khu vực.
+//
+// Trang hồ sơ (#page-user-profile) và trang đăng nhập tự quản lý nền của mình;
+// quy tắc này áp cho các trang còn lại. Không động đến thành phần, bảng,
+// thông báo trạng thái, biểu mẫu, tiêu điểm hay nút bấm.
+body {
+    background-color: var(--ntt-panel-surface);
+}
+
+#region-main,
+.main-inner {
+    background-color: transparent;
+}
+
 // Vòng tiêu điểm cùng kiểu thiết kế: viền 2px màu chính, cách 2px.
 :focus-visible {
     outline: 2px solid var(--ntt-primary);

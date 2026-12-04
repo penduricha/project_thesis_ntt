@@ -13,14 +13,20 @@
     }
 }
 
-// Boost tô drawer trái xám (gray-200); thiết kế dùng thanh bên trắng có viền (.sidebar), nên đồng bộ hai bên.
+// Boost tô drawer trái xám (gray-200) và drawer phải xám (gray-100); thiết kế dùng
+// cùng nền panel với khu vực chính, viền mảnh trên mép mở và không tô nền xám nào
+// bên trong, trên cả hai chế độ màu.
 .drawer.drawer-left,
 .drawer.drawer-right {
-    background-color: var(--ntt-surface);
+    background-color: var(--ntt-panel-surface);
 }
 
 .drawer.drawer-left {
     border-right: 1px solid var(--ntt-border);
+}
+
+.drawer.drawer-right {
+    border-left: 1px solid var(--ntt-border);
 }
 
 // Nút mở/đóng drawer ở mép trang.

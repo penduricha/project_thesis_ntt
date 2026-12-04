@@ -8,11 +8,12 @@ const sass = createRequire(import.meta.url)(process.env.SASS_MODULE);
 const {chromium} = await import(process.env.PLAYWRIGHT_MODULE);
 const root = 'php_moodle_503/moodle-latest-503/moodle/public';
 const file = path => readFile(`${root}/${path}`, 'utf8');
-const [boost, quizOriginal, question, quiz, course, profile, surfaces, tables, cards] = await Promise.all([
+const [boost, quizOriginal, question, quiz, course, profile, surfaces, tables, cards, base, forms] = await Promise.all([
     file('theme/boost/style/moodle.css'), file('mod/quiz/styles.css'),
     file('theme/ntt/scss/ntt/_question.scss'), file('theme/ntt/scss/ntt/_quiz.scss'),
     file('theme/ntt/scss/ntt/_calendar-course.scss'), file('theme/ntt/scss/ntt/_profile.scss'),
     file('theme/ntt/scss/ntt/_surfaces.scss'), file('theme/ntt/scss/ntt/_tables.scss'), file('theme/ntt/scss/ntt/_cards.scss'),
+    file('theme/ntt/scss/ntt/_base.scss'), file('theme/ntt/scss/ntt/_forms.scss'),
 ]);
 const css = sass.compileString(`$prefix: bs-; $border-radius-sm: 6px; $border-radius-pill: 999px; $ntt-radius: 8px; $ntt-radius-card: 12px; $ntt-shadow-card: none;
 @mixin ntt-badge($bg,$border,$color) {background-color:$bg !important; border-color:$border !important; color:$color !important;}
@@ -78,6 +79,34 @@ try {
     assert.notEqual(await color(page,'.table-responsive','borderTopWidth'),'0px','course list retains border');
     await page.locator('#grade-link').click(); assert.match(page.url(),/#course$/,'original course link works');
     await page.close();
+
+    // Trang nội dung chung (dạng trang nhóm chat): nền trang và vùng chính trong
+    // suốt như trang hồ sơ, thẻ và ô nhập trắng, ô bị khóa vẫn xám (trạng thái),
+    // thông báo vẫn giữ kiểu Moodle; sáng/tối, 390/1440px, LTR/RTL.
+    const baseCss = sass.compileString(`$prefix: bs-; $border-radius-sm: 6px; $border-radius-pill: 999px; $ntt-radius: 8px; $ntt-radius-card: 12px; $ntt-shadow-card: none; $navbar-height: 60px; $line-height-base: 1.5;
+${base}
+${cards}
+${forms}`).css;
+    const standardHtml = (dir) => `<!doctype html><html dir="${dir}"><head><meta name="viewport" content="width=device-width"><style>${boost}</style><style>${tokens}${baseCss}</style></head><body class="path-mod-forum pagelayout-standard"><div class="main-inner"><main id="region-main" role="main"><section class="card mb-4"><div class="card-body">Nội dung thẻ</div></section><input class="form-control" placeholder="Tìm kiếm"><input class="form-control" disabled placeholder="Bị khóa"><button class="btn btn-primary">Mức chính</button><button class="btn btn-secondary">Mức phụ</button><div class="alert alert-info">Thông tin</div></main></div></body></html>`;
+    for (const width of [390, 1440]) for (const dark of [false, true]) for (const dir of ['ltr', 'rtl']) {
+        const std = await browser.newPage();
+        await std.setViewportSize({width, height: 900});
+        await std.setContent(standardHtml(dir));
+        if (dark) await std.evaluate(() => document.documentElement.dataset.bsTheme = 'dark');
+        const expectedSurface = dark ? 'rgb(33, 37, 41)' : 'rgb(255, 255, 255)';
+        const expectedDisabled = dark ? 'rgb(52, 58, 64)' : 'rgb(238, 238, 238)';
+        assert.equal(await color(std, 'body'), expectedSurface, `body ${width} ${dark} ${dir}`);
+        assert.equal(await color(std, '#region-main'), 'rgba(0, 0, 0, 0)', `region-main ${width} ${dark} ${dir}`);
+        assert.equal(await color(std, '.main-inner'), 'rgba(0, 0, 0, 0)', `main-inner ${width} ${dark} ${dir}`);
+        // Thẻ trắng ở sáng; chế độ tối giữ thẻ tối của Boost (không đổi trạng thái thành phần).
+        assert.equal(await color(std, '.card'), dark ? 'rgb(52, 58, 64)' : 'rgb(255, 255, 255)', `card ${width} ${dark} ${dir}`);
+        assert.equal(await color(std, '.form-control:not(:disabled)'), expectedSurface, `form-control ${width} ${dark} ${dir}`);
+        // Ô nhập bị khóa là trạng thái, không phải trang trí: giữ nền xám của thiết kế.
+        assert.equal(await color(std, '.form-control:disabled'), expectedDisabled, `disabled input ${width} ${dark} ${dir}`);
+        assert.notEqual(await color(std, '.alert-info'), 'rgba(0, 0, 0, 0)', `alert ${width} ${dark} ${dir}`);
+        assert.equal(await std.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true, `fit ${width} ${dark} ${dir}`);
+        await std.close();
+    }
  }
  // The scoped rules must not change unrelated plugin/status UI.
  const other = await browser.newPage();
