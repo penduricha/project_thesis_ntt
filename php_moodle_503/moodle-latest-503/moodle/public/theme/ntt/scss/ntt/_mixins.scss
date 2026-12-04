@@ -18,8 +18,10 @@
 // Gọi mixin này ở mọi nơi xuất hiện nav pill để đảm bảo MỘT style duy nhất.
 // Không override trạng thái semantic (status, alert, focus, disabled, sticky).
 @mixin ntt-nav-pill-base() {
+    // Tab inactive: HOÀN TOÀN trong suốt, không background, không border,
+    // chỉ chữ nhạt. Không bị "vỏ" khi chuyển trang.
     background-color: transparent;
-    border: 1px solid transparent;
+    border: none;
     border-radius: $ntt-radius;
     color: var(--ntt-text-muted);
     font-weight: 500;

@@ -15,9 +15,10 @@ body.path-grade-report-grader {
         box-shadow: var(--ntt-shadow-card);
     }
 
+    // Hàng tiêu đề: trong suốt, không background xám, chỉ chữ đậm + viền dưới nhẹ.
     .gradeparent #user-grades .heading,
     .gradeparent #user-grades .heading_name_row {
-        background-color: var(--ntt-surface-hover);
+        background-color: transparent;
     }
 
     .gradeparent #user-grades .heading .cell,
@@ -26,16 +27,21 @@ body.path-grade-report-grader {
     .gradeparent #user-grades .avg .cell {
         background-color: transparent;
         border: 0;
+        border-bottom: 1px solid var(--ntt-border);
         font-weight: 600;
-        color: var(--ntt-text);
+        color: var(--ntt-text-muted);
         padding: .9rem 1rem;
         vertical-align: middle;
+        font-size: .875rem;
+        text-transform: uppercase;
+        letter-spacing: .02em;
     }
 
-    // Ô dữ liệu thường: không viền, không underline, nền trong suốt.
+    // Ô dữ liệu thường: không viền, không underline, nền trong sát.
     .gradeparent #user-grades tr.userrow td.cell:not(.overridden):not(.ajaxoverridden):not(.category):not(.sticky-column) {
         background-color: transparent;
         border: 0;
+        border-bottom: 1px solid var(--ntt-border);
         padding: .85rem 1rem;
         vertical-align: middle;
         color: var(--ntt-text);
