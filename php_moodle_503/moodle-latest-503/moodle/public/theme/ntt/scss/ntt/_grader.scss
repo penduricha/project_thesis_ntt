@@ -1,38 +1,58 @@
 // Grader report is a Moodle-owned table: do not change its scroll container,
 // sticky positioning, action menus, or the backgrounds of grade/status cells.
 body.path-grade-report-grader {
+    // Bảng điểm sạch, không có gạch chân (underline) nào: hàng tiêu đề dùng nền
+    // nhạt để phân biệt, ô dữ liệu trong suốt, hiệu ứng nhấn nhẹ khi rê chuột.
+    // Ô trạng thái (overridden/ajaxoverridden/category) và cột dán giữ nguyên
+    // nền của Moodle — quy tắc ở cuối khối này không động đến chúng.
     .gradeparent #user-grades {
-        border: 1px solid var(--ntt-border-strong);
+        border: 0;
         border-radius: 10px;
         border-spacing: 0;
+        background-color: var(--ntt-panel-surface);
         padding: 0;
         margin-bottom: 1.5rem;
+        box-shadow: var(--ntt-shadow-card);
     }
 
-    .gradeparent #user-grades .cell {
-        border: 0;
-        border-bottom: 1px solid var(--ntt-border);
-        padding: .75rem 1rem;
-        vertical-align: middle;
+    .gradeparent #user-grades .heading,
+    .gradeparent #user-grades .heading_name_row {
+        background-color: var(--ntt-surface-hover);
     }
 
-    // Moodle's sticky column and header need an opaque surface while scrolling.
     .gradeparent #user-grades .heading .cell,
     .gradeparent #user-grades .heading_name_row .cell,
     .gradeparent #user-grades .userrow th.header,
     .gradeparent #user-grades .avg .cell {
-        background-color: var(--ntt-panel-surface);
-    }
-
-    .gradeparent #user-grades .heading .cell {
-        border-bottom-color: var(--ntt-border-strong);
+        background-color: transparent;
+        border: 0;
         font-weight: 600;
+        color: var(--ntt-text);
+        padding: .9rem 1rem;
+        vertical-align: middle;
     }
 
-    .gradeparent #user-grades .heading .cell:not(.noborder),
-    .gradeparent #user-grades .userrow th.header,
-    .gradeparent #user-grades .avg .header {
-        border-inline-end: 1px solid var(--ntt-border);
+    // Ô dữ liệu thường: không viền, không underline, nền trong suốt.
+    .gradeparent #user-grades tr.userrow td.cell:not(.overridden):not(.ajaxoverridden):not(.category):not(.sticky-column) {
+        background-color: transparent;
+        border: 0;
+        padding: .85rem 1rem;
+        vertical-align: middle;
+        color: var(--ntt-text);
+    }
+
+    // Hiệu ứng nhấn nhẹ khi rê qua hàng.
+    .gradeparent #user-grades tr.userrow:hover > td.cell:not(.overridden):not(.ajaxoverridden):not(.category):not(.sticky-column) {
+        background-color: var(--ntt-primary-soft);
+    }
+
+    // Hàng tiêu đề dùng nền tint (opaco) đã trên hàng cha, ô trong suốt để tint hiển thị,
+    // phân biệt rõ với hàng dữ liệu trong suốt trắng. Khi cuộn, hàng tiêu đề opaco che
+    // hàng dữ liệu trôi qua -> vẫn dễ đọc.
+    // Cột dán luôn opaco khi cuộn, không để hàng khác tröt qua.
+    .gradeparent #user-grades .userrow th.header.sticky-column,
+    .gradeparent #user-grades .sticky-column .cell {
+        background-color: var(--ntt-panel-surface);
     }
 
     .gradeparent.ntt-grade-compact #user-grades .cell {
@@ -83,10 +103,13 @@ body.path-grade-report-grader {
         background-color: transparent;
     }
 
+    // Tab đang chọn dùng trọng đậm chữ + aria-current, KHÔNG gạch chân dưới,
+    // đồng bộ với yêu cầu "bỏ hoàn toàn underline" trên màn hình bảng điểm.
     .secondary-navigation .navigation.secondarynav-tabbar .mds-nav-pill.active,
     .secondary-navigation .navigation.secondarynav-tabbar .mds-nav-pill--selected {
         background-color: transparent;
-        border-bottom: 2px solid var(--ntt-on-primary-soft);
+        border-bottom: 0;
+        font-weight: 600;
     }
 
     #region-main .tertiary-navigation {

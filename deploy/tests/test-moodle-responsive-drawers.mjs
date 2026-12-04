@@ -51,23 +51,23 @@ try {
         const left = await page.locator('#theme_boost-drawers-courseindex').boundingBox();
         const right = await page.locator('#theme_boost-drawers-blocks').boundingBox();
         assert.equal(left.x, 0); assert.equal(right.x + right.width, 1440);
-        const appearance = await page.locator('#theme_boost-drawers-blocks').evaluate(el => {
-            const style = getComputedStyle(el);
-            return {background: style.backgroundColor, border: style.borderTopWidth, borderStyle: style.borderTopStyle, radius: style.borderTopLeftRadius};
-        });
-        assert.equal(appearance.border, '1px');
-        assert.equal(appearance.borderStyle, 'solid');
-        assert.equal(appearance.radius, '12px');
-        assert.equal(appearance.background, await page.locator('.main-inner').evaluate(el => getComputedStyle(el).backgroundColor), 'drawer matches main panel');
-        if (dark) assert.notEqual(appearance.background, 'rgb(255, 255, 255)', 'dark drawer is not white');
-        // Cả hai drawer phải cùng nền panel (trắng sáng, body-bg tối), không còn xám Boost.
-        const leftColor = await page.locator('#theme_boost-drawers-courseindex').evaluate(el => getComputedStyle(el).backgroundColor);
-        const rightColor = await page.locator('#theme_boost-drawers-blocks').evaluate(el => getComputedStyle(el).backgroundColor);
+        // Hai drawer phải CÙNG STYLE css (nền, viền bên trong, bo góc), đối xứng theo LTR:
+        // trái = border-right, phải = border-left; không có border-top (giống nhau hoàn toàn).
+        const comp = (el, p) => el.evaluate((e, prop) => getComputedStyle(e)[prop], p);
+        const L = page.locator('#theme_boost-drawers-courseindex');
+        const R = page.locator('#theme_boost-drawers-blocks');
+        const lc = await comp(L, 'backgroundColor');
+        const rc = await comp(R, 'backgroundColor');
         const expected = dark ? 'rgb(29, 33, 37)' : 'rgb(255, 255, 255)';
-        assert.equal(leftColor, expected, `left drawer ${dark ? 'dark' : 'light'}`);
-        assert.equal(rightColor, expected, `right drawer ${dark ? 'dark' : 'light'}`);
-        assert.equal(await page.locator('#theme_boost-drawers-courseindex').evaluate(el => getComputedStyle(el).borderRightWidth), '1px', 'left drawer border');
-        assert.equal(await page.locator('#theme_boost-drawers-blocks').evaluate(el => getComputedStyle(el).borderLeftWidth), '1px', 'right drawer border');
+        assert.equal(lc, expected, `left drawer ${dark ? 'dark' : 'light'}`);
+        assert.equal(rc, expected, `right drawer ${dark ? 'dark' : 'light'}`);
+        assert.equal(lc, rc, 'hai drawer cùng nền panel');
+        assert.equal(await comp(L, 'borderTopLeftRadius'), await comp(R, 'borderTopLeftRadius'), 'hai drawer cùng bo góc');
+        assert.equal(await comp(L, 'borderRightWidth'), await comp(R, 'borderLeftWidth'), 'viền bên trong đối xứng');
+        assert.equal(await comp(L, 'borderRightWidth'), '1px', 'left drawer viền bên trong 1px');
+        assert.equal(await comp(L, 'borderTopWidth'), '0px', 'left drawer không có border-top');
+        assert.equal(await comp(R, 'borderTopWidth'), '0px', 'right drawer không có border-top');
+        if (dark) assert.notEqual(lc, 'rgb(255, 255, 255)', 'dark drawer không trắng');
         await page.locator('#close-left').click(); await page.locator('#close-right').click();
     }
     for (const dark of [false, true]) {
