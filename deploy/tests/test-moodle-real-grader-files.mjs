@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 for (const key of ['PLAYWRIGHT_MODULE','CHROMIUM_PATH','MOODLE_CI_COURSE_ID']) if (!process.env[key]) throw new Error(`Set ${key}`);
 const {chromium} = await import(process.env.PLAYWRIGHT_MODULE);
 const browser = await chromium.launch({headless:true, executablePath:process.env.CHROMIUM_PATH, args:['--no-sandbox']});
+let step = 'start';
 try {
     const page = await browser.newPage({viewport:{width:1440,height:900}});
     const url = `http://moodle.local:8001/grade/report/grader/index.php?id=${process.env.MOODLE_CI_COURSE_ID}`;
@@ -16,11 +17,13 @@ try {
     if (page.url().includes('/login/')) throw new Error('CI admin login failed');
     await page.goto(url);
     assert.equal(await page.locator('body').getAttribute('id'),'page-grade-report-grader-index');
+    step = 'grader table';
     const table = page.locator('#user-grades');
     await table.waitFor({state:'visible'});
     assert.match(await table.innerText(), /GradeStudent/);
     const cell = table.locator('tr.userrow .cell').first();
     const original = await cell.evaluate(el => {window.nttTestCell=el; return getComputedStyle(el).paddingTop;});
+    step = 'density button';
     const button = page.locator('.ntt-grade-density');
     await button.waitFor({state:'visible'});
     assert.equal(await button.getAttribute('aria-pressed'), 'false');
@@ -34,14 +37,21 @@ try {
     await page.setViewportSize({width:390,height:844});
     await button.click();
     assert.equal(await button.getAttribute('aria-pressed'), 'true');
+    step = 'private files page';
     await page.goto('http://moodle.local:8001/user/files.php');
     assert.equal(await page.locator('body').getAttribute('id'),'page-user-files');
+    step = 'private files avatar';
     const avatar = page.locator('#page-header .page-header-image .userpicture, #page-header .page-header-image .userinitials').first();
     await avatar.waitFor();
     assert.equal(await avatar.evaluate(el => getComputedStyle(el).width), '40px');
+    step = 'private files add';
     const add = page.locator('#userfilesform .fp-btn-add a').first();
     await add.waitFor({state:'visible'});
     await add.click();
+    step = 'private file picker';
     await page.locator('.file-picker').first().waitFor({state:'visible'});
     console.log('PASS: Moodle grader rows and React density, sticky header, private files avatar and file picker');
+} catch (error) {
+    console.error(`GRADER CI STEP ${step}: ${error.message.split('\n').slice(0, 4).join(' ')}`);
+    throw error;
 } finally { await browser.close(); }
