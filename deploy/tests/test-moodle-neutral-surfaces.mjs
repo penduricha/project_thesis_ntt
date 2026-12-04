@@ -38,9 +38,11 @@ try {
  for (const width of [390,1440]) for (const dark of [false,true]) {
     const page = await browser.newPage({viewport:{width,height:900}});
     await page.setContent(html); if(dark) await page.evaluate(()=>document.documentElement.dataset.bsTheme='dark');
-    const expected = dark ? 'rgb(33, 37, 41)' : 'rgb(255, 255, 255)';
-    for(const sel of ['#details','.que .info','.que .formulation','#graded','#sticky','#info']) assert.equal(await color(page,sel),expected,sel);
-    for(const sel of ['#details','.que .info','.que .formulation','#graded','#info']) assert.notEqual(await color(page,sel,'borderTopColor'),'rgba(0, 0, 0, 0)',sel);
+    const expected = 'rgba(0, 0, 0, 0)';
+    for(const sel of ['#details','.que .info','.que .formulation','#graded']) assert.equal(await color(page,sel),expected,sel);
+    assert.notEqual(await color(page,'#sticky'), expected, 'sticky report cell remains opaque');
+    assert.notEqual(await color(page,'#info'), expected, 'information alert keeps Moodle styling');
+    for(const sel of ['#details','.que .info','.que .formulation','#graded']) assert.notEqual(await color(page,sel,'borderTopColor'),'rgba(0, 0, 0, 0)',sel);
     await page.locator('#option-a input').check(); await page.waitForTimeout(200); assert.equal(await color(page,'#option-a'),expected);
     assert.notEqual(await color(page,'#option-a','boxShadow'),'none','selected answer has a border indicator');
     assert.notEqual(await color(page,'#correct'),expected); assert.notEqual(await color(page,'#incorrect'),expected);
@@ -57,11 +59,20 @@ try {
     assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth <= innerWidth),true);
     await page.close();
  }
+ // The scoped rules must not change unrelated plugin/status UI.
+ const other = await browser.newPage();
+ const baseline = sass.compileString(`$prefix: bs-; $border-radius-sm: 6px; $border-radius-pill: 999px; $ntt-radius: 8px; $ntt-radius-card: 12px;${question}\n${quiz}\n${course}\n${profile}`).css;
+ const isolated = sass.compileString(`$prefix: bs-; ${surfaces}`).css;
+ await other.setContent(`<!doctype html><html><head><style>${boost}${tokens}${baseline}</style></head><body id="page-mod-forum-view" class="path-mod-forum"><div class="card" id="unrelated-card">Plugin</div><div class="alert alert-info" id="unrelated-alert">Info</div><table class="table" id="unrelated-table"><tr><td>Cell</td></tr></table></body></html>`);
+ const snapshot = () => other.evaluate(() => ['#unrelated-card','#unrelated-alert','#unrelated-table'].map(sel => {const s=getComputedStyle(document.querySelector(sel));return [s.backgroundColor,s.borderColor,s.borderRadius,s.color]}));
+ const before = await snapshot(); await other.addStyleTag({content:isolated});
+ assert.deepEqual(await snapshot(),before,'surface rules must not leak into unrelated plugin cards, alerts or tables');
+ await other.close();
  const fallback = await browser.newPage({javaScriptEnabled:false,viewport:{width:390,height:900}});
  await fallback.setContent(html);
- assert.equal(await color(fallback,'.que .formulation'),'rgb(255, 255, 255)','neutral CSS must not depend on React loading');
+ assert.equal(await color(fallback,'.que .formulation'),'rgba(0, 0, 0, 0)','transparent CSS must not depend on React loading');
  await fallback.locator('#option-b input').check();
  assert.equal(await fallback.locator('#option-b input').isChecked(),true,'native form works with JS disabled');
  await fallback.close();
- console.log('PASS: neutral quiz/course/other surfaces, selections, review, editing, controls, no-JS fallback and responsive light/dark');
+ console.log('PASS: transparent quiz/course surfaces, selections, review, editing, controls, no-JS fallback and responsive light/dark');
 } finally {await browser.close()}

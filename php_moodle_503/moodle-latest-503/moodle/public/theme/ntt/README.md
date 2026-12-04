@@ -1,7 +1,7 @@
 # Theme NTT (`theme_ntt`)
 
 Giao diện Moodle 5.3: xanh thương hiệu `#004b87`, chữ Be Vietnam Pro, bo góc 8px (thẻ 12px),
-nền nội dung trung tính và viền phân tách, thanh trên cùng xanh đặc.
+khung trong suốt và viền phân tách cho hồ sơ, quiz và khóa học, thanh trên cùng xanh đặc.
 
 Đây là **theme con của Boost**. Không sửa PHP nghiệp vụ Moodle: theme bổ sung SCSS, fonts, template, các React island
 và renderer trình bày hồ sơ. Phân quyền, dữ liệu, liên kết và handler vẫn do Moodle xử lý.
@@ -33,7 +33,7 @@ Moodle biên dịch lại SCSS, không cần xoá cache. Nhớ tắt khi chạy 
 | `scss/ntt/_buttons.scss`, `_cards.scss`, `_forms.scss`, `_tables.scss`, `_feedback.scss`, `_page.scss` | Thành phần dùng chung. |
 | `scss/ntt/_question.scss` | Ngân hàng câu hỏi: bảng danh sách, xem trước câu trắc nghiệm (đáp án đúng/sai). |
 | `scss/ntt/_quiz.scss` | Trang làm bài quiz + xem lại: thanh điều hướng câu hỏi (5 trạng thái), đồng hồ đếm ngược, đáp án, đánh dấu đúng/sai, thanh nút cuối trang. |
-| `scss/ntt/_surfaces.scss` | Nền trung tính và border cho quiz, khoá học, bảng và thành phần dùng chung; giữ trạng thái nghiệp vụ, focus và kéo thả. |
+| `scss/ntt/_surfaces.scss` | Khung trong suốt và border có phạm vi cho quiz, preview câu hỏi và khóa học; giữ trạng thái nghiệp vụ, focus và kéo thả. |
 | `scss/ntt/_login.scss` | Trang đăng nhập: thẻ ở giữa trang, ô nhập, nút, thông báo lỗi. |
 | `templates/core/login_layout.mustache` | Ghi đè khung trang đăng nhập: bỏ nửa trái (ảnh nền, khung "Welcome to Moodle", số liệu), chỉ còn một thẻ biểu mẫu. Chỉ là HTML, biểu mẫu `core/loginform` giữ nguyên. |
 | `fonts/be-vietnam-pro/` | Phông (giấy phép OFL 1.1, xem `OFL.txt` và `thirdpartylibs.xml`). |
@@ -158,20 +158,25 @@ bundle. Các giấy phép MIT nằm trong `js/esm/licenses/`. Template override
 sau khi triển khai. Kiểm tra browser fixture `deploy/tests/test-moodle-calendar-react.mjs`; CI Compose
 có kiểm tra tích hợp với Moodle thật.
 
-### Nền nội dung trung tính cho quiz, khóa học và trang dùng chung
+### Khung trong suốt và hạn chế xung đột CSS
 
-`_surfaces.scss` loại nền xanh nhạt trang trí của phần đề bài, chi tiết hoạt động,
-các phần môn học, bảng QBank/báo cáo quiz, thẻ và thông báo thông tin; thay bằng
-nền panel và viền. Bộ điều hướng React hồ sơ cũng dùng nền/viền đồng nhất. Khu vực
-được chọn có viền nhấn; trạng thái đáp án đúng/sai, cảnh báo, điểm, focus bàn phím,
-kéo thả và màu phân biệt nhóm câu hỏi vẫn giữ tín hiệu riêng. Nội dung nhúng, plugin
-ngoài và CSS do quản trị viên tùy biến không thể đảm bảo đã được bao phủ.
+Profile (bao gồm điều hướng React) có nền trong suốt, viền và góc bo trên một
+canvas chung để chữ luôn rõ. Drawer profile desktop và hai block điều hướng/cài đặt
+trong suốt; drawer overlay trên mobile vẫn có nền đặc để không nhìn xuyên chữ phía
+sau. React đánh dấu mục điều hướng vừa được nhấn bằng viền và `aria-current`; không
+thay thế các liên kết/nội dung Moodle. Phần câu hỏi quiz/preview và các section,
+activity thông thường của khóa học dùng nền trong suốt và viền, nhưng để nguyên màu
+trạng thái đúng/sai, cảnh báo, các phần tử kéo-thả và ô bảng sticky (cần nền đặc khi
+cuộn). Các override cũ trên `.card`, `.table`, `.alert` toàn cục đã được bỏ khỏi
+`_surfaces.scss`; plugin, nội dung do người dùng tạo và các trang khác có thể vẫn dùng
+style riêng để đảm bảo ngữ nghĩa và độ tương phản.
 
-Đây không phải chuyển toàn bộ Moodle thành ứng dụng React: các React island tiếp tục
-nâng cấp giao diện, còn biểu mẫu/quiz/khóa học và DOM gốc vẫn do Moodle render và
-xử lý để giữ logic PHP, accessibility và fallback khi JS lỗi. Style nền/viền cần
-SCSS để áp dụng cả trước khi React tải; không tự dựng lại form hoặc API nghiệp vụ.
-Kiểm tra cục bộ bằng `deploy/tests/test-moodle-neutral-surfaces.mjs` (fixture trình
-duyệt, không phải E2E), `test-moodle-profile-react.mjs` (React) và
-`test_moodle_theme_scss.php` (trình biên dịch scssphp của Moodle). CI Compose có
-kiểm tra thêm khóa học Moodle thật; chưa thay thế test làm bài quiz thực tế.
+Đây **không phải 100% giao diện Moodle được viết bằng React**: form, quiz, cây profile,
+drawer và nhiều trang vẫn do Moodle/PHP dựng. Các React island nâng cấp giao diện; CSS
+được giới hạn theo trang/thành phần và hoạt động cả khi React chưa tải. Chuyển toàn bộ
+Moodle sang React đòi hỏi dự án frontend riêng và tích hợp đầy đủ các API, trạng thái,
+quyền, plugin và fallback, vượt phạm vi thay đổi theme mà giữ nguyên hành vi.
+
+Kiểm tra `deploy/tests/test-moodle-neutral-surfaces.mjs` (fixture, không phải E2E),
+`test-moodle-profile-react.mjs` (React), `test_moodle_theme_scss.php` (scssphp thực của
+Moodle). CI Compose có kiểm tra profile và khóa học thật; chưa thay thế test làm bài quiz.

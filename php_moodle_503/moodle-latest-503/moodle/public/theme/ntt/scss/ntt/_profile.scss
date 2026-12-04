@@ -1,7 +1,9 @@
 // Hồ sơ cá nhân: chỉ thay presentation; cây, liên kết, block và hành động vẫn do Moodle dựng.
 // Dùng biến của theme/Bootstrap để màu thương hiệu và chế độ tối được giữ nhất quán.
 #page-user-profile {
-    --ntt-profile-surface: var(--ntt-panel-surface);
+    --ntt-profile-surface: transparent;
+    // One opaque canvas guarantees text contrast; cards themselves stay transparent.
+    background-color: var(--ntt-panel-surface);
     --ntt-profile-text: var(--#{$prefix}body-color);
     --ntt-profile-muted: var(--#{$prefix}secondary-color);
 
@@ -13,7 +15,7 @@
 
     #page-header {
         background: var(--ntt-profile-surface);
-        border: 1px solid var(--ntt-border);
+        border: 1px solid var(--ntt-border-strong, var(--ntt-border));
         border-radius: 14px;
         margin-bottom: 1rem;
         padding: .75rem 1rem;
@@ -58,7 +60,7 @@
 
     .userprofile .description {
         background: var(--ntt-profile-surface);
-        border: 1px solid var(--ntt-border);
+        border: 1px solid var(--ntt-border-strong, var(--ntt-border));
         border-radius: 14px;
         color: var(--ntt-profile-text);
         margin: 0 0 1rem;
@@ -68,9 +70,9 @@
     .ntt-profile-nav {
         align-items: center;
         background: var(--ntt-profile-surface);
-        border: 1px solid var(--ntt-border);
+        border: 1px solid var(--ntt-border-strong, var(--ntt-border));
         border-radius: 14px;
-        box-shadow: 0 3px 14px rgba(0, 42, 83, .04);
+        box-shadow: none;
         display: flex;
         flex-wrap: wrap;
         gap: 1rem 1.5rem;
@@ -105,7 +107,7 @@
     .ntt-profile-nav-icon {
         align-items: center;
         background: var(--ntt-profile-surface);
-        border: 1px solid var(--ntt-border);
+        border: 1px solid var(--ntt-border-strong, var(--ntt-border));
         border-radius: 11px;
         color: var(--ntt-on-primary-soft);
         display: inline-flex;
@@ -128,7 +130,7 @@
 
         button {
             background: var(--ntt-profile-surface);
-            border: 1px solid var(--ntt-border);
+            border: 1px solid var(--ntt-border-strong, var(--ntt-border));
             border-radius: 999px;
             color: var(--ntt-on-primary-soft);
             font: inherit;
@@ -139,8 +141,13 @@
             text-align: start;
             transition: border-color .15s ease;
 
-            &:hover {
+            &:hover,
+            &[aria-current="location"] {
                 border-color: var(--ntt-on-primary-soft);
+            }
+
+            &[aria-current="location"] {
+                box-shadow: inset 0 -2px 0 var(--ntt-on-primary-soft);
             }
 
             &:focus-visible {
@@ -157,9 +164,9 @@
 
     .userprofile .profile_tree > .node_category {
         background: var(--ntt-profile-surface);
-        border: 1px solid var(--ntt-border);
+        border: 1px solid var(--ntt-border-strong, var(--ntt-border));
         border-radius: 14px;
-        box-shadow: 0 3px 14px rgba(0, 42, 83, .04);
+        box-shadow: none;
         break-inside: avoid;
         color: var(--ntt-profile-text);
         scroll-margin-top: 5.5rem;
@@ -182,9 +189,10 @@
 
             &::before {
                 background: var(--ntt-profile-surface);
-                border: 1px solid var(--ntt-border);
+                border: 1px solid var(--ntt-border-strong, var(--ntt-border));
                 border-radius: 8px;
-                box-shadow: inset 0 0 0 6px var(--ntt-profile-surface), inset 0 0 0 8px var(--ntt-on-primary-soft);
+                outline: 2px solid var(--ntt-on-primary-soft);
+                outline-offset: -8px;
                 content: '';
                 flex: 0 0 28px;
                 height: 28px;
@@ -223,7 +231,7 @@
     }
 
     .userprofile .profile_tree .editprofile a {
-        border: 1px solid var(--ntt-border);
+        border: 1px solid var(--ntt-border-strong, var(--ntt-border));
         border-radius: 8px;
         display: inline-block;
         font-size: .8rem;
@@ -290,5 +298,29 @@
 @media print {
     #page-user-profile .ntt-profile-nav {
         display: none;
+    }
+}
+
+// Profile canvas and the desktop block drawer share the page underneath. On a
+// small screen the drawer overlays real content, so it must stay opaque.
+#page-user-profile #page.drawers > .main-inner {
+    background-color: transparent;
+}
+#page-user-profile #theme_boost-drawers-blocks.drawer-right {
+    background-color: transparent;
+    border-color: var(--ntt-border-strong, var(--ntt-border));
+    box-shadow: none;
+}
+#page-user-profile #theme_boost-drawers-blocks .block_navigation.card,
+#page-user-profile #theme_boost-drawers-blocks .block_settings.card {
+    background-color: transparent;
+    border: 1px solid var(--ntt-border-strong, var(--ntt-border));
+    border-radius: 12px;
+    box-shadow: none;
+}
+@media (max-width: 991.98px) {
+    #page-user-profile #theme_boost-drawers-blocks.drawer-right {
+        background-color: var(--ntt-panel-surface);
+        box-shadow: 0 0 40px rgba(0, 30, 60, .3);
     }
 }

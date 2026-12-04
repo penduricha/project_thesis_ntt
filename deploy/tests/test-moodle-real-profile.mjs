@@ -29,7 +29,8 @@ try {
     assert.equal(await nav.evaluate(el => getComputedStyle(el).display), 'flex', 'NTT navigation CSS must load');
     const icon = await nav.locator('svg').boundingBox();
     assert.ok(icon && icon.width <= 24 && icon.height <= 24, 'navigation icon must not fill the page');
-    const mainColor = await page.locator('#page > .main-inner').evaluate(el => getComputedStyle(el).backgroundColor);
+    const mainColor = 'rgba(0, 0, 0, 0)';
+    assert.equal(await page.locator('#page > .main-inner').evaluate(el => getComputedStyle(el).backgroundColor), mainColor, 'profile panel is transparent');
     const header = page.locator('#page-header');
     const headerBox = await header.boundingBox();
     assert.ok(headerBox && headerBox.height <= 100, `desktop profile header should be compact, got ${headerBox?.height}`);
@@ -70,11 +71,12 @@ try {
     await page.evaluate(() => document.documentElement.dataset.bsTheme = 'dark');
     const card = page.locator('.profile_tree > section').first();
     assert.notEqual(await card.evaluate(el => getComputedStyle(el).color), await card.evaluate(el => getComputedStyle(el).backgroundColor));
-    const darkMain = await page.locator('#page > .main-inner').evaluate(el => getComputedStyle(el).backgroundColor);
+    const darkMain = 'rgba(0, 0, 0, 0)';
+    assert.equal(await page.locator('#page > .main-inner').evaluate(el => getComputedStyle(el).backgroundColor), darkMain, 'dark profile panel is transparent');
     assert.equal(await card.evaluate(el => getComputedStyle(el).backgroundColor), darkMain, 'dark profile card matches main panel');
     assert.equal(await header.evaluate(el => getComputedStyle(el).backgroundColor), darkMain, 'dark header matches main panel');
     assert.equal(await page.locator('#region-main').evaluate(el => getComputedStyle(el).backgroundColor), darkMain, 'dark inner canvas matches main panel');
-    if (await drawer.count()) assert.equal(await drawer.evaluate(el => getComputedStyle(el).backgroundColor), darkMain, 'dark drawer matches main panel');
+    if (await drawer.count()) assert.notEqual(await drawer.evaluate(el => getComputedStyle(el).backgroundColor), darkMain, 'mobile overlay drawer remains opaque');
     await page.setViewportSize({width: 1440, height: 900});
     await page.goto('http://moodle.local:8001/my/');
     await page.locator('#page > .main-inner').waitFor();

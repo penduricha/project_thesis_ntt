@@ -18,6 +18,7 @@ type Props = {title: string; hint: string};
 export default function ProfileNavigation({title, hint}: Props) {
     const anchor = useRef<HTMLDivElement>(null);
     const [sections, setSections] = useState<Section[]>([]);
+    const [lastJump, setLastJump] = useState<HTMLElement | null>(null);
 
     useEffect(() => {
         const profile = anchor.current?.closest<HTMLElement>('.userprofile');
@@ -41,6 +42,7 @@ export default function ProfileNavigation({title, hint}: Props) {
         if (!section.element.isConnected) {
             return;
         }
+        setLastJump(section.element);
         const reducedMotion = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
         section.element.scrollIntoView({behavior: reducedMotion ? 'auto' : 'smooth', block: 'start'});
     };
@@ -57,7 +59,7 @@ export default function ProfileNavigation({title, hint}: Props) {
                 <span><strong>{title}</strong><small>{hint}</small></span>
             </div>
             <div className="ntt-profile-nav-links">
-                {sections.map((section, index) => <button type="button" key={index} onClick={() => jump(section)}>{section.title}</button>)}
+                {sections.map((section, index) => <button type="button" key={index} aria-current={lastJump === section.element ? "location" : undefined} onClick={() => jump(section)}>{section.title}</button>)}
             </div>
         </nav>}
     </div>;

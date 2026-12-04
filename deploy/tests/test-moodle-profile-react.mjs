@@ -41,6 +41,7 @@ ${css}</style><script type="importmap">${JSON.stringify({imports})}</script>
 <script>window.M={cfg:{jsrev:${dev ? -1 : 1}},util:{js_pending(){},js_complete(){}}};</script></head>
 <body id="page-user-profile"><header id="page-header"><div class="w-100"><div class="d-flex flex-wrap"><div class="ms-auto d-flex"><button id="reset">Reset page</button></div></div>
 <div class="d-flex align-items-center"><div class="me-auto d-flex flex-column"><div><div class="page-context-header d-flex flex-wrap align-items-center mb-2"><div class="page-header-image"><img class="userpicture" src="data:image/gif;base64,R0lGODlhAQABAAD/ACwAAAAAAQABAAACADs=" alt="User photo"></div><div class="page-header-headings"><h1>Admin User</h1></div><button id="message">Message</button></div></div></div><div class="header-actions-container ms-auto"></div></div><div class="header-extras-container ms-auto"></div></div></header>
+<aside id="theme_boost-drawers-blocks" class="drawer-right"><section class="block block_navigation card" id="drawer-card">Navigation</section></aside>
 <div id="region-main"><div class="userprofile"><div data-react-component="@moodle/lms/theme_ntt/ProfileNavigation" data-react-props='${props}'></div>
 <div class="profile_tree">
 <section class="node_category card d-inline-block w-100 mb-3" id="details"><div class="card-body"><h3 class="lead">User details</h3><ul><li class="editprofile"><span><a href="#edit" id="edit">Edit profile</a></span></li><li class="contentnode"><dl><dt>Email address</dt><dd>admin@example.invalid</dd></dl></li><li class="contentnode"><dl><dt>Timezone</dt><dd>Europe/London</dd></dl></li></ul></div></section>
@@ -75,6 +76,7 @@ try {
         assert.equal(await nav.getByRole('button').count(), 5);
         await nav.getByRole('button', {name: 'Reports'}).click();
         assert.equal(await page.evaluate(() => window.lastJump), 'reports');
+        assert.equal(await nav.getByRole('button', {name: 'Reports'}).getAttribute('aria-current'), 'location');
         assert.equal(await page.evaluate(() => window.originalDetails === document.querySelector('#details')), true, 'Moodle DOM must not be replaced');
         await page.locator('#edit').click(); await page.locator('#message').click();
         assert.equal(await page.evaluate(() => window.clicked), 2, 'original handlers remain active');
@@ -82,9 +84,10 @@ try {
         assert.equal(await page.locator('.profile_tree').evaluate(el => getComputedStyle(el).columnCount), width < 768 ? '1' : '2');
         assert.notEqual(await page.locator('#details').evaluate(el => getComputedStyle(el).borderColor), 'rgba(0, 0, 0, 0)');
         const surface = await page.locator('#details').evaluate(el => getComputedStyle(el).backgroundColor);
+        assert.equal(surface, 'rgba(0, 0, 0, 0)', 'profile cards are transparent');
         assert.equal(await nav.evaluate(el => getComputedStyle(el).backgroundColor), surface, 'profile cards and navigation share one surface');
         const navButton = nav.getByRole('button', {name: 'Reports'});
-        assert.equal(await navButton.evaluate(el => getComputedStyle(el).backgroundColor), surface, 'React navigation uses a neutral surface');
+        assert.equal(await navButton.evaluate(el => getComputedStyle(el).backgroundColor), surface, 'React navigation is transparent');
         assert.notEqual(await navButton.evaluate(el => getComputedStyle(el).borderColor), 'rgba(0, 0, 0, 0)', 'React navigation uses a visible border');
         await navButton.focus();
         await page.keyboard.press('Tab');
@@ -94,6 +97,11 @@ try {
         assert.equal(await page.locator('#region-main').evaluate(el => getComputedStyle(el).backgroundColor), surface, 'inner canvas has no tinted background');
         assert.equal(await page.locator('#page-header').evaluate(el => getComputedStyle(el).backgroundColor), surface, 'header shares the panel surface');
         assert.equal(await page.locator('#page-header').evaluate(el => getComputedStyle(el).backgroundImage), 'none', 'no tinted header gradient');
+        const drawer = page.locator('#theme_boost-drawers-blocks');
+        assert.equal(await page.locator('#drawer-card').evaluate(el => getComputedStyle(el).backgroundColor), surface, 'drawer card is transparent');
+        const drawerBg = await drawer.evaluate(el => getComputedStyle(el).backgroundColor);
+        if (width >= 992) assert.equal(drawerBg, surface, 'desktop drawer is transparent');
+        else assert.notEqual(drawerBg, surface, 'mobile overlay needs an opaque background for readability');
         const header = await page.locator('#page-header').boundingBox();
         if (width >= 768) assert.ok(header.height <= 90, `desktop header should be compact, got ${header.height}`);
         const avatar = await page.locator('.page-header-image .userpicture').boundingBox();

@@ -106,12 +106,12 @@ html:has(body.path-mod-quiz) {
         padding: .625rem .75rem;
         border: 1px solid var(--ntt-border);
         border-radius: $ntt-radius;
-        background-color: var(--ntt-surface);
+        background-color: transparent;
         transition: background-color .15s ease, border-color .15s ease;
 
         &:not(.correct):not(.incorrect):hover {
             border-color: var(--ntt-primary);
-            background-color: var(--ntt-panel-surface);
+            background-color: transparent;
         }
     }
 
@@ -119,7 +119,7 @@ html:has(body.path-mod-quiz) {
     .que.multichoice .answer div.r0:not(.correct):not(.incorrect):has(input[type="radio"]:checked),
     .que.multichoice .answer div.r1:not(.correct):not(.incorrect):has(input[type="radio"]:checked) {
         border-color: var(--ntt-primary);
-        background-color: var(--ntt-panel-surface);
+        background-color: transparent;
     }
 
     // Đáp án đúng/sai khi XEM LẠI bài — tô đậm để sinh viên thấy ngay.

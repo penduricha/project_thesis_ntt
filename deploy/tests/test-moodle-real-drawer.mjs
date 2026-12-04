@@ -22,11 +22,11 @@ try {
         throw new Error(`CI login failed: ${message.join(' ').trim() || 'returned to login'}`);
     }
     await page.goto(courseURL);
-    const panelColor = await page.locator('#page > .main-inner').evaluate(el => getComputedStyle(el).backgroundColor);
-    assert.equal(await page.locator('#region-main').evaluate(el => getComputedStyle(el).backgroundColor), panelColor, 'course content background matches panel');
+    const panelColor = 'rgba(0, 0, 0, 0)';
+    assert.equal(await page.locator('#region-main').evaluate(el => getComputedStyle(el).backgroundColor), panelColor, 'course content is transparent');
     const sectionInner = page.locator('.course-section .section-content-inner').first();
     if (await sectionInner.count()) {
-        assert.equal(await sectionInner.evaluate(el => getComputedStyle(el).backgroundColor), panelColor, 'section contents match panel');
+        assert.equal(await sectionInner.evaluate(el => getComputedStyle(el).backgroundColor), panelColor, 'section contents are transparent');
         const sectionCard = sectionInner.locator('xpath=ancestor::div[contains(concat(" ", normalize-space(@class), " "), " section-item ")][1]');
         assert.equal(await sectionCard.evaluate(el => getComputedStyle(el).borderTopStyle), 'solid', 'real course section has border');
         assert.notEqual(await sectionCard.evaluate(el => getComputedStyle(el).borderTopWidth), '0px', 'real course section border is visible');
