@@ -10,6 +10,9 @@ import org.springframework.core.io.ClassPathResource;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.util.HashSet;
+import java.util.Set;
+
 /**
  * Nạp bộ 1000 câu hỏi demo từ classpath:demo/questions-1000.json vào ntt_demo_questions
  * khi bảng còn trống. Idempotent — không đè dữ liệu hiện có. Dùng endpoint
@@ -19,6 +22,8 @@ import org.springframework.transaction.annotation.Transactional;
 public class DemoQuestionSeeder implements ApplicationRunner {
 
     public static final String RESOURCE = "demo/questions-1000.json";
+    public static final String ADVERSARIAL_RESOURCE = "demo/questions-adversarial-2000.json";
+    public static final String ADVERSARIAL_PREFIX = "ADV";
     private static final Logger log = LoggerFactory.getLogger(DemoQuestionSeeder.class);
 
     private final DemoQuestionRepository questions;
@@ -37,7 +42,7 @@ public class DemoQuestionSeeder implements ApplicationRunner {
             log.info("ntt_demo_questions đã có {} câu — bỏ qua seed.", existing);
             return;
         }
-        int loaded = loadFromResource();
+        int loaded = loadFromResource(RESOURCE, false);
         log.info("Đã nạp {} câu hỏi demo vào ntt_demo_questions từ {}", loaded, RESOURCE);
     }
 
@@ -45,20 +50,39 @@ public class DemoQuestionSeeder implements ApplicationRunner {
     @Transactional
     public int reseed() {
         questions.deleteAllInBatch();
-        return loadFromResource();
+        return loadFromResource(RESOURCE, false);
     }
 
-    private int loadFromResource() {
-        try (var in = new ClassPathResource(RESOURCE).getInputStream()) {
+    /** Append the synthetic stress set without modifying existing questions or runs. */
+    @Transactional
+    public int addAdversarial() {
+        return loadFromResource(ADVERSARIAL_RESOURCE, true);
+    }
+
+    private int loadFromResource(String resource, boolean append) {
+        try (var in = new ClassPathResource(resource).getInputStream()) {
             JsonNode root = json.readTree(in);
             JsonNode arr = root.path("questions");
             if (!arr.isArray()) {
-                throw new IllegalStateException("File " + RESOURCE + " thiếu mảng 'questions'.");
+                throw new IllegalStateException("File " + resource + " thiếu mảng 'questions'.");
             }
+            Set<String> existing = new HashSet<>();
+            if (append) {
+                questions.findAllByExtIdStartingWithOrderByExtIdAsc(ADVERSARIAL_PREFIX)
+                        .forEach(q -> existing.add(q.getExtId()));
+            }
+            Set<String> resourceIds = new HashSet<>();
             int n = 0;
             for (JsonNode q : arr) {
+                String extId = q.path("id").asText();
+                if (extId.isBlank() || (append && !extId.matches("ADV[0-9]{4}")) || !resourceIds.add(extId)) {
+                    throw new IllegalStateException("ID câu hỏi không hợp lệ hoặc trùng: " + extId);
+                }
+                if (existing.contains(extId)) {
+                    continue; // Never overwrite a pre-existing question.
+                }
                 DemoQuestion e = new DemoQuestion();
-                e.setExtId(q.path("id").asText());
+                e.setExtId(extId);
                 e.setSubjectCode(q.path("subject_code").asText());
                 e.setSubjectName(q.path("subject_name").asText());
                 e.setTopicName(q.path("topic_name").asText(null));
@@ -79,7 +103,7 @@ public class DemoQuestionSeeder implements ApplicationRunner {
             }
             return n;
         } catch (Exception e) {
-            throw new IllegalStateException("Không nạp được " + RESOURCE + ": " + e.getMessage(), e);
+            throw new IllegalStateException("Không nạp được " + resource + ": " + e.getMessage(), e);
         }
     }
 }

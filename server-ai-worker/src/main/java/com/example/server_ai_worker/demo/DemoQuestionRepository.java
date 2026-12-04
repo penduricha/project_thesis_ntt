@@ -20,6 +20,10 @@ public interface DemoQuestionRepository extends JpaRepository<DemoQuestion, Long
 
     List<DemoQuestion> findAllByOrderByExtIdAsc();
 
+    List<DemoQuestion> findAllByExtIdStartingWithOrderByExtIdAsc(String prefix);
+
+    long countByExtIdStartingWith(String prefix);
+
     Optional<DemoQuestion> findByExtId(String extId);
 
     @Query("SELECT q.goldIssueType, COUNT(q) FROM DemoQuestion q GROUP BY q.goldIssueType")

@@ -58,3 +58,33 @@ mốc dưới cố ý; giá trị thật của demo nằm ở chế độ `ai`.
 spelling 170 / grammar 165), option-order mặc định theo file; **102/1000 câu có phương
 án nhiễu trùng do thiết kế** (toàn bộ là gold `distractor`) — không sửa dữ liệu này khi
 chưa muốn đổi gold label.
+
+## Bộ stress ADV: 2.000 câu (nạp có chủ đích, không phá dữ liệu cũ)
+
+Bộ `questions-adversarial-2000.json` **không tự chèn khi khởi động**. Chỉ dùng bản worker
+và cơ sở `ntt_demo_llm` cô lập, không dùng DB/token production. Sau khi chạy bản mới, kết nối
+`/api/demo-eval.html` bằng credential nội bộ **chỉ dành cho demo**, nhấn **Thêm 2.000 câu thử thách**,
+rồi chọn **Chỉ bộ thử thách ADV** và **Toàn bộ bộ đã chọn**. Có thể chạy `rule` trước; `ai` cần node
+Ollama và có thể rất lâu/tốn tài nguyên. API tương đương:
+
+- `POST /api/web/ai/demo/seed/adversarial`: thêm ID `ADV0001`–`ADV2000` còn thiếu; không sửa
+  câu cũ và không xóa run/item; chạy lại sẽ trả `loaded: 0` nếu đã đủ. Nếu run đang chạy, trả 409.
+- `POST /api/web/ai/demo/runs` body `{"mode":"ai","dataset":"adversarial","limit":null}`:
+  chỉ chấm các ID `ADV`; bỏ `dataset` vẫn chạy tất cả theo hành vi cũ. Với `limit` cụ thể lấy theo ID,
+  không phải mẫu ngẫu nhiên; mỗi run chỉ hỗ trợ một nhãn gold cho mỗi câu.
+- **Không nhấn** nút “Xóa và nạp lại bộ gốc” nếu cần giữ kết quả: endpoint `seed?force=true`
+  xóa toàn bộ run, item và câu demo, bao gồm ADV; muốn có lại ADV phải nạp thêm lần nữa.
+
+Tỷ lệ tổng hợp: 800 key sai (`logic`/`key_doubt`), 600 phương án nhiễu trùng giá trị,
+250 lỗi ngữ pháp, 250 lỗi chính tả và 100 câu sạch (95% có lỗi bơm). Hai họ câu hỏi tham số hóa
+về định lý số dư Trung Hoa và tổ hợp, bằng tiếng Anh; `difficulty=5` là nhãn thiết kế chứ không phải
+mức độ được xác minh thực nghiệm. Có cả nhiễu trùng nguyên văn và trùng giá trị dưới dạng phân số.
+Đáp án thật và nhãn là kết quả **tổng hợp**; chưa được giảng viên thẩm định, không đại diện toàn bộ
+môn học hay dữ liệu thực, không nên xem điểm trên bộ này là chất lượng production. Các câu không chứa
+lời giải gửi tới model. Không khẳng định từng câu không có lỗi ngoài lỗi bơm hoặc tất cả câu clean thật sự
+hoàn hảo trước khi được review; đánh giá đơn nhãn có thể bỏ sót nhiều lỗi cùng lúc.
+
+Tái tạo/kiểm tra: từ repo root chạy `python3 server-ai-worker/tools/generate_adversarial_demo.py` và
+`python3 server-ai-worker/tools/test_adversarial_demo.py`. Test xác minh 2.000 ID, công thức CRT/tổ hợp,
+nhãn/lỗi bơm, tính tái lập, đáp án duy nhất, không rò lời giải; không thay cho đánh giá chuyên gia hoặc
+chạy model thật. Dữ liệu cũ đã có trong máy của bạn không tự thay đổi sau `git pull`.

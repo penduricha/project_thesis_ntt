@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Demo đánh giá AI – Bộ 1000 câu hỏi | Server AI Worker</title>
+<title>Demo đánh giá AI – Bộ câu hỏi thử nghiệm | Server AI Worker</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
@@ -148,13 +148,12 @@
   <div class="top">
     <div>
       <p class="eyebrow">Server AI Worker · Module Demo</p>
-      <h1 class="title">Đánh giá chất lượng AI trên bộ 1000 câu hỏi</h1>
-      <p class="lede">1000 câu hỏi trắc nghiệm do AI khởi tạo (10 môn · 5 nhãn lỗi), có gold label. Trang này nạp bộ câu hỏi vào bảng demo, chạy bộ kiểm tra chất lượng AI và tổng hợp báo cáo phân loại: accuracy, Precision/Recall/F1 theo nhãn, Macro/Micro-F1 và confusion matrix.</p>
+      <h1 class="title">Đánh giá AI trên bộ câu hỏi demo</h1>
+      <p class="lede">Bộ gốc 1.000 câu và bộ thử thách tổng hợp 2.000 câu được nạp riêng. Chạy rule hoặc AI để xem accuracy, Precision/Recall/F1 và confusion matrix; nhãn tổng hợp chưa được chuyên gia thẩm định.</p>
       <div class="meta-line">
-        <span class="pill pill-warn">DEMO — không tích hợp vào CSDL thật</span>
-        <span class="pill">seed 20261120</span>
-        <span class="pill">1000 câu · 10 môn</span>
-        <span class="pill">5 nhãn gold</span>
+        <span class="pill pill-warn">DEMO — không dùng với CSDL production</span>
+        <span class="pill">Thử thách: 95% có lỗi bơm</span>
+        <span class="pill">5 nhãn đơn</span>
       </div>
     </div>
     <div class="panel" id="conn-panel" style="margin:0">
@@ -183,7 +182,8 @@
   <section class="panel" id="sec-overview">
     <div class="panel-head">
       <h2 class="panel-title"><span class="step">1</span>Bộ câu hỏi demo</h2>
-      <button class="btn btn-xs btn-danger" id="btn-reseed" type="button" title="Xóa runs/items và nạp lại 1000 câu từ questions-1000.json">Nạp lại bộ câu hỏi…</button>
+      <button class="btn btn-xs btn-primary" id="btn-add-adversarial" type="button" title="Thêm tối đa 2000 câu thử thách; không xóa dữ liệu đã có">Thêm 2.000 câu thử thách</button>
+      <button class="btn btn-xs btn-danger" id="btn-reseed" type="button" title="Xóa toàn bộ runs/items/câu hỏi (kể cả bộ thử thách) và nạp lại bộ gốc">Xóa và nạp lại bộ gốc…</button>
     </div>
     <div class="stat-grid" id="stat-grid"></div>
     <div id="dist-wrap">
@@ -241,11 +241,17 @@
         <option value="rule">Rule-only (tất định) — tức thì</option>
         <option value="ai">AI đầy đủ (rule + Colab LLM)</option>
       </select>
+      <select class="select" id="run-dataset" aria-label="Bộ câu hỏi">
+        <option value="all">Tất cả câu hỏi demo</option>
+        <option value="adversarial">Chỉ bộ thử thách ADV (2.000 câu)</option>
+      </select>
       <select class="select" id="run-limit" aria-label="Số câu">
         <option value="100">100 câu đầu</option>
         <option value="250">250 câu đầu</option>
         <option value="500">500 câu đầu</option>
-        <option value="1000" selected>Toàn bộ 1000 câu</option>
+        <option value="1000">1.000 câu đầu</option>
+        <option value="2000">2.000 câu đầu</option>
+        <option value="all" selected>Toàn bộ bộ đã chọn</option>
       </select>
       <button class="btn btn-primary" id="btn-start" type="button">▶ Bắt đầu đánh giá</button>
       <button class="btn btn-danger" id="btn-stop" type="button" disabled>■ Dừng</button>
@@ -311,7 +317,7 @@
       <li><strong>Predicted label</strong>: luôn dùng kết luận của pipeline question_check (tiền kiểm tất định + LLM). Không suggestion nào → <code>none</code>. Có suggestion → lấy suggestion có severity cao nhất (hoà thì theo thứ tự model trả về); <code>key_doubt</code> được quy đổi thành <code>logic</code> vì gold taxonomy không tách key_doubt.</li>
       <li><strong>Câu lỗi kỹ thuật</strong> (LLM timeout/schema/…) được đếm vào <em>lỗi</em> và loại khỏi accuracy/confusion matrix — không đoán bừa nhãn.</li>
       <li><strong>Micro-F1</strong> với phân loại đơn nhãn bằng accuracy. <strong>Macro-F1</strong> là trung bình F1 không trọng số trên 5 nhãn.</li>
-      <li>Bộ câu hỏi: sinh bởi <code>python_demo_llm/gen_eval_questions.py</code> (seed 20261120), gold label tất định theo quy tắc bơm lỗi. Module này chỉ đọc bảng <code>ntt_demo_*</code>, không ghi vào bảng ER v4 thật và không được gọi từ Server 1 / FE / Moodle.</li>
+      <li>Bộ gốc sinh bởi <code>python_demo_llm/gen_eval_questions.py</code>; bộ ADV do <code>server-ai-worker/tools/generate_adversarial_demo.py</code> tạo, nhãn tổng hợp theo lỗi bơm, chưa được chuyên gia thẩm định. Mỗi câu chỉ có một nhãn; tỷ lệ lỗi cao không đại diện dữ liệu thực tế. Module chỉ dùng bảng <code>ntt_demo_*</code>.</li>
     </ul>
   </footer>
 
@@ -338,7 +344,7 @@
   var LABELS = ['none', 'spelling', 'grammar', 'logic', 'distractor'];
   var LABEL_VI = { none: 'none · Không lỗi', spelling: 'spelling · Chính tả', grammar: 'grammar · Ngữ pháp', logic: 'logic · Logic / key sai', distractor: 'distractor · Nhiễu' };
   var LABEL_COLOR = { none: 'var(--c-none)', spelling: 'var(--c-spelling)', grammar: 'var(--c-grammar)', logic: 'var(--c-logic)', distractor: 'var(--c-distractor)' };
-  var SUBJECT_VI = { INT3202: 'Cơ sở dữ liệu', INT3304: 'Mạng máy tính', INT3306: 'Lập trình Java', INT3401: 'Trí tuệ nhân tạo', TOEIC: 'Tiếng Anh TOEIC', MATH: 'Toán học', PHYS: 'Vật lý', CHEM: 'Hóa học', HIST: 'Lịch sử Việt Nam', BIO: 'Sinh học' };
+  var SUBJECT_VI = { INT3202: 'Cơ sở dữ liệu', INT3304: 'Mạng máy tính', INT3306: 'Lập trình Java', INT3401: 'Trí tuệ nhân tạo', TOEIC: 'Tiếng Anh TOEIC', MATH: 'Toán học', PHYS: 'Vật lý', CHEM: 'Hóa học', HIST: 'Lịch sử Việt Nam', BIO: 'Sinh học', ADVMATH: 'Toán rời rạc nâng cao (demo)' };
 
   function esc(s) {
     return String(s == null ? '' : s)
@@ -454,7 +460,7 @@
       ['Tổng câu hỏi', fmtInt(s.total), ''],
       ['Câu sạch (none)', fmtInt(byLabel.none), fmtPct(s.total ? (byLabel.none / s.total) : null, 0)],
       ['Câu lỗi', fmtInt((s.total || 0) - (byLabel.none || 0)), fmtPct(s.total ? ((s.total - (byLabel.none || 0)) / s.total) : null, 0)],
-      ['Môn', '10', '100 câu / môn']
+      ['Bộ thử thách ADV', fmtInt(s.adversarialTotal || 0), 'câu tổng hợp']
     ];
     stats.forEach(function (item) {
       var d = el('div', 'stat');
@@ -600,6 +606,9 @@
     $('#btn-stop').disabled = !running;
     $('#run-mode').disabled = running;
     $('#run-limit').disabled = running;
+    $('#run-dataset').disabled = running;
+    $('#btn-add-adversarial').disabled = running;
+    $('#btn-reseed').disabled = running;
   }
   function renderRunMeta(run) {
     var meta = $('#run-meta');
@@ -646,13 +655,14 @@
   $('#btn-start').addEventListener('click', async function () {
     if (!api.connected) { showBanner('Chưa kết nối máy chủ — bấm “Kết nối” trước.', 'bad'); return; }
     var mode = $('#run-mode').value;
-    var limit = parseInt($('#run-limit').value, 10) || 1000;
+    var limit = $('#run-limit').value === 'all' ? null : parseInt($('#run-limit').value, 10);
+    var dataset = $('#run-dataset').value;
     if (mode === 'ai' && !window.confirm('Chế độ AI đầy đủ sẽ gọi Ollama trên các node Colab và có thể mất rất lâu. Tiếp tục?')) return;
     setRunning(true);
     showRunError(null);
     showBanner(null);
     try {
-      var run = await call('POST', '/web/ai/demo/runs', { mode: mode, limit: limit }, 30000);
+      var run = await call('POST', '/web/ai/demo/runs', { mode: mode, limit: limit, dataset: dataset }, 30000);
       currentRunId = run.runId;
       renderRunMeta({ runId: run.runId, mode: run.mode, status: run.status || 'running', totalQuestions: run.totalQuestions, processedCount: 0, correctCount: 0, errorCount: 0 });
       pollRun(run.runId);
@@ -810,9 +820,21 @@
   });
 
   /* ============ seed / reseed ============ */
+  $('#btn-add-adversarial').addEventListener('click', async function () {
+    if (!api.connected) { showBanner('Chưa kết nối máy chủ.', 'bad'); return; }
+    this.disabled = true;
+    try {
+      var r = await call('POST', '/web/ai/demo/seed/adversarial', undefined, 120000);
+      questionCache = {};
+      await connect();
+      $('#run-dataset').value = 'adversarial';
+      showBanner('Đã thêm ' + fmtInt(r.loaded) + ' câu; bộ ADV hiện có ' + fmtInt(r.total) + ' câu. Không xóa dữ liệu hoặc run cũ.', 'ok');
+    } catch (e) { showBanner(e.message, 'bad'); }
+    finally { this.disabled = false; }
+  });
   $('#btn-reseed').addEventListener('click', async function () {
     if (!api.connected) { showBanner('Chưa kết nối máy chủ.', 'bad'); return; }
-    if (!window.confirm('Nạp lại bộ 1000 câu hỏi (xóa runs + items + questions rồi seed lại)?')) return;
+    if (!window.confirm('Xóa TẤT CẢ runs, kết quả và câu hỏi (bao gồm bộ ADV), rồi nạp lại bộ gốc 1.000 câu?')) return;
     try {
       var r = await call('POST', '/web/ai/demo/seed?force=true', undefined, 60000);
       showBanner('Đã nạp lại ' + fmtInt(r.loaded) + ' câu hỏi demo.', 'ok');

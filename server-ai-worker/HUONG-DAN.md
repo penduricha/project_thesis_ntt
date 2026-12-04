@@ -49,3 +49,12 @@ Khi ghép với `be-web-admin` (Server 1):
 1. Đặt `JPA_DDL_AUTO=validate` và `AI_DEMO_SEED_ISSUE_TYPES=false` trong `.env` (vì SQL migration đã tạo bảng và seed sẵn `ntt_issue_types`).
 2. Đặt `AI_DEMO_CREATED_BY` bằng một `admin_id` thật trong `ntt_admins` (nếu còn dùng endpoint test).
 3. Cấu hình `AI_INTERNAL_TOKEN` ngẫu nhiên, riêng và giống nhau cho backend và worker qua biến môi trường an toàn. Không đưa token vào client. API worker chỉ dùng nội bộ; backend phải xác thực, phân quyền và kiểm tra quyền sở hữu trước khi gọi. Các trang demo không thay thế một giao diện quản trị có phân quyền.
+
+## 4. Bộ 2.000 câu thử thách AI (chỉ demo)
+
+Sau khi cập nhật và chạy lại `server-ai-worker` với database `ntt_demo_llm` cô lập, mở
+`/api/demo-eval.html`, kết nối bằng token **demo**, nhấn **Thêm 2.000 câu thử thách** và chọn
+**Chỉ bộ thử thách ADV**. Thao tác thêm không xóa các câu/run hiện tại, có thể nhấn lại an toàn.
+Không dùng nút xóa/nạp lại nếu cần giữ lịch sử. Chi tiết nhãn, giới hạn và API xem
+`src/main/resources/demo/README.md`. Đây là dữ liệu tổng hợp chưa được chuyên gia thẩm định,
+không phải kết quả chạy thực tế của model.

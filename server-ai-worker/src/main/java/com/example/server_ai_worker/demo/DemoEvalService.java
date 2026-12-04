@@ -115,7 +115,11 @@ public class DemoEvalService {
 
     /** Tạo một lần chạy mới. Ném IllegalStateException nếu đã có run đang chạy. */
     @Transactional
-    public DemoEvalRun start(String mode, Integer limit) {
+    public DemoEvalRun start(String mode, Integer limit, String dataset) {
+        String selection = dataset == null || dataset.isBlank() ? "all" : dataset.trim().toLowerCase(java.util.Locale.ROOT);
+        if (!selection.equals("all") && !selection.equals("adversarial")) {
+            throw new IllegalArgumentException("dataset phải là 'all' hoặc 'adversarial'.");
+        }
         String m = mode == null ? "rule" : mode.trim().toLowerCase();
         if (!m.equals("rule") && !m.equals("ai")) {
             throw new IllegalArgumentException("mode phải là 'rule' hoặc 'ai'.");
@@ -126,16 +130,17 @@ public class DemoEvalService {
         if (runs.countRunning() > 0) {
             throw new IllegalStateException("Đã có một run đang chạy. Hãy chờ xong hoặc bấm Dừng.");
         }
-        long available = questions.count();
+        long available = selection.equals("adversarial")
+                ? questions.countByExtIdStartingWith(DemoQuestionSeeder.ADVERSARIAL_PREFIX) : questions.count();
         if (available == 0) {
-            throw new IllegalStateException("Bảng ntt_demo_questions trống — chưa seed câu hỏi demo.");
+            throw new IllegalStateException("Bộ câu hỏi đã chọn trống — hãy nạp dữ liệu demo trước.");
         }
         int total = limit == null ? (int) available : Math.max(1, Math.min(limit, (int) available));
         DemoEvalRun run = new DemoEvalRun(m, total);
         run = runs.saveAndFlush(run);
         stopFlags.put(run.getId(), new AtomicBoolean(false));
         final long runId = run.getId();
-        executor.submit(() -> execute(runId, m, total));
+        executor.submit(() -> execute(runId, m, total, selection));
         return run;
     }
 
@@ -164,7 +169,7 @@ public class DemoEvalService {
     // ------------------------------------------------------------------
     // Vòng đời một run
     // ------------------------------------------------------------------
-    private void execute(long runId, String mode, int limit) {
+    private void execute(long runId, String mode, int limit, String dataset) {
         DemoEvalRun run = runs.findById(runId).orElse(null);
         if (run == null) {
             return;
@@ -178,10 +183,10 @@ public class DemoEvalService {
                 : 1;
         ExecutorService workers = null;
         try {
-            List<DemoQuestion> selected = questions.findAllByOrderByExtIdAsc()
-                    .stream()
-                    .limit(limit)
-                    .toList();
+            List<DemoQuestion> source = dataset.equals("adversarial")
+                    ? questions.findAllByExtIdStartingWithOrderByExtIdAsc(DemoQuestionSeeder.ADVERSARIAL_PREFIX)
+                    : questions.findAllByOrderByExtIdAsc();
+            List<DemoQuestion> selected = source.stream().limit(limit).toList();
             Deque<DemoQuestion> pending = new ArrayDeque<>(selected);
 
             if (concurrency == 1) {

@@ -115,6 +115,7 @@ public class DemoEvalController {
         }
         return Map.of(
                 "total", questions.count(),
+                "adversarialTotal", questions.countByExtIdStartingWith(DemoQuestionSeeder.ADVERSARIAL_PREFIX),
                 "byLabel", byLabel,
                 "byDomain", byDomain,
                 "byDomainLabel", domainLabel);
@@ -144,10 +145,20 @@ public class DemoEvalController {
         return ResponseEntity.ok(Map.of("loaded", loaded, "forced", false));
     }
 
+    /** Explicit, non-destructive opt-in for the synthetic stress set. */
+    @PostMapping("/seed/adversarial")
+    public ResponseEntity<Map<String, Object>> seedAdversarial() {
+        if (runs.countRunning() > 0) {
+            return ResponseEntity.status(HttpStatus.CONFLICT).body(Map.of("error", "Đang có run chạy — hãy dừng trước khi nạp thêm."));
+        }
+        int loaded = seeder.addAdversarial();
+        return ResponseEntity.ok(Map.of("loaded", loaded, "total", questions.countByExtIdStartingWith(DemoQuestionSeeder.ADVERSARIAL_PREFIX)));
+    }
+
     // ------------------------------------------------------------------
     // Runs
     // ------------------------------------------------------------------
-    public record StartRunRequest(String mode, Integer limit) {
+    public record StartRunRequest(String mode, Integer limit, String dataset) {
     }
 
     public record RunView(long runId, String mode, String status, int totalQuestions,
@@ -165,7 +176,8 @@ public class DemoEvalController {
     @PostMapping("/runs")
     public ResponseEntity<?> start(@RequestBody(required = false) StartRunRequest req) {
         try {
-            DemoEvalRun run = service.start(req == null ? null : req.mode(), req == null ? null : req.limit());
+            DemoEvalRun run = service.start(req == null ? null : req.mode(), req == null ? null : req.limit(),
+                    req == null ? null : req.dataset());
             return ResponseEntity.accepted().body(RunView.of(run));
         } catch (IllegalArgumentException | IllegalStateException e) {
             return ResponseEntity.badRequest().body(Map.of("error", e.getMessage()));

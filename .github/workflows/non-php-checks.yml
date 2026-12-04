@@ -73,6 +73,8 @@ jobs:
         with:
           distribution: temurin
           java-version: '17'
+      - name: Validate synthetic AI stress dataset
+        run: python3 server-ai-worker/tools/test_adversarial_demo.py
       - name: AI unit tests
         working-directory: server-ai-worker
         run: |
