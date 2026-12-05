@@ -1,0 +1,527 @@
+# ==============================================================================
+# COLAB LLM NODE: qwen2.5:14b-instruct-q4_K_M trên 1 GPU T4 16GB
+#
+#   Spring Boot (server-ai-worker)
+#       │  HTTPS + header "Authorization: Bearer <TOKEN>"
+#       ▼
+#   Cloudflare quick tunnel  https://xxxx.trycloudflare.com
+#       ▼
+#   Proxy Bearer (Starlette, 127.0.0.1:8000): kiểm token, chuẩn hoá request, chặn quá tải
+#       ▼
+#   Ollama (127.0.0.1:11434): model nằm cố định trong VRAM
+#
+# Dán toàn bộ file này vào MỘT cell Colab rồi chạy. Mỗi tài khoản đổi NODE_INDEX.
+# Endpoint giữ nguyên như bản cũ: GET /health, GET /api/tags, GET /api/version, POST /api/chat
+# ==============================================================================
+
+NODE_INDEX       = 1      # ← 1..5, mỗi tài khoản Colab một số
+MODEL            = "qwen2.5:14b-instruct-q4_K_M"
+NUM_PARALLEL     = 3      # đo thực tế: 3 slot × 8192 ctx, KV q8_0 ≈ 10.9 / 15 GB VRAM
+NUM_CTX          = 8192   # proxy ÉP mọi request dùng giá trị này → Ollama không bao giờ reload model
+MAX_WAITING      = 3      # số request được xếp hàng thêm khi đã đủ slot; vượt nữa → trả 503 ngay
+UPSTREAM_TIMEOUT = 115    # giây; giữ DƯỚI timeout 524 của Cloudflare để worker nhận JSON 504 rõ ràng
+TOKEN_SECRET     = "AI_NODE_TOKEN"   # tên secret trong Colab Secrets (biểu tượng chìa khoá) → token cố định
+
+import json, os, re, secrets, shutil, subprocess, sys, time
+from concurrent.futures import ThreadPoolExecutor
+import requests
+
+WORKDIR    = "/content/llm-node"
+OLLAMA_URL = "http://127.0.0.1:11434"
+PROXY_PORT = 8000
+CLOUDFLARED = os.path.join(WORKDIR, "cloudflared")
+os.makedirs(WORKDIR, exist_ok=True)
+os.chdir(WORKDIR)   # ollama.log, proxy.log, cf.log, proxy.py nằm ở đây
+
+
+def log(msg):
+    print(time.strftime("%H:%M:%S"), msg, flush=True)
+
+
+def sh(cmd, timeout=900):
+    """Chạy lệnh shell; chỉ in output khi lỗi để cell gọn."""
+    r = subprocess.run(cmd, shell=True, text=True, capture_output=True, timeout=timeout)
+    if r.returncode != 0:
+        print((r.stdout + r.stderr)[-3000:])
+        raise SystemExit(f"Lệnh lỗi (exit {r.returncode}): {cmd}")
+    return r.stdout
+
+
+def tail(path, n=2000):
+    try:
+        return open(path, encoding="utf-8", errors="replace").read()[-n:]
+    except FileNotFoundError:
+        return ""
+
+
+# ------------------------------------------------------------------------------
+# 1. CÀI ĐẶT (phần nào đã có thì bỏ qua → chạy lại cell nhanh hơn nhiều)
+# ------------------------------------------------------------------------------
+log("GPU: " + sh("nvidia-smi --query-gpu=name,memory.total --format=csv,noheader").strip())
+if not (shutil.which("zstd") and shutil.which("lspci")):
+    sh("apt-get install -y -qq zstd pciutils")
+if not shutil.which("ollama"):
+    log("Cài Ollama (WARNING systemd trong log cài đặt là bình thường trên Colab)...")
+    sh("curl -fsSL https://ollama.com/install.sh | sh")
+if not os.path.exists(CLOUDFLARED):
+    sh("wget -q https://github.com/cloudflare/cloudflared/releases/latest/download/"
+       f"cloudflared-linux-amd64 -O {CLOUDFLARED} && chmod +x {CLOUDFLARED}")
+try:
+    import httpx, starlette, uvicorn  # noqa: F401
+except ImportError:
+    sh(f"{sys.executable} -m pip install -q starlette uvicorn httpx")
+
+# ------------------------------------------------------------------------------
+# 2. OLLAMA: khởi động, tải model, nạp vào VRAM, đo tốc độ
+# ------------------------------------------------------------------------------
+OLLAMA_ENV = {
+    **os.environ,
+    "OLLAMA_HOST": "127.0.0.1:11434",          # chỉ nghe nội bộ, ra ngoài phải qua proxy
+    "OLLAMA_NUM_PARALLEL": str(NUM_PARALLEL),
+    "OLLAMA_CONTEXT_LENGTH": str(NUM_CTX),     # mặc định cho request không gửi num_ctx
+    "OLLAMA_FLASH_ATTENTION": "1",
+    "OLLAMA_KV_CACHE_TYPE": "q8_0",            # KV cache 8-bit: gần nửa VRAM so với f16
+    "OLLAMA_MAX_LOADED_MODELS": "1",
+    "OLLAMA_KEEP_ALIVE": "-1",                 # model không bao giờ bị unload
+}
+CFG_FINGERPRINT = json.dumps({k: v for k, v in OLLAMA_ENV.items() if k.startswith("OLLAMA_")}, sort_keys=True)
+
+
+def ollama_alive(timeout=3):
+    try:
+        return requests.get(OLLAMA_URL + "/api/version", timeout=timeout).ok
+    except requests.RequestException:
+        return False
+
+
+def model_loaded():
+    try:
+        ps = requests.get(OLLAMA_URL + "/api/ps", timeout=5).json().get("models") or []
+        return any(MODEL in (m.get("name"), m.get("model")) for m in ps)
+    except (requests.RequestException, ValueError):
+        return False
+
+
+def start_ollama():
+    # Diệt cả "ollama runner" (tiến trình con giữ VRAM), không thì bản mới thiếu VRAM và tràn sang CPU
+    subprocess.run(["pkill", "-f", "ollama (serve|runner)"], capture_output=True)
+    time.sleep(2)
+    proc = subprocess.Popen(["ollama", "serve"], env=OLLAMA_ENV,
+                            stdout=open("ollama.log", "a"), stderr=subprocess.STDOUT)
+    for _ in range(60):
+        if ollama_alive(2):
+            open(".ollama_cfg", "w").write(CFG_FINGERPRINT)
+            return proc
+        if proc.poll() is not None:
+            break
+        time.sleep(1)
+    print(tail("ollama.log", 3000))
+    raise RuntimeError("Ollama không khởi động được, xem ollama.log")
+
+
+def pull_model():
+    tags = requests.get(OLLAMA_URL + "/api/tags", timeout=10).json().get("models") or []
+    if any(m.get("name") == MODEL for m in tags):
+        log(f"Model {MODEL} đã có trên đĩa, bỏ qua bước tải")
+        return
+    log(f"Tải {MODEL} (~9 GB)...")
+    last_status, last_pct = None, -10
+    with requests.post(OLLAMA_URL + "/api/pull", json={"model": MODEL, "name": MODEL, "stream": True},
+                       stream=True, timeout=(10, 600)) as r:
+        r.raise_for_status()
+        for line in r.iter_lines():
+            if not line:
+                continue
+            ev = json.loads(line)
+            if "error" in ev:
+                raise SystemExit("Tải model lỗi: " + ev["error"])
+            status, total, done = ev.get("status", ""), ev.get("total"), ev.get("completed")
+            if status != last_status:
+                last_status, last_pct = status, -10
+            if total and done and total > 50_000_000:       # chỉ báo tiến độ layer lớn
+                pct = int(done * 100 / total)
+                if pct >= last_pct + 10:
+                    log(f"  {pct:3d}%  ({done / 1e9:.1f}/{total / 1e9:.1f} GB)")
+                    last_pct = pct
+    log("Tải model xong")
+
+
+def load_model(timeout=900):
+    """Nạp model vào VRAM (KV cache cho đủ NUM_PARALLEL slot được cấp phát ngay lúc này)."""
+    t0 = time.time()
+    r = requests.post(OLLAMA_URL + "/api/chat", timeout=timeout, json={
+        "model": MODEL, "stream": False, "keep_alive": -1,
+        "messages": [{"role": "user", "content": "Trả lời đúng 1 từ: ok"}],
+        "options": {"num_ctx": NUM_CTX, "temperature": 0, "num_predict": 4}})
+    r.raise_for_status()
+    return time.time() - t0
+
+
+def gpu_offload_ratio():
+    for m in requests.get(OLLAMA_URL + "/api/ps", timeout=5).json().get("models") or []:
+        if MODEL in (m.get("name"), m.get("model")) and m.get("size"):
+            return m.get("size_vram", 0) / m["size"]
+    return 0.0
+
+
+def bench():
+    """Chạy đủ NUM_PARALLEL request cùng lúc, trả về tốc độ sinh token (tok/s) mỗi luồng."""
+    def one(i):
+        d = requests.post(OLLAMA_URL + "/api/chat", timeout=300, json={
+            "model": MODEL, "stream": False, "keep_alive": -1,
+            "messages": [{"role": "user", "content": f"Đếm từ 1 đến 200, cách nhau dấu phẩy. (#{i})"}],
+            "options": {"num_ctx": NUM_CTX, "temperature": 0, "num_predict": 128}}).json()
+        return d.get("eval_count", 0) / max(d.get("eval_duration", 0) / 1e9, 1e-6)
+    with ThreadPoolExecutor(NUM_PARALLEL) as ex:
+        return list(ex.map(one, range(NUM_PARALLEL)))
+
+
+reuse = ollama_alive() and model_loaded() and tail(".ollama_cfg") == CFG_FINGERPRINT
+if reuse:
+    log("Ollama đang chạy với đúng cấu hình và model đã nạp: dùng lại, không nạp lại 9 GB")
+else:
+    start_ollama()
+    log("Ollama đã sẵn sàng")
+    pull_model()
+    log("Nạp model lên GPU (lần đầu mất 1-3 phút)...")
+    log(f"Model đã nạp sau {load_model():.0f}s")
+
+ratio = gpu_offload_ratio()
+log(f"Model nằm trên GPU: {ratio:.0%}   VRAM: "
+    + sh("nvidia-smi --query-gpu=memory.used,memory.total --format=csv,noheader").strip())
+if ratio < 0.99:
+    log("*** CẢNH BÁO: model bị tràn sang CPU → rất chậm. Giảm NUM_PARALLEL hoặc NUM_CTX rồi chạy lại. ***")
+
+rates = bench()
+per_stream = min(rates)
+log(f"Tốc độ khi chạy đủ {NUM_PARALLEL} slot: ~{per_stream:.1f} tok/s mỗi request, "
+    f"tổng ~{sum(rates):.1f} tok/s")
+log(f"→ Trong {UPSTREAM_TIMEOUT}s mỗi request sinh được khoảng {int(per_stream * UPSTREAM_TIMEOUT * 0.8)} token "
+    "(đã trừ hao thời gian đọc prompt). Đặt num_predict của worker thấp hơn con số này.")
+
+# ------------------------------------------------------------------------------
+# 3. PROXY BEARER: chuẩn hoá request + chống quá tải
+# ------------------------------------------------------------------------------
+PROXY_CODE = r'''
+import asyncio, hmac, os, time
+from contextlib import asynccontextmanager
+
+import httpx
+from starlette.applications import Starlette
+from starlette.responses import JSONResponse, Response
+from starlette.routing import Route
+
+EXPECTED_AUTH    = ("Bearer " + os.environ["WORKER_TOKEN"]).encode()
+OLLAMA           = os.environ.get("OLLAMA_URL", "http://127.0.0.1:11434")
+MODEL            = os.environ["MODEL"]
+NUM_CTX          = int(os.environ["NUM_CTX"])
+SLOTS            = int(os.environ["NUM_PARALLEL"])
+MAX_IN_FLIGHT    = SLOTS + int(os.environ.get("MAX_WAITING", "0"))
+UPSTREAM_TIMEOUT = float(os.environ.get("UPSTREAM_TIMEOUT", "115"))
+
+stats = {"in_flight": 0, "served": 0, "rejected_busy": 0, "timeouts": 0, "errors": 0}
+_health = {"t": float("-inf"),
+           "data": {"ollama_up": False, "runtime_version": "unknown", "model_loaded": False}}
+http = None   # 1 AsyncClient dùng chung: giữ kết nối tới Ollama, không mở TCP mới mỗi request
+
+
+def err(status, msg, headers=None):
+    return JSONResponse({"error": msg}, status_code=status, headers=headers)
+
+
+def authorized(req):
+    return hmac.compare_digest(req.headers.get("authorization", "").encode(), EXPECTED_AUTH)
+
+
+def unauthorized():
+    return JSONResponse({"detail": "unauthorized"}, status_code=401)
+
+
+async def health(req):
+    now = time.monotonic()
+    if now - _health["t"] > 5:                       # cache 5s, worker poll dày cũng không sao
+        data = {"ollama_up": False, "runtime_version": "unknown", "model_loaded": False}
+        try:
+            data["runtime_version"] = (await http.get("/api/version", timeout=2)).json().get("version") or "unknown"
+            data["ollama_up"] = True
+            models = (await http.get("/api/ps", timeout=2)).json().get("models") or []
+            data["model_loaded"] = any(MODEL in (m.get("name"), m.get("model")) for m in models)
+        except Exception:
+            pass
+        _health.update(t=now, data=data)
+    return JSONResponse({"ok": True, **_health["data"], "model": MODEL, "num_ctx": NUM_CTX,
+                         "slots": SLOTS, "busy": stats["in_flight"] >= SLOTS, **stats})
+
+
+async def passthrough(req):
+    if not authorized(req):
+        return unauthorized()
+    try:
+        r = await http.get(req.url.path, timeout=5)
+        return Response(r.content, status_code=r.status_code, media_type="application/json")
+    except Exception:
+        return err(502, "ollama unreachable")
+
+
+async def chat(req):
+    if not authorized(req):
+        return unauthorized()
+    try:
+        body = await req.json()
+    except Exception:
+        return err(400, "body không phải JSON")
+    if not isinstance(body, dict):
+        return err(400, "body phải là object JSON")
+
+    model = body.get("model") or MODEL
+    if model != MODEL:
+        return err(400, f"node này chỉ phục vụ model {MODEL}, request gửi {model}")
+    options = dict(body["options"]) if isinstance(body.get("options"), dict) else {}
+    options["num_ctx"] = NUM_CTX     # num_ctx khác → Ollama reload model 1-2 phút, chặn MỌI slot
+    body.update(model=MODEL, stream=False, keep_alive=-1, options=options)
+
+    if stats["in_flight"] >= MAX_IN_FLIGHT:          # trả lời ngay để worker chuyển node khác
+        stats["rejected_busy"] += 1
+        return err(503, "node đang bận, hãy thử node khác", {"Retry-After": "3"})
+
+    stats["in_flight"] += 1
+    task = asyncio.create_task(http.post("/api/chat", json=body, timeout=UPSTREAM_TIMEOUT + 5))
+    deadline = time.monotonic() + UPSTREAM_TIMEOUT
+    try:
+        while True:
+            done, _ = await asyncio.wait({task}, timeout=1.0)   # trả về ngay khi Ollama xong
+            if done:
+                break
+            if time.monotonic() >= deadline:
+                stats["timeouts"] += 1
+                return err(504, f"ollama timeout sau {UPSTREAM_TIMEOUT:.0f}s")
+            if await req.is_disconnected():
+                return err(499, "client đã ngắt kết nối")
+        r = task.result()
+        stats["served"] += 1
+        return Response(r.content, status_code=r.status_code,
+                        media_type=r.headers.get("content-type", "application/json"))
+    except httpx.TimeoutException:
+        stats["timeouts"] += 1
+        return err(504, "ollama timeout")
+    except httpx.ConnectError:
+        stats["errors"] += 1
+        return err(502, "ollama unreachable (chưa chạy hoặc bị tắt)")
+    except httpx.HTTPError as e:
+        stats["errors"] += 1
+        return err(502, "lỗi giao tiếp với ollama: " + type(e).__name__)
+    finally:
+        stats["in_flight"] -= 1
+        if not task.done():
+            task.cancel()    # đóng kết nối → Ollama dừng sinh token, slot được giải phóng ngay
+
+
+@asynccontextmanager
+async def lifespan(app):
+    global http
+    http = httpx.AsyncClient(base_url=OLLAMA, trust_env=False, timeout=10.0,
+                             limits=httpx.Limits(max_connections=MAX_IN_FLIGHT + 10,
+                                                 max_keepalive_connections=MAX_IN_FLIGHT + 2))
+    yield
+    await http.aclose()
+
+
+app = Starlette(lifespan=lifespan, routes=[
+    Route("/health", health, methods=["GET"]),
+    Route("/api/tags", passthrough, methods=["GET"]),
+    Route("/api/version", passthrough, methods=["GET"]),
+    Route("/api/chat", chat, methods=["POST"]),
+])
+'''
+
+
+def load_token():
+    """Ưu tiên Colab Secrets → token không đổi giữa các phiên, chỉ URL phải cập nhật."""
+    try:
+        from google.colab import userdata
+        t = (userdata.get(TOKEN_SECRET) or "").strip()
+        if len(t) >= 16:
+            return t, "Colab Secrets, cố định giữa các phiên"
+    except Exception:
+        pass
+    path = os.path.join(WORKDIR, ".token")
+    if os.path.exists(path):
+        return open(path).read().strip(), "giữ nguyên khi chạy lại cell trong phiên này"
+    t = secrets.token_urlsafe(24)
+    open(path, "w").write(t)
+    return t, "ngẫu nhiên, sẽ đổi khi Colab cấp máy ảo mới"
+
+
+def proxy_alive():
+    try:
+        return requests.get(f"http://127.0.0.1:{PROXY_PORT}/health", timeout=5).ok
+    except requests.RequestException:
+        return False
+
+
+def start_proxy():
+    subprocess.run(["pkill", "-f", "uvicorn proxy:app"], capture_output=True)
+    time.sleep(0.5)
+    env = {**os.environ, "WORKER_TOKEN": TOKEN, "MODEL": MODEL, "NUM_CTX": str(NUM_CTX),
+           "NUM_PARALLEL": str(NUM_PARALLEL), "MAX_WAITING": str(MAX_WAITING),
+           "UPSTREAM_TIMEOUT": str(UPSTREAM_TIMEOUT), "OLLAMA_URL": OLLAMA_URL}
+    proc = subprocess.Popen(
+        [sys.executable, "-m", "uvicorn", "proxy:app", "--host", "127.0.0.1", "--port", str(PROXY_PORT),
+         "--log-level", "warning", "--no-access-log", "--timeout-keep-alive", "75"],
+        cwd=WORKDIR, env=env, stdout=open("proxy.log", "a"), stderr=subprocess.STDOUT)
+    for _ in range(40):
+        if proxy_alive():
+            return proc
+        if proc.poll() is not None:
+            break
+        time.sleep(0.5)
+    print(tail("proxy.log", 3000))
+    raise RuntimeError("Proxy không khởi động được, xem proxy.log")
+
+
+TOKEN, token_source = load_token()
+open(os.path.join(WORKDIR, "proxy.py"), "w", encoding="utf-8").write(PROXY_CODE)
+proxy_proc = start_proxy()
+log("Proxy đã chạy ở 127.0.0.1:8000")
+
+# ------------------------------------------------------------------------------
+# 4. CLOUDFLARE QUICK TUNNEL + KIỂM TRA END-TO-END QUA URL CÔNG KHAI
+# ------------------------------------------------------------------------------
+URL_RE = re.compile(r"https://(?!api\.)[a-z0-9-]+\.trycloudflare\.com")   # bỏ qua api.trycloudflare.com trong log lỗi
+
+
+def start_tunnel(attempts=3):
+    for n in range(1, attempts + 1):
+        subprocess.run(["pkill", "-f", "cloudflared tunnel"], capture_output=True)
+        open("cf.log", "w").close()
+        proc = subprocess.Popen(
+            [CLOUDFLARED, "tunnel", "--no-autoupdate",
+             "--protocol", "http2",           # Colab hay chặn UDP/QUIC → dùng thẳng HTTP/2, khỏi chờ fallback
+             "--url", f"http://127.0.0.1:{PROXY_PORT}"],
+            stdout=open("cf.log", "a"), stderr=subprocess.STDOUT)
+        url, deadline = None, time.time() + 45
+        while time.time() < deadline and proc.poll() is None:
+            time.sleep(1)
+            text = tail("cf.log", 20000)
+            if url is None and (m := URL_RE.search(text)):
+                url = m.group(0)
+            if url and "Registered tunnel connection" in text:
+                return proc, url
+        if url and proc.poll() is None:
+            return proc, url
+        rate_limited = "429" in tail("cf.log")
+        log(f"Tạo tunnel lần {n}/{attempts} thất bại" + (" (trycloudflare giới hạn tần suất)" if rate_limited else ""))
+        proc.kill()
+        if n < attempts:
+            time.sleep(15 * n)
+    print(tail("cf.log"))
+    return None, None
+
+
+def curl_public(url, token=None, payload=None, timeout=20):
+    """Gọi URL công khai, phân giải DNS qua DoH của Cloudflare để né DNS cache chậm của Colab."""
+    cmd = ["curl", "-sS", "-m", str(timeout), "--doh-url", "https://cloudflare-dns.com/dns-query",
+           "-w", "\n%{http_code}"]
+    if token:
+        cmd += ["-H", f"Authorization: Bearer {token}"]
+    if payload is not None:
+        cmd += ["-H", "Content-Type: application/json", "--data-binary", json.dumps(payload)]
+    r = subprocess.run(cmd + [url], capture_output=True, text=True)
+    body, _, code = r.stdout.rpartition("\n")
+    return (int(code) if code.isdigit() else 0), (body or r.stderr.strip())
+
+
+def verify_public(url):
+    deadline = time.time() + 90
+    while True:
+        code, body = curl_public(url + "/health")
+        if code == 200:
+            log(f"GET  /health   (không token) -> 200 {body}")
+            break
+        if time.time() > deadline:
+            log(f"Chưa gọi được URL công khai sau 90s (HTTP {code}: {body[:200]})")
+            return False
+        time.sleep(5)
+    code, _ = curl_public(url + "/api/tags")
+    log(f"GET  /api/tags (không token) -> {code}  (đúng phải là 401)")
+    t0 = time.time()
+    code, body = curl_public(url + "/api/chat", TOKEN, {
+        "model": MODEL, "messages": [{"role": "user", "content": "Trả lời đúng 1 từ: ok"}],
+        "options": {"temperature": 0, "num_predict": 4}}, timeout=120)
+    try:
+        answer = (json.loads(body).get("message") or {}).get("content", "").strip()
+    except ValueError:
+        answer = body[:200]
+    log(f"POST /api/chat (có token)   -> {code} ({time.time() - t0:.1f}s) {answer}")
+    return code == 200
+
+
+def print_credentials(url, verified):
+    print()
+    print("=" * 64)
+    print(f"DÁN VÀO .env CỦA server-ai-worker (node {NODE_INDEX}):")
+    print(f"AI_NODE_{NODE_INDEX}_URL={url}")
+    print(f"AI_NODE_{NODE_INDEX}_TOKEN={TOKEN}")
+    print(f"AI_NODE_{NODE_INDEX}_ENABLED=true")
+    print("=" * 64)
+    print(f"Token: {token_source}")
+    if not verified:
+        print("*** CHÚ Ý: chưa verify được từ Colab, hãy kiểm tra bằng node-colab.html phía server ***")
+    print("Chạy đủ các node (NODE_INDEX=1..5), rồi thêm vào .env:")
+    print(f"  AI_DEMO_EVAL_CONCURRENCY=10   # worker tự hạ xuống {NUM_PARALLEL} × số node đang online")
+    print("Restart worker, mở node-colab.html thấy đủ node online rồi mới chạy AI eval.")
+
+
+cf_proc, URL = start_tunnel()
+if URL is None:
+    raise SystemExit("cloudflared không tạo được URL. Đợi vài phút rồi chạy lại cell "
+                     "(model đã nạp sẽ được dùng lại, không mất thời gian nạp).")
+log("Tunnel URL: " + URL)
+print_credentials(URL, verify_public(URL))
+
+# ------------------------------------------------------------------------------
+# 5. WATCHDOG: hồi sinh tiến trình khi chết (cell này chạy liên tục)
+#    Bấm Stop để dừng watchdog: các dịch vụ vẫn chạy nền. Bật lại bằng cell mới: watchdog()
+# ------------------------------------------------------------------------------
+def watchdog(check_every=20, beat_every=1800):
+    global proxy_proc, cf_proc, URL
+    ollama_fails = proxy_fails = 0
+    last_beat = time.time()
+    log("[Watchdog] Đang giám sát Ollama / proxy / tunnel...")
+    try:
+        while True:
+            time.sleep(check_every)
+            try:
+                # Ollama: chỉ restart sau 3 lần lỗi liên tiếp (~1 phút), tránh giết request đang chạy vì 1 lần chậm
+                ollama_fails = 0 if ollama_alive(5) else ollama_fails + 1
+                if ollama_fails:
+                    log(f"[Watchdog] Ollama không phản hồi ({ollama_fails}/3)")
+                if ollama_fails >= 3:
+                    log("[Watchdog] Khởi động lại Ollama và nạp lại model...")
+                    start_ollama()
+                    log(f"[Watchdog] Model đã nạp lại sau {load_model():.0f}s")
+                    ollama_fails = 0
+
+                proxy_fails = 0 if (proxy_proc.poll() is None and proxy_alive()) else proxy_fails + 1
+                if proxy_fails >= 2:
+                    log("[Watchdog] Proxy chết/treo, khởi động lại (URL và token giữ nguyên)")
+                    proxy_proc, proxy_fails = start_proxy(), 0
+
+                if cf_proc.poll() is not None:
+                    log("[Watchdog] cloudflared đã thoát, tạo tunnel mới...")
+                    cf_proc, new_url = start_tunnel()
+                    if new_url:
+                        URL = new_url
+                        log("[Watchdog] *** URL ĐÃ ĐỔI, cập nhật .env của worker ***")
+                        print_credentials(URL, verify_public(URL))
+
+                if time.time() - last_beat >= beat_every:
+                    last_beat = time.time()
+                    log(f"[Watchdog] OK, {URL}")
+            except Exception as e:      # watchdog không bao giờ được chết vì 1 lỗi
+                log(f"[Watchdog] Lỗi: {type(e).__name__}: {e}")
+    except KeyboardInterrupt:
+        log("[Watchdog] Đã dừng. Ollama/proxy/tunnel vẫn chạy nền; gọi watchdog() để giám sát lại.")
+
+
+watchdog()

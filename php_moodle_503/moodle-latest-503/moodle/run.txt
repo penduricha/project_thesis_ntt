@@ -289,4 +289,6 @@ KẾT THÚC
 
   Truy cập: http://localhost:8000
 
+php admin/cli/purge_caches.php && php -S localhost:8000 -t public
+
 ================================================================================
