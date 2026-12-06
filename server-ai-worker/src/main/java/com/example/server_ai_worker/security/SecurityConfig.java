@@ -34,7 +34,8 @@ public class SecurityConfig {
     @Bean
     public SecurityFilterChain securityFilterChain(HttpSecurity http,
                                                    AiProperties props) throws Exception {
-        http
+        // CSRF bị tắt vì API stateless dùng header X-Internal-Token (server-to-server),
+        // không dùng cookie/session. Nếu sau này thêm endpoint dùng cookie, phải bật lại CSRF.
                 .csrf(AbstractHttpConfigurer::disable)
                 .cors(Customizer.withDefaults())
                 .httpBasic(AbstractHttpConfigurer::disable)

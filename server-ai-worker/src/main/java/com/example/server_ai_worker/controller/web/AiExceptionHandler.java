@@ -37,7 +37,8 @@ public class AiExceptionHandler {
 
     @ExceptionHandler(DataAccessException.class)
     public ResponseEntity<Map<String, String>> dataAccess(DataAccessException e) {
-        log.warn("Lỗi truy cập MariaDB hoặc Redis: {}", e.toString());
+        // Chỉ ghi thông tin chung, tránh log toàn bộ e.toString() co the chua connection string/credentials.
+        log.warn("Lỗi truy cập MariaDB hoặc Redis: {}", e.getClass().getSimpleName());
         return body(HttpStatus.SERVICE_UNAVAILABLE,
                 "Server AI không truy cập được MariaDB hoặc Redis. Kiểm tra hai dịch vụ này và file .env.");
     }
