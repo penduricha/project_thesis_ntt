@@ -4,7 +4,6 @@ import com.example.be_web_admin.security.AuthSessionStore;
 import com.example.be_web_admin.security.JwtSecretGuard;
 import com.example.be_web_admin.security.jwt.user.AdminJwtTokenProvider;
 import org.junit.jupiter.api.Test;
-import org.springframework.mock.env.MockEnvironment;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -19,6 +18,11 @@ class AdminJwtTokenProviderTest {
     @Test
     void rejectsShortConfiguredSecret() {
         assertThrows(IllegalStateException.class, () -> new AdminJwtTokenProvider("too-short"));
+    }
+
+    @Test
+    void rejectsBlankConfiguredSecret() {
+        assertThrows(IllegalStateException.class, () -> new AdminJwtTokenProvider(""));
     }
 
     @Test
@@ -52,47 +56,11 @@ class AdminJwtTokenProviderTest {
     }
 
     @Test
-    void guardFailsOutsideDevProfileWhenSecretBlank() {
-        MockEnvironment prodEnv = new MockEnvironment();
-        prodEnv.setActiveProfiles("prod");
-        AdminJwtTokenProvider provider = new AdminJwtTokenProvider("", prodEnv);
-        JwtSecretGuard guard = new JwtSecretGuard(provider, prodEnv);
-
-        assertThrows(IllegalStateException.class, guard::validateOnStartup);
-    }
-
-    @Test
-    void guardAllowsBlankSecretInDevProfileWithEphemeralKey() {
-        MockEnvironment devEnv = new MockEnvironment();
-        devEnv.setActiveProfiles("dev");
-        AdminJwtTokenProvider provider = new AdminJwtTokenProvider("", devEnv);
-        JwtSecretGuard guard = new JwtSecretGuard(provider, devEnv);
-
-        assertTrue(provider.isUsingEphemeralDevKey());
+    void jwtSecretGuardDoesNotThrowForValidSecret() {
+        AdminJwtTokenProvider provider = new AdminJwtTokenProvider(VALID_TEST_SECRET);
+        JwtSecretGuard guard = new JwtSecretGuard(provider);
+        // Should not throw: valid secret, not compromised
         guard.validateOnStartup();
+        assertTrue(true);
     }
-    @Test
-    void mixedProductionAndDevProfilesFailClosedWithBlankSecret() {
-        MockEnvironment env = new MockEnvironment();
-        env.setActiveProfiles("prod", "dev");
-        AdminJwtTokenProvider provider = new AdminJwtTokenProvider("", env);
-        assertThrows(IllegalStateException.class, new JwtSecretGuard(provider, env)::validateOnStartup);
-    }
-
-    @Test
-    void multipleDevelopmentProfilesAllowEphemeralKey() {
-        MockEnvironment env = new MockEnvironment();
-        env.setActiveProfiles("dev", "local");
-        AdminJwtTokenProvider provider = new AdminJwtTokenProvider("", env);
-        assertTrue(provider.isUsingEphemeralDevKey());
-        new JwtSecretGuard(provider, env).validateOnStartup();
-    }
-
-    @Test
-    void mixedProfilesWithConfiguredSecretStillStart() {
-        MockEnvironment env = new MockEnvironment();
-        env.setActiveProfiles("prod", "dev");
-        new JwtSecretGuard(new AdminJwtTokenProvider(VALID_TEST_SECRET, env), env).validateOnStartup();
-    }
-
 }

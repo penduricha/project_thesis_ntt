@@ -34,7 +34,8 @@ import java.util.List;
 @EnableMethodSecurity
 public class SecurityConfig {
 
-    @Value("${app.cors.allowed-origins:http://localhost:5173,http://127.0.0.1:5173}")
+    // BẮT BUỘC phải set app.cors.allowed-origins rõ ràng; không cho phép mặc định localhost.
+    @Value("${app.cors.allowed-origins}")
     private String allowedOriginsRaw;
 
     @Bean
@@ -47,13 +48,24 @@ public class SecurityConfig {
             AuthenticationRateLimiter authenticationRateLimiter) throws Exception {
         http
                 .cors(Customizer.withDefaults())
+                // CSRF TẮT vì API dùng xác thực stateless Bearer JWT (không có session cookie).
+                // Mọi endpoint nhạy cảm đều yêu cầu access token hợp lệ qua JwtAuthenticationFilter.
+                // Nếu sau này thêm xác thực dựa trên cookie, phải bật lại CSRF.
                 .csrf(AbstractHttpConfigurer::disable)
                 .httpBasic(AbstractHttpConfigurer::disable)
                 .formLogin(AbstractHttpConfigurer::disable)
                 .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
                 .authorizeHttpRequests(auth -> auth
                         .dispatcherTypeMatchers(DispatcherType.ASYNC).permitAll()
-                        .requestMatchers(HttpMethod.OPTIONS, "/**").permitAll()
+                        // OPTIONS chỉ được phép trên các endpoint auth (không yêu cầu token) để trình duyệt
+                        // có thể thực hiện CORS preflight trước khi gọi login/logout. Các đường dẫn khác
+                        // phải qua xác thực trước khi OPTIONS được xử lý bởi CORS config.
+                        .requestMatchers(HttpMethod.OPTIONS,
+                                "/web/admin/auth/login",
+                                "/web/admin/auth/login/totp",
+                                "/web/admin/auth/logout",
+                                "/mobile/admin/auth/login",
+                                "/mobile/admin/auth/logout").permitAll()
                         .requestMatchers(HttpMethod.POST,
                                 "/web/admin/auth/login",
                                 "/web/admin/auth/login/totp",
@@ -97,8 +109,12 @@ public class SecurityConfig {
                 .map(String::trim)
                 .filter(s -> !s.isEmpty() && !s.contains("*"))
                 .toList();
+        if (origins.isEmpty()) {
+            throw new IllegalStateException(
+                    "app.cors.allowed-origins phải được cấu hình rõ ràng (ít nhất một origin). " +
+                    "Không được để trống hoặc mặc định localhost.");
+        }
         // Treat configuration as exact origins, not Spring wildcard patterns.
-        // Invalid/empty configuration must not silently enable localhost.
         config.setAllowedOrigins(origins);
         config.setAllowedMethods(List.of("GET", "POST", "PUT", "DELETE", "OPTIONS", "PATCH"));
         config.setAllowedHeaders(List.of("Authorization", "Content-Type", "X-Requested-With", "Accept", "Origin", "X-Qbank-Session-Protocol"));

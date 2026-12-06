@@ -42,11 +42,15 @@ public class AiWorkerClient {
     public AiWorkerClient(RestClient.Builder builder,
                           ObjectMapper objectMapper,
                           @Value("${app.ai-worker.base-url:}") String baseUrl,
-                          @Value("${app.ai-worker.internal-token:}") String internalToken,
+                          @Value("${app.ai-worker.internal-token}") String internalToken,
                           @Value("${app.ai-worker.connect-timeout-ms:3000}") int connectTimeoutMs,
                           @Value("${app.ai-worker.read-timeout-ms:20000}") int readTimeoutMs) {
         this.objectMapper = objectMapper;
         this.internalToken = internalToken == null ? "" : internalToken.trim();
+        if (baseUrl != null && !baseUrl.isBlank() && this.internalToken.isBlank()) {
+            throw new IllegalStateException(
+                    "app.ai-worker.internal-token phải được cấu hình khi app.ai-worker.base-url đã được thiết lập.");
+        }
         String url = baseUrl == null ? "" : baseUrl.trim();
         if (url.isEmpty()) {
             this.restClient = null;

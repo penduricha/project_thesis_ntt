@@ -95,6 +95,7 @@ public class CatalogController {
     }
 
     @GetMapping("/issue-types")
+    @PreAuthorize(WebRoles.ADMIN)
     public List<IssueTypeView> issueTypes() {
         return catalogService.issueTypes();
     }

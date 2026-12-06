@@ -5,6 +5,7 @@ import com.example.be_web_admin.exception.qbank.QBankException;
 import com.example.be_web_admin.model.jpa.Admin;
 import com.example.be_web_admin.repository.jpa.AdminRepository;
 import com.example.be_web_admin.repository.jpa.qbank.SubjectRepository;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -12,6 +13,7 @@ import org.springframework.transaction.annotation.Transactional;
 import java.util.List;
 
 /** Management primitives for explicit lecturer assignments; see SubjectScope for WIP enforcement. */
+@Slf4j
 @Service
 public class SubjectAssignmentService {
     private final JdbcTemplate jdbc;
@@ -52,14 +54,19 @@ public class SubjectAssignmentService {
                 lecturerId, subjectId, actorId);
     }
 
-    /** Revocation is allowed even if the target's role subsequently changed. */
+    /** Revocation is allowed even if the target's role subsequently changed. Ghi lại actor_id để audit. */
     @Transactional
-    public void revoke(Long lecturerId, Long subjectId) {
+    public void revoke(Long lecturerId, Long subjectId, Long actorId) {
         requireId(lecturerId);
         requireId(subjectId);
+        requireId(actorId);
         lockAccount(lecturerId);
-        jdbc.update("DELETE FROM ntt_subject_lecturers WHERE admin_id = ? AND subject_id = ?",
+        int deleted = jdbc.update("DELETE FROM ntt_subject_lecturers WHERE admin_id = ? AND subject_id = ?",
                 lecturerId, subjectId);
+        if (deleted > 0) {
+            log.info("SUBJECT_ASSIGNMENT_REVOKED actorId={} lecturerId={} subjectId={}",
+                    actorId, lecturerId, subjectId);
+        }
     }
 
     /** Live lookup; no frontend-provided role or cached assignment is trusted. */

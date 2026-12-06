@@ -1,6 +1,7 @@
 package com.example.be_web_admin.controller.mobile;
 
 import com.example.be_web_admin.security.AuthSessionStore;
+import com.example.be_web_admin.security.AuthenticationRateLimiter;
 import com.example.be_web_admin.security.SessionLogoutService;
 import com.example.be_web_admin.dto.AdminLoginDTO;
 import com.example.be_web_admin.dto.LoginOutcome;
@@ -12,10 +13,12 @@ import com.example.be_web_admin.service.jpa.impl.AdminServiceImpl;
 import com.example.be_web_admin.service.redis.impl.AdminTokenServiceImpl;
 import jakarta.servlet.http.HttpServletRequest;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
+import java.time.Duration;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.Optional;
@@ -34,6 +37,7 @@ public class AdminControllerMgmtMobile {
 
     private final AuthSessionStore sessions;
     private final SessionLogoutService logoutService;
+    private final AuthenticationRateLimiter rateLimiter;
 
     private final AdminJwtTokenProvider adminJwtTokenProvider;
 
@@ -41,13 +45,15 @@ public class AdminControllerMgmtMobile {
                                      AdminLoginServiceImpl adminLoginService,
                                      AdminTokenServiceImpl adminTokenService,
                                      AuthSessionStore sessions, SessionLogoutService logoutService,
-                                     AdminJwtTokenProvider adminJwtTokenProvider) {
+                                     AdminJwtTokenProvider adminJwtTokenProvider,
+                                     AuthenticationRateLimiter rateLimiter) {
         this.adminService = adminService;
         this.adminLoginService = adminLoginService;
         this.adminTokenService = adminTokenService;
         this.sessions = sessions;
         this.logoutService = logoutService;
         this.adminJwtTokenProvider = adminJwtTokenProvider;
+        this.rateLimiter = rateLimiter;
     }
 
     // ===================== LOGIN =====================
@@ -81,6 +87,14 @@ public class AdminControllerMgmtMobile {
     @PostMapping("/auth/login")
     public ResponseEntity<?> loginAdminMobile(@RequestBody Map<String, Object> adminRequestLogin,
                                               HttpServletRequest httpRequest) throws RuntimeException {
+        String remoteAddr = httpRequest.getRemoteAddr();
+        long wait = rateLimiter.reserve("mobile-login", remoteAddr == null ? "unknown" : remoteAddr, 5, Duration.ofMinutes(1));
+        if (wait > 0) {
+            return ResponseEntity.status(HttpStatus.TOO_MANY_REQUESTS)
+                    .header(HttpHeaders.RETRY_AFTER, Long.toString(wait))
+                    .body(errorBody("Quá nhiều lần đăng nhập. Vui lòng thử lại sau."));
+        }
+
         Long adminId = toLong(adminRequestLogin.get("adminId"));
         String password = toStringOrNull(adminRequestLogin.get("password"));
         String deviceName = toStringOrNull(adminRequestLogin.get("deviceName"));
@@ -116,7 +130,16 @@ public class AdminControllerMgmtMobile {
     // ===================== LOGOUT =====================
     //    Request: { "accessToken": "...", "refreshToken": "..." }
     @PostMapping("/auth/logout")
-    public ResponseEntity<?> logoutAdminMobile(@RequestBody Map<String, Object> adminRequestLogout) {
+    public ResponseEntity<?> logoutAdminMobile(@RequestBody Map<String, Object> adminRequestLogout,
+                                               HttpServletRequest httpRequest) {
+
+        String remoteAddr = httpRequest.getRemoteAddr();
+        long wait = rateLimiter.reserve("mobile-logout", remoteAddr == null ? "unknown" : remoteAddr, 10, Duration.ofMinutes(1));
+        if (wait > 0) {
+            return ResponseEntity.status(HttpStatus.TOO_MANY_REQUESTS)
+                    .header(HttpHeaders.RETRY_AFTER, Long.toString(wait))
+                    .body(errorBody("Quá nhiều yêu cầu đăng xuất. Vui lòng thử lại sau."));
+        }
 
         String accessToken = toStringOrNull(adminRequestLogout.get("accessToken"));
         String refreshToken = toStringOrNull(adminRequestLogout.get("refreshToken"));
