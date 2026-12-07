@@ -20,6 +20,12 @@
         border-radius: 14px;
         margin-bottom: 1rem;
         padding: .75rem 1rem;
+
+        // Các khối bên dưới (thanh "Profile overview", thẻ nội dung) nằm trong div[role="main"] có lề 15px mỗi bên từ md trở lên,
+        // còn khung tiêu đề nằm ngoài div đó nên rộng hơn 15px mỗi bên. Thụt vào đúng 15px để mép trái/phải thẳng một đường.
+        @include media-breakpoint-up(md) {
+            margin-inline: 15px;
+        }
     }
 
     #page-header .page-context-header {
