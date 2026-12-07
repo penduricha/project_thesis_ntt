@@ -32,10 +32,10 @@ $ntt-shell: "body.uses-drawers:has(#page.drawers) #page-wrapper";
             max-width: none;
         }
 
+        // Bỏ giới hạn 830px; lề tự động (margin: 0 auto) của Boost vì thế bằng 0. KHÔNG đặt margin ở đây: selector này rất nặng và
+        // sẽ đè lề riêng của từng trang (ví dụ hồ sơ thụt tiêu đề 15px để thẳng hàng với các khối bên dưới).
         #page-header.header-maxwidth {
             max-width: none;
-            margin-left: 0;
-            margin-right: 0;
         }
     }
 

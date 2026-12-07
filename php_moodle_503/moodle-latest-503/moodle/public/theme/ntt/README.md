@@ -35,6 +35,7 @@ Moodle biên dịch lại SCSS, không cần xoá cache. Nhớ tắt khi chạy 
 | `scss/ntt/_question.scss` | Ngân hàng câu hỏi: bảng danh sách, xem trước câu trắc nghiệm (đáp án đúng/sai). |
 | `scss/ntt/_quiz.scss` | Trang làm bài quiz + xem lại: thanh điều hướng câu hỏi (5 trạng thái), đồng hồ đếm ngược, đáp án, đánh dấu đúng/sai, thanh nút cuối trang. |
 | `scss/ntt/_surfaces.scss` | Khung trong suốt và border có phạm vi cho quiz, preview câu hỏi và khóa học; giữ trạng thái nghiệp vụ, focus và kéo thả. |
+| `scss/ntt/_grader.scss` + `js/esm/src/GraderDensity.tsx` | Báo cáo Grader: thanh công cụ (tiêu đề, ô tìm kiếm, "Filter by name") là MỘT khung viền mảnh, cùng chiều cao 2.5rem, tự xuống dòng khi hẹp. React island `GraderDensity` dùng portal đưa số học viên + nút "Compact rows" vào cuối thanh công cụ; không có React thì cụm này nằm ở vị trí cũ, mọi thứ vẫn dùng được. Build: `npm run build:grader-density` trong `js/esm`. |
 | `scss/ntt/_login.scss` | Trang đăng nhập: thẻ ở giữa trang, ô nhập, nút, thông báo lỗi. |
 | `templates/core/login_layout.mustache` | Ghi đè khung trang đăng nhập: bỏ nửa trái (ảnh nền, khung "Welcome to Moodle", số liệu), chỉ còn một thẻ biểu mẫu. Chỉ là HTML, biểu mẫu `core/loginform` giữ nguyên. |
 | `fonts/be-vietnam-pro/` | Phông (giấy phép OFL 1.1, xem `OFL.txt` và `thirdpartylibs.xml`). |

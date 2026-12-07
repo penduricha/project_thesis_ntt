@@ -19,6 +19,17 @@ body[id^="page-course-view-"] .course-content .activity:not(.dragging) > .activi
     border-color: var(--ntt-border-strong);
     border-radius: 12px;
 }
+// Trang xem MỘT chương (course/section.php, class single-section-page): .section-item là khung ngoài không có tiêu đề, bọc sát các
+// thẻ hoạt động bên trong. Cả hai cùng bo 12px + viền nên các cạnh và góc chồng lên nhau thành viền kép. Chỉ giữ thẻ hoạt động;
+// khung ngoài trong suốt, không viền, không bo. Ở trang khoá học nhiều chương khung chương có tiêu đề riêng nên giữ nguyên.
+body.single-section-page[id^="page-course-view-"] .course-content .course-section:not(.hidden):not(.dragging) > .section-item {
+    background-color: transparent;
+    border: 0;
+    border-radius: 0;
+}
+body.single-section-page[id^="page-course-view-"] .course-content .course-section > .section-item .section-content-inner {
+    border-top: 0;
+}
 body[id^="page-course-view-"] .course-section .availabilityinfo {
     background-color: transparent;
     border-color: var(--ntt-border-strong);

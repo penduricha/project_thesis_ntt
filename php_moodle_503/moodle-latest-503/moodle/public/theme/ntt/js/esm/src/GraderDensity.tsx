@@ -4,13 +4,21 @@
 // Foundation, either version 3 of the License, or (at your option) any later version.
 
 /**
- * Presentation-only row-density toggle for the Moodle grader report.
- * The server-rendered table, grading forms, sticky headers and actions stay Moodle-owned.
+ * Presentation-only tools for the Moodle grader report: the visible-student count and the row-density toggle.
+ * The server-rendered table, grading forms, sticky headers, search and filters stay Moodle-owned.
+ *
+ * The controls are rendered into the report toolbar (next to the report switcher, search and name filter) instead of
+ * at the bottom of the page where Moodle's per-page selector sits. React only owns the one slot element it creates and
+ * removes again on unmount; it never moves, clones or re-renders any Moodle node. Without the toolbar it falls back
+ * to rendering in place, exactly as before.
  *
  * @module theme_ntt/GraderDensity
  * @license http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
  */
 import {useEffect, useRef, useState} from 'react';
+import {createPortal} from 'react-dom';
+
+const TOOLBAR = '#region-main .tertiary-navigation > .d-flex';
 
 export default function GraderDensity() {
     const root = useRef<HTMLSpanElement>(null);
@@ -18,6 +26,7 @@ export default function GraderDensity() {
     const [enabled, setEnabled] = useState(false);
     const [countLabel, setCountLabel] = useState('');
     const [count, setCount] = useState(0);
+    const [slot, setSlot] = useState<HTMLElement | null>(null);
 
     useEffect(() => {
         const host = root.current?.closest<HTMLElement>('.ntt-grade-density-host');
@@ -38,6 +47,27 @@ export default function GraderDensity() {
         return () => table?.classList.remove('ntt-grade-compact');
     }, [enabled]);
 
-    return <span ref={root} className="ntt-grade-tools">{countLabel && <span className="ntt-grade-count" aria-live="polite">{countLabel}: <strong>{count}</strong></span>}{label && <button type="button" className="ntt-grade-density" aria-pressed={enabled}
-        onClick={() => setEnabled(value => !value)}>{label}</button>}</span>;
+    // A slot at the end of the Moodle toolbar; ms-auto pushes it to the right edge.
+    useEffect(() => {
+        const bar = document.querySelector<HTMLElement>(TOOLBAR);
+        if (document.body.id !== 'page-grade-report-grader-index' || !bar) return;
+        const el = document.createElement('div');
+        el.className = 'navitem ntt-grade-tools-slot';
+        bar.append(el);
+        setSlot(el);
+        return () => {
+            el.remove();
+            setSlot(null);
+        };
+    }, []);
+
+    const tools = (
+        <span className="ntt-grade-tools">
+            {countLabel && <span className="ntt-grade-count" aria-live="polite">{countLabel}: <strong>{count}</strong></span>}
+            {label && <button type="button" className="ntt-grade-density" aria-pressed={enabled}
+                onClick={() => setEnabled(value => !value)}>{label}</button>}
+        </span>
+    );
+
+    return <span ref={root}>{slot ? createPortal(tools, slot) : tools}</span>;
 }
