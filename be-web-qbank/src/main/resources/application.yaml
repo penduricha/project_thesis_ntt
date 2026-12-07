@@ -76,7 +76,7 @@ spring:
 
   # Nên giữ tên trùng với project (be-web-admin) để log/monitoring dễ đọc.
   application:
-    name: be-web-admin
+    name: be-web-qbank
 
   # Redis: tách riêng từng thuộc tính thay vì ghép url, vì mật khẩu có ký tự đặc biệt
   # (@ : / # ...) trong URL sẽ làm sai cú pháp và rất khó debug.

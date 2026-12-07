@@ -42,8 +42,8 @@ public interface ChatAdminRepository extends Repository<Admin, Long> {
     @Query("select a.adminId as adminId, a.adminName as adminName from Admin a "
             + "where a.adminId <> :me "
             + "and (a.accountStatus is null or a.accountStatus not in ("
-            + "com.example.be_web_admin.enums.AccountStatus.LOCKED, "
-            + "com.example.be_web_admin.enums.AccountStatus.DISABLED)) "
+            + "com.example.be_web_qbank.enums.AccountStatus.LOCKED, "
+            + "com.example.be_web_qbank.enums.AccountStatus.DISABLED)) "
             + "and (lower(a.adminName) like :namePattern escape '!' "
             + "or cast(a.adminId as string) like :idPattern escape '!') "
             + "order by a.adminName asc, a.adminId asc")

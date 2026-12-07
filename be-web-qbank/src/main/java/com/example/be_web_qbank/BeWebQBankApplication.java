@@ -33,8 +33,8 @@ public class BeWebQBankApplication {
 	public static void main(String[] args) throws RuntimeException {
 		String envDir = Files.isRegularFile(Path.of(".env"))
 				? "./"
-				: Files.isRegularFile(Path.of("be-web-admin/.env"))
-						? "be-web-admin"
+				: Files.isRegularFile(Path.of("be-web-qbank/.env"))
+						? "be-web-qbank"
 						: "./";
 		Dotenv dotenv = Dotenv.configure()
 				.directory(envDir)

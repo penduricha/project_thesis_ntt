@@ -1,6 +1,6 @@
 package com.example.be_web_qbank.controller.web;
 
-import com.example.be_web_qbank.security.WebPrincipal;
+
 import com.example.be_web_qbank.service.qbank.SubjectAssignmentService;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
