@@ -26,6 +26,15 @@ body {
     background-color: transparent;
 }
 
+// Canvas trắng xanh phủ TOÀN BỘ khung nhìn của mọi trang có drawer, không chỉ phần cao bằng nội dung.
+// Trước đây #page.drawers (Boost) tô #f8faff theo chiều cao nội dung còn body/html để trắng, nên dưới phần nội dung ngắn
+// (Dashboard, Hồ sơ, Xem quiz) là một mảng trắng và có thể thấy cả đường cắt giữa hai màu. Tô cả html lẫn body: html phủ canvas
+// (kể cả vùng cuộn quá đáy), body phủ đúng khung 100% chiều cao. Trang không có drawer (đăng nhập, cửa sổ phụ...) giữ nền riêng.
+html:has(body.uses-drawers),
+body.uses-drawers {
+    background-color: var(--ntt-canvas);
+}
+
 // Vòng tiêu điểm cùng kiểu thiết kế: viền 2px màu chính, cách 2px.
 :focus-visible {
     outline: 2px solid var(--ntt-primary);

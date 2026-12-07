@@ -132,57 +132,7 @@
     }
 }
 
-// Desktop rộng: giữ cơ chế đóng/mở của Boost, nhưng đặt hai drawer sát mép
-// và dành khoảng giữa thực sự còn lại cho nội dung. Dưới 1280px giữ nguyên
-// breakpoint/overlay của Boost để không ép nội dung quá hẹp trên tablet.
-@media (min-width: 1280px) {
-    body.limitedwidth:has(#page.drawers),
-    body.pagelayout-standard:has(#page.drawers) {
-        #page-wrapper #theme_boost-drawers-courseindex.drawer-left.show {
-            left: 0;
-            right: auto;
-        }
-
-        #page-wrapper #theme_boost-drawers-blocks.drawer-right.show {
-            left: auto;
-            right: 0;
-        }
-
-        #page-wrapper #page.drawers {
-            padding-left: 1.5rem;
-            padding-right: 1.5rem;
-
-            > .main-inner {
-                max-width: none;
-            }
-
-            .drawer-toggles .drawer-left-toggle {
-                left: 0;
-                right: auto;
-            }
-
-            .drawer-toggles .drawer-right-toggle {
-                left: auto;
-                right: 0;
-            }
-        }
-
-        // Boost chỉ dịch các nút nổi ở layout không neo drawer; giờ drawer ở mép.
-        #page.drawers.show-drawer-right .popover-process-monitor,
-        #page.drawers.show-drawer-right .btn-footer-popover,
-        #page.drawers.show-drawer-right .btn-footer-communication {
-            right: calc(#{$drawer-right-width} + 2rem);
-        }
-    }
-}
-
-@media (min-width: 1600px) {
-    body.limitedwidth:has(#page.drawers) #page-wrapper #page.drawers,
-    body.pagelayout-standard:has(#page.drawers) #page-wrapper #page.drawers {
-        padding-left: 2rem;
-        padding-right: 2rem;
-    }
-}
+// Hình học của drawer (vị trí, chiều cao, lề trang, nút đóng/mở) nằm ở _layout-shell.scss: MỘT bộ quy tắc cho mọi trang.
 
 // Nền panel chính và blocks drawer dùng cùng token cho cả hai chế độ màu.
 #page.drawers > .main-inner,

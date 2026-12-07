@@ -1,0 +1,161 @@
+// KHUNG TRANG (page shell): drawer trái/phải, lề trang, nền canvas. MỘT bố cục duy nhất cho mọi trang.
+//
+// VÌ SAO CẦN TỆP NÀY
+// Moodle 5.3 có HAI bố cục drawer, chọn theo class của <body>:
+//   1. Cổ điển (trang không có `limitedwidth`, ví dụ Quiz > Questions): drawer phẳng, dính mép màn hình, cao 100%
+//      (từ dưới thanh trên tới đáy), KHÔNG bo góc, viền 1px.
+//   2. "Neo" (trang có `limitedwidth` hoặc `pagelayout-standard`: Dashboard, Khoá học, Cài đặt quiz, Xem quiz...):
+//      drawer là THẺ NỔI — cách mép trên 100px, bo 8px, cao tự co theo nội dung, bám vào khung nội dung 830px
+//      căn giữa; tiêu đề trang cũng bị giới hạn 830px và căn giữa.
+// Cùng một người dùng đi từ trang này sang trang kia (chuyển nav) sẽ thấy drawer đổi hình dạng, đổi vị trí, đổi bo góc.
+// Quyết định thiết kế (chốt theo trang Questions): bố cục cổ điển cho MỌI trang. Tệp này chỉ trả bố cục "neo" về cổ điển
+// bằng CSS; không đổi HTML, JavaScript, tuỳ chọn người dùng (đóng/mở drawer) hay PHP của Moodle.
+//
+// ĐỘ ƯU TIÊN
+// Boost 5.3 dùng chuỗi :has()/:not(:has()) cho từng trạng thái đóng/mở nên có tới 2 ID trong selector. Ở đây mỗi quy tắc
+// mang 3 ID trở lên (body:has(#page.drawers) + #page-wrapper + ID của drawer) để thắng ở MỌI trạng thái mà không cần
+// !important. Không nới lỏng selector này, nếu không một vài tổ hợp đóng/mở sẽ rơi về kiểu thẻ nổi.
+//
+// Dưới 992px (lg) Boost dùng drawer dạng phủ lên trang (overlay); phần đó giữ nguyên.
+
+$ntt-drawer-left-id: "#theme_boost-drawers-courseindex";
+$ntt-drawer-right-id: "#theme_boost-drawers-blocks";
+$ntt-shell: "body.uses-drawers:has(#page.drawers) #page-wrapper";
+
+// ---- Từ tablet ngang (md) trở lên: khung nội dung dùng hết bề ngang, tiêu đề thẳng hàng với nội dung ------------------
+@include media-breakpoint-up(md) {
+    // Boost giới hạn thẻ nội dung 830px và căn giữa; thiết kế dùng hết bề ngang còn lại giữa hai drawer.
+    // Tiêu đề (header-maxwidth) và đầu trang hoạt động (activity-header) cũng 830px căn giữa nên lệch hẳn sang phải
+    // so với thanh tab và biểu mẫu nằm đầy chiều ngang. Cho thẳng hàng trái cùng nội dung.
+    #{$ntt-shell} #page.drawers {
+        > .main-inner {
+            max-width: none;
+        }
+
+        #page-header.header-maxwidth {
+            max-width: none;
+            margin-left: 0;
+            margin-right: 0;
+        }
+    }
+
+    // Lề trang là 3rem (48px) để chừa chỗ cho nút mở drawer; nút rộng 40px nhưng Boost đẩy vào 16px nên khi drawer đóng
+    // nút chồng lên viền thẻ nội dung ~8px. Kéo nút về 4px: nút nằm trọn trong lề, không đè lên thẻ, không đổi bố cục khi mở/đóng.
+    #{$ntt-shell} #page.drawers .drawer-toggles .drawer-toggler .btn {
+        margin-left: 4px;
+        margin-right: 4px;
+    }
+
+    // `margin: 0 auto !important` của Boost nên ở đây cũng phải !important.
+    .path-mod .activity-header {
+        max-width: none;
+        margin-left: 0 !important; // stylelint-disable-line declaration-no-important
+        margin-right: 0 !important; // stylelint-disable-line declaration-no-important
+    }
+}
+
+// ---- Từ desktop (lg) trở lên: drawer phẳng, dính mép, cao 100% ----------------------------------------------------
+@include media-breakpoint-up(lg) {
+    // Phần chung của hai drawer.
+    #{$ntt-shell} #{$ntt-drawer-left-id}.drawer.drawer-left,
+    #{$ntt-shell} #{$ntt-drawer-right-id}.drawer.drawer-right {
+        top: $navbar-height;
+        height: calc(100vh - #{$navbar-height});
+        max-height: none;
+        padding-bottom: 0;
+        // Viền 1px chạy suốt chiều cao và KHÔNG bo góc (token màu/viền ở _drawers.scss).
+        border-radius: 0;
+        // Thấp hơn thanh trên, cao hơn chân trang dính: giống bố cục cổ điển.
+        z-index: $zindex-sticky - 5;
+        min-width: 0;
+        overflow: visible;
+        overscroll-behavior: auto;
+
+        // Bố cục neo co phần đầu lại và để vùng cuộn tự dãn theo nội dung; khi drawer có chiều cao cố định thì phải trả
+        // về như cũ, nếu không nội dung dài tràn ra ngoài drawer thay vì cuộn bên trong.
+        .drawerheader {
+            padding-top: 0;
+
+            .drawerheadertop {
+                height: $navbar-height;
+                padding-bottom: 0;
+            }
+        }
+
+        .drawercontent {
+            flex-basis: 0;
+        }
+
+        &:not(.show) .drawercontent {
+            overflow-y: auto;
+        }
+    }
+
+    // Drawer trái: dính mép trái. Đóng = trượt ra ngoài màn hình (như bố cục cổ điển), mở = left: 0.
+    #{$ntt-shell} #{$ntt-drawer-left-id}.drawer.drawer-left {
+        left: calc(-#{$drawer-left-width} - 10px);
+        right: auto;
+        width: $drawer-left-width;
+        max-width: $drawer-left-width;
+        @include transition(left .2s ease, visibility .2s ease);
+
+        &.show {
+            left: 0;
+            right: auto;
+            width: $drawer-left-width;
+        }
+    }
+
+    // Drawer phải: dính mép phải ở MỌI độ rộng màn hình (không bám theo khung nội dung nữa).
+    #{$ntt-shell} #{$ntt-drawer-right-id}.drawer.drawer-right {
+        left: auto;
+        right: calc(-#{$drawer-right-width} - 10px);
+        width: $drawer-right-width;
+        max-width: $drawer-right-width;
+        clip-path: none;
+        @include transition(right .2s ease, visibility .2s ease);
+
+        &.show {
+            left: auto;
+            right: 0;
+            width: $drawer-right-width;
+            clip-path: none;
+        }
+    }
+
+    // Lề trang và nút đóng/mở: về đúng vị trí cổ điển (nút sát mép màn hình, cách thanh trên 1rem).
+    #{$ntt-shell} #page.drawers {
+        > .main-inner {
+            margin-top: 1.5rem;
+        }
+
+        .drawer-toggles {
+            .drawer-toggler {
+                top: calc(#{$navbar-height} + 1rem);
+            }
+
+            .drawer-left-toggle {
+                left: 0;
+                right: auto;
+            }
+
+            .drawer-right-toggle {
+                left: auto;
+                right: 0;
+            }
+        }
+    }
+
+    // Nút nổi ở chân trang tránh drawer phải đang mở (Boost chỉ làm việc này cho bố cục cổ điển).
+    body.uses-drawers {
+        #page.drawers.show-drawer-right .popover-process-monitor,
+        #page.drawers.show-drawer-right .btn-footer-popover,
+        #page.drawers.show-drawer-right .btn-footer-communication {
+            right: calc(#{$drawer-right-width} + 2rem);
+        }
+
+        &:has(#page.drawers.show-drawer-right) .maintenancewarning {
+            right: calc(#{$drawer-right-width} + 5rem);
+        }
+    }
+}
