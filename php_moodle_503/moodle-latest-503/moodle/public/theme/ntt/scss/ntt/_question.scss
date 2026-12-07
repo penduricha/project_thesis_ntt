@@ -38,6 +38,12 @@ table.question-bank-table {
     background-color: var(--ntt-surface-hover);
     border: 1px solid var(--ntt-border);
     border-radius: $ntt-radius;
+
+    // Boost để cột thông tin rộng đúng 7em, quá hẹp cho "Chưa trả lời", "Đạt điểm 1,00 trên 1,00", "Gắn cờ câu hỏi":
+    // chữ bị bẻ thành 2-3 dòng, cột cao thấp lệch hẳn so với phần đề bài. Trên màn hình nhỏ cột đã chiếm cả chiều ngang.
+    @include media-breakpoint-up(md) {
+        width: 9.5em;
+    }
 }
 
 // Phần đề bài: tông trung tính (thay cho nền xanh ngọc mặc định của Moodle).

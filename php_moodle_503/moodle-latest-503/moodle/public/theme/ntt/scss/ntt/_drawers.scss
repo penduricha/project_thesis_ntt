@@ -41,6 +41,12 @@
     background-color: var(--ntt-primary-soft);
 }
 
+// Đầu ngăn kéo menu chính (hiện trên điện thoại/máy tính bảng sau khi bấm nút ba gạch): Boost đặt padding 0 nên chữ "ntt"
+// dính sát mép trái màn hình, trong khi nút đóng bên phải cách mép 8px. Chừa lề trái 16px cho đều với các mục bên dưới.
+.drawer-primary .drawerheader .drawerheading {
+    padding-left: 1rem;
+}
+
 // Chỉ mục khoá học.
 .courseindex {
     .courseindex-item {
