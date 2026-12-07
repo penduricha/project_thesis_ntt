@@ -43,6 +43,14 @@ $THEME->extrascsscallback = 'theme_ntt_get_extra_scss';
 // Nếu biên dịch SCSS lỗi thì quay về CSS dựng sẵn của Boost thay vì trang không có CSS.
 $THEME->precompiledcsscallback = 'theme_ntt_get_precompiled_css';
 $THEME->rendererfactory = 'theme_overridden_renderer_factory';
+// QUAN TRỌNG: các thuộc tính dưới đây KHÔNG được thừa kế từ theme cha, nên phải khai báo lại đúng như Boost.
+// Thiếu `yuicssmodules`, Moodle tự nạp thêm bộ CSS YUI cũ (cssreset/cssfonts/cssgrids/cssbase) trước CSS của theme.
+// Bộ đó đặt `ol, ul, dl { margin-left: 2em }`, `blockquote, ul, ol, dl { margin: 1em }`, cỡ chữ riêng... nên mọi danh sách
+// (thanh menu chính, tab điều hướng phụ, breadcrumb, menu thả xuống...) bị đẩy lệch ~28-32px và các thành phần mất cân xứng.
+$THEME->yuicssmodules = [];
+$THEME->enable_dock = false;
+$THEME->requiredblocks = '';
+$THEME->addblockposition = BLOCK_ADDBLOCK_POSITION_FLATNAV;
 $THEME->iconsystem = \core\output\icon_system::FONTAWESOME;
 $THEME->haseditswitch = true;
 $THEME->usescourseindex = true;

@@ -77,9 +77,18 @@ $ntt-topbar-selected: rgba(255, 255, 255, .22);
         border-color: rgba(255, 255, 255, .28) !important; // stylelint-disable-line declaration-no-important
     }
 
-    // Chữ của công tắc chế độ chỉnh sửa.
-    .editmode-switch-form .mds-switch-label {
-        color: $ntt-on-topbar;
+    // Công tắc chế độ chỉnh sửa. Boost tô rãnh "BẬT" bằng đúng màu chủ đạo (--bs-primary), trùng với nền thanh xanh nên
+    // khi bật, rãnh biến mất và công tắc trông như hỏng. Trên thanh xanh đổi: rãnh BẬT trắng, nút tròn xanh.
+    .editmode-switch-form {
+        --mds-bg-interactive-primary-default: #{$ntt-on-topbar};
+        --mds-bg-interactive-primary-default-light: var(--ntt-primary);
+        --mds-bg-interactive-primary-hover: rgba(255, 255, 255, .86);
+        --mds-bg-interactive-primary-disabled: rgba(255, 255, 255, .55);
+
+        .mds-switch-label {
+            color: $ntt-on-topbar;
+            white-space: nowrap;
+        }
     }
 
     // Viên thuốc điều hướng của Design System (menu chính khi có JavaScript).
@@ -132,6 +141,24 @@ $ntt-topbar-selected: rgba(255, 255, 255, .22);
         background-color: var(--ntt-danger) !important; // stylelint-disable-line declaration-no-important
         color: #fff !important; // stylelint-disable-line declaration-no-important
         border-color: var(--ntt-primary) !important; // stylelint-disable-line declaration-no-important
+    }
+
+    // Số đếm trên chuông/tin nhắn: viên tròn đều, không bị vuông và không lệch khỏi biểu tượng.
+    // Khi không có tin chưa đọc Moodle thêm class "hidden" (display: none); không được đè display lên trường hợp đó.
+    .count-container {
+        min-width: 1.1rem;
+        height: 1.1rem;
+        padding: 0 .3rem;
+        border-radius: 999px;
+        font-size: .65rem;
+        font-weight: 700;
+        line-height: 1;
+
+        &:not(.hidden) {
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+        }
     }
 
     // Ảnh đại diện có viền trắng để nổi trên nền xanh.
