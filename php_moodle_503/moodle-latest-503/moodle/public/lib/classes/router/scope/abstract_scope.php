@@ -18,6 +18,8 @@ namespace core\router\scope;
 
 use core\attribute_helper;
 
+require_once(__DIR__ . '/../../../oauth2_scope_compat.php');
+
 /**
  * The abstract base class for all scopes.
  *

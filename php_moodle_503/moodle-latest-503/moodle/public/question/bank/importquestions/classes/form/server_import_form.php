@@ -254,7 +254,7 @@ class server_import_form extends moodleform
         }
 
         $path = trim($data['serverpath'] ?? '');
-        if ($path === '' || $path[0] !== '/') {
+        if ($path === '' || $path[0] !== '/' || str_starts_with($path, '//') || preg_match('/[\s\x00-\x1f]/', $path)) {
             $errors['serverpath'] = get_string('invalidpath', $component);
         }
 

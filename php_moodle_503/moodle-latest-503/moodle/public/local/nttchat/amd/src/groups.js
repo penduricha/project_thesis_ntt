@@ -60,6 +60,24 @@ const selected = new Map();
 /** @type {Set<Number>} Nhóm đang mở khung quản lý (giữ nguyên khi vẽ lại danh sách). */
 const openManage = new Set();
 
+/** @type {String} Đường dẫn trang chat toàn màn hình (rỗng = dùng ngăn kéo lõi). */
+let chatUrl = '';
+
+/**
+ * Mở một hội thoại: ưu tiên chuyển sang trang chat toàn màn hình nếu đang bật, ngược lại mở ngăn kéo lõi.
+ *
+ * @param {Number} conversationid
+ */
+const openConversation = (conversationid) => {
+    if (chatUrl) {
+        const target = new URL(chatUrl, window.location.origin);
+        target.searchParams.set('id', String(conversationid));
+        window.location.assign(target.toString());
+        return;
+    }
+    DrawerHelper.showConversation({conversationid});
+};
+
 /**
  * Gọi một hàm web service của plugin.
  *
@@ -281,14 +299,21 @@ const onClick = (root, e) => {
                 root.querySelectorAll('[data-action="toggle-create"]').forEach((el) => el.setAttribute('aria-expanded', 'false'));
                 await renderSelected(root);
                 await loadGroups(root);
-                DrawerHelper.showConversation({conversationid: result.id});
+                openConversation(result.id);
             });
             break;
         case 'direct-message':
-            DrawerHelper.createConversationWithUser({userid: userId});
+            if (chatUrl) {
+                safely(async() => {
+                    const opened = await call('open_direct', {userid: userId});
+                    openConversation(opened.conversationid);
+                });
+            } else {
+                DrawerHelper.createConversationWithUser({userid: userId});
+            }
             break;
         case 'open-chat':
-            DrawerHelper.showConversation({conversationid: groupId});
+            openConversation(groupId);
             break;
         case 'toggle-manage':
             setManageOpen(card, card.querySelector(SELECTORS.MANAGE).classList.contains('d-none'));
@@ -332,12 +357,16 @@ const onClick = (root, e) => {
 
 /**
  * Khởi động trang.
+ *
+ * @param {Object} [config]
+ * @param {String} [config.chaturl] Đường dẫn trang chat toàn màn hình.
  */
-export const init = () => {
+export const init = (config = {}) => {
     const root = document.querySelector(SELECTORS.ROOT);
     if (!root) {
         return;
     }
+    chatUrl = config.chaturl || '';
     root.addEventListener('click', (e) => onClick(root, e));
     root.addEventListener('input', (e) => {
         const input = e.target;

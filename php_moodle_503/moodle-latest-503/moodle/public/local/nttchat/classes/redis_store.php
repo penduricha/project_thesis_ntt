@@ -51,8 +51,8 @@ class redis_store {
     /** @var bool Đã thử kết nối và thất bại trong request này (khỏi thử lại, tránh chờ timeout nhiều lần). */
     private static bool $failed = false;
 
-    /** @var \Redis */
-    private \Redis $redis;
+    /** @var object Kết nối Redis (ext-redis \Redis hoặc pure-PHP redis_resp_client). */
+    private object $redis;
 
     /** @var string */
     private string $prefix;
@@ -64,7 +64,7 @@ class redis_store {
      */
     public static function is_configured(): bool {
         global $CFG;
-        return class_exists(\Redis::class) && !empty($CFG->local_nttchat_redis['host']);
+        return !empty($CFG->local_nttchat_redis['host']);
     }
 
     /**
@@ -82,7 +82,11 @@ class redis_store {
         }
         $config = $CFG->local_nttchat_redis;
         try {
-            $redis = new \Redis();
+            $useext = class_exists(\Redis::class);
+            if (!$useext && !class_exists(redis_resp_client::class, false)) {
+                require_once(__DIR__ . '/redis_resp_client.php');
+            }
+            $redis = $useext ? new \Redis() : new redis_resp_client();
             $redis->connect(
                 (string) $config['host'],
                 (int) ($config['port'] ?? 6379),
@@ -95,7 +99,10 @@ class redis_store {
                 $redis->auth($user !== '' && $user !== 'default' ? [$user, $pass] : $pass);
             }
             $redis->select((int) ($config['db'] ?? 0));
-            $redis->setOption(\Redis::OPT_READ_TIMEOUT, (float) ($config['timeout'] ?? 0.3) * 4);
+            $timeoutopt = $useext && defined('\Redis::OPT_READ_TIMEOUT')
+                ? \Redis::OPT_READ_TIMEOUT
+                : redis_resp_client::OPT_READ_TIMEOUT;
+            $redis->setOption($timeoutopt, (float) ($config['timeout'] ?? 0.3) * 4);
             self::$instance = new self($redis, (string) ($config['prefix'] ?? 'nttchat:'));
         } catch (\Throwable $e) {
             self::$failed = true;
@@ -114,10 +121,10 @@ class redis_store {
     }
 
     /**
-     * @param \Redis $redis
+     * @param object $redis
      * @param string $prefix
      */
-    private function __construct(\Redis $redis, string $prefix) {
+    private function __construct(object $redis, string $prefix) {
         $this->redis = $redis;
         $this->prefix = $prefix;
     }
@@ -200,6 +207,68 @@ class redis_store {
         } catch (\Throwable $e) {
             debugging('local_nttchat: ghi Redis lỗi: ' . $e->getMessage(), DEBUG_DEVELOPER);
             return null;
+        }
+    }
+
+    /**
+     * Ghi hộp thư Redis Stream và phát sự kiện WebSocket theo lô (pipeline) cho nhiều người nhận.
+     *
+     * Giảm từ N*3 round-trip mạng xuống 1-2 lần truyền batch cho các phòng chat khoá học đông thành viên.
+     *
+     * @param int[] $userids Danh sách người nhận.
+     * @param string[] $fields Trường lưu vào Redis Stream.
+     * @param array $event Sự kiện cơ bản (sẽ gắn thêm 'id' tương ứng từng stream).
+     */
+    public function push_and_publish_batch(array $userids, array $fields, array $event): void {
+        $userids = array_values(array_unique(array_filter(array_map('intval', $userids), static fn (int $id): bool => $id > 0)));
+        if (!$userids) {
+            return;
+        }
+        $strfields = array_map('strval', $fields);
+        $pipelinemode = defined('\Redis::PIPELINE') ? \Redis::PIPELINE : redis_resp_client::PIPELINE;
+        if (!method_exists($this->redis, 'multi') || !method_exists($this->redis, 'exec')) {
+            foreach ($userids as $userid) {
+                $id = $this->push($userid, $strfields);
+                $this->publish([$userid], $event + ['id' => (string) $id]);
+            }
+            return;
+        }
+        try {
+            // Bước 1: pipeline toàn bộ XADD + EXPIRE để nhận lại stream id cho từng người dùng.
+            $pipe = $this->redis->multi($pipelinemode);
+            foreach ($userids as $userid) {
+                $key = $this->key($userid);
+                $pipe->xAdd($key, '*', $strfields, self::MAXLEN, true);
+                $pipe->expire($key, self::TTL);
+            }
+            $replies = $pipe->exec();
+            if (!is_array($replies)) {
+                return;
+            }
+            // Bước 2: pipeline toàn bộ PUBLISH tương ứng từng id đã ghi.
+            $pubpipe = $this->redis->multi($pipelinemode);
+            $channel = $this->ws_channel();
+            $queued = 0;
+            foreach ($userids as $i => $userid) {
+                $streamid = $replies[$i * 2] ?? null;
+                $payload = json_encode(
+                    ['to' => [$userid], 'msg' => json_encode(
+                        $event + ['id' => is_string($streamid) ? $streamid : ''],
+                        JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR
+                    )],
+                    JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR
+                );
+                $pubpipe->publish($channel, $payload);
+                $queued++;
+            }
+            if ($queued > 0) {
+                $pubpipe->exec();
+            }
+        } catch (\Throwable $e) {
+            if ($this->redis instanceof redis_resp_client) {
+                $this->redis->discard();
+            }
+            debugging('local_nttchat: push batch Redis lỗi: ' . $e->getMessage(), DEBUG_DEVELOPER);
         }
     }
 

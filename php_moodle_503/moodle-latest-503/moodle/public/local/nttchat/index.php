@@ -46,8 +46,10 @@ if (empty($CFG->messaging)) {
         'nomatches' => get_string('filtergroupsnomatches', 'local_nttchat'),
     ], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
     echo $OUTPUT->render_from_template('local_nttchat/groups', ['filterprops' => $filterprops]);
+    $usechatpage = get_config('local_nttchat', 'chatpageicon') !== '0';
     $PAGE->requires->js_call_amd('local_nttchat/groups', 'init', [[
         'userid' => (int) $USER->id,
+        'chaturl' => $usechatpage ? (new moodle_url('/local/nttchat/chat.php'))->out(false) : '',
     ]]);
 }
 

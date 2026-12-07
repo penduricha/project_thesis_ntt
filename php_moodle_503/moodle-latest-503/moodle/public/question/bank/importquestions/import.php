@@ -33,24 +33,77 @@ use qbank_importquestions\form\question_import_form;
 use qbank_importquestions\form\server_import_form;
 
 /**
- * Download the questions from the other server into a local file.
+ * Load and validate the question format handler before downloading or parsing content.
  *
- * Uses Moodle's curl class, so the "HTTP security" settings (blocked hosts / allowed ports) still apply.
- *
- * @param stdClass $form the submitted data of the server import form.
- * @param string $targetfile the local file to write to.
- * @param moodle_url $returnurl where the "Continue" link of an error page should go.
- * @throws moodle_exception if the server cannot be reached or returns nothing usable.
+ * @param string $format short name of the format plugin (e.g. gift, xml).
+ * @param moodle_url $returnurl redirect target for errors.
+ * @return qformat_default
+ * @throws moodle_exception if the format plugin is missing or cannot import.
  */
-function qbank_importquestions_fetch_from_server(stdClass $form, string $targetfile, moodle_url $returnurl): void
+function qbank_importquestions_load_format(string $format, moodle_url $returnurl): qformat_default
 {
-    $component = 'qbank_importquestions';
+    global $CFG;
 
+    $cleanformat = clean_param($format, PARAM_PLUGIN);
+    $formatfile = $CFG->dirroot . '/question/format/' . $cleanformat . '/format.php';
+    if ($cleanformat === '' || !is_readable($formatfile)) {
+        throw new moodle_exception('formatnotfound', 'question', $returnurl->out(), $format);
+    }
+
+    require_once($formatfile);
+    $classname = 'qformat_' . $cleanformat;
+    if (!class_exists($classname)) {
+        throw new moodle_exception('formatnotfound', 'question', $returnurl->out(), $format);
+    }
+
+    $qformat = new $classname();
+    if (!$qformat->provide_import()) {
+        throw new moodle_exception('cannotimportformat', 'question', $returnurl->out());
+    }
+    return $qformat;
+}
+
+/**
+ * Determine an appropriate local temporary filename for a server download.
+ *
+ * @param qformat_default $qformat instantiated format plugin.
+ * @param stdClass $form submitted server form data.
+ * @return string
+ */
+function qbank_importquestions_server_filename(qformat_default $qformat, stdClass $form): string
+{
+    $urlpath = (string) parse_url(trim((string) ($form->serverpath ?? '')), PHP_URL_PATH);
+    $urlext = strtolower(pathinfo($urlpath, PATHINFO_EXTENSION));
+    $expectedmime = $qformat->mime_type();
+
+    if ($expectedmime === 'application/zip') {
+        $ext = ($urlext === 'dat') ? 'dat' : 'zip';
+    } else {
+        $formatext = ltrim((string) $qformat->export_file_extension(), '.');
+        $ext = $formatext !== '' ? $formatext : ($urlext !== '' ? $urlext : 'txt');
+    }
+
+    return 'server_import.' . $ext;
+}
+
+/**
+ * Build the sanitized target URL for the remote question server request.
+ *
+ * @param stdClass $form submitted server form data.
+ * @return moodle_url
+ */
+function qbank_importquestions_build_server_url(stdClass $form): moodle_url
+{
     $scheme = ($form->serverscheme ?? 'http') === 'https' ? 'https' : 'http';
-    $url = new moodle_url("{$scheme}://{$form->serverhost}:" . (int) $form->serverport . $form->serverpath);
+    $host = trim((string) ($form->serverhost ?? ''));
+    $port = (int) ($form->serverport ?? 0);
+    $rawpath = preg_replace('/#.*$/', '', trim((string) ($form->serverpath ?? '/')));
+    $path = '/' . ltrim((string) $rawpath, '/');
+
+    $url = new moodle_url("{$scheme}://{$host}:{$port}{$path}");
 
     // Query parameters are only meaningful for a REST API; a direct file URL is downloaded as is.
-    if ($form->servertype === 'rest') {
+    if (($form->servertype ?? 'rest') === 'rest') {
         $params = ['format' => $form->serverformat];
         if (!empty($form->serverbankid)) {
             $params['bank'] = $form->serverbankid;
@@ -64,17 +117,157 @@ function qbank_importquestions_fetch_from_server(stdClass $form, string $targetf
         $url->params($params);
     }
 
+    return $url;
+}
+
+/**
+ * Validate the downloaded file before passing it into the question format parser.
+ *
+ * Catches empty payloads, accidental HTML error/login pages with HTTP 200, JSON error
+ * responses, invalid UTF-8 text, and malformed XML using constant memory where possible.
+ *
+ * @param string $targetfile local path where response bytes were written.
+ * @param string $format chosen import format name.
+ * @param string $contenttype HTTP Content-Type header value.
+ * @param ?qformat_default $qformat instantiated format plugin, if available.
+ * @param moodle_url $returnurl redirect target for error messages.
+ * @throws moodle_exception when validation fails.
+ */
+function qbank_importquestions_validate_downloaded_file(
+    string $targetfile,
+    string $format,
+    string $contenttype,
+    ?qformat_default $qformat,
+    moodle_url $returnurl
+): void {
+    $component = 'qbank_importquestions';
+    $size = is_file($targetfile) ? filesize($targetfile) : false;
+    if ($size === false || $size === 0) {
+        @unlink($targetfile);
+        throw new moodle_exception('servererror', $component, $returnurl->out(), get_string('servererror_empty', $component));
+    }
+
+    $head = file_get_contents($targetfile, false, null, 0, 65536);
+    if ($head === false) {
+        @unlink($targetfile);
+        throw new moodle_exception('uploadproblem');
+    }
+
+    $trimmed = ltrim((string) preg_replace('/^\xEF\xBB\xBF/', '', $head));
+    $iszip = $qformat && $qformat->mime_type() === 'application/zip';
+    if (!$iszip && $trimmed === '' && $size <= 65536) {
+        @unlink($targetfile);
+        throw new moodle_exception('servererror', $component, $returnurl->out(), get_string('servererror_empty', $component));
+    }
+
+    $mime = strtolower(trim(explode(';', $contenttype)[0]));
+    if ($format !== 'xhtml' && (
+        $mime === 'text/html' ||
+        $mime === 'application/xhtml+xml' ||
+        preg_match('/^(?:<!doctype\s+html|<html\b)/i', $trimmed)
+    )) {
+        @unlink($targetfile);
+        throw new moodle_exception(
+            'servererror',
+            $component,
+            $returnurl->out(),
+            get_string('servererror_htmlresponse', $component, $format)
+        );
+    }
+
+    if (in_array($mime, ['application/json', 'application/problem+json'], true) || (
+        preg_match('/^(?:\{"|\[\{)/', $trimmed) &&
+        json_decode((string) file_get_contents($targetfile, false, null, 0, 1048576)) !== null
+    )) {
+        @unlink($targetfile);
+        throw new moodle_exception(
+            'servererror',
+            $component,
+            $returnurl->out(),
+            get_string('servererror_jsonresponse', $component, $format)
+        );
+    }
+
+    if ($format === 'xml' && class_exists('XMLReader')) {
+        $prev = libxml_use_internal_errors(true);
+        libxml_clear_errors();
+        $reader = new XMLReader();
+        $opened = @$reader->open($targetfile, null, LIBXML_NONET);
+        $valid = $opened;
+        if ($valid) {
+            while (@$reader->read()) {
+                // Stream-validate XML syntax with constant memory.
+            }
+            $valid = libxml_get_last_error() === false;
+        }
+        $err = libxml_get_last_error();
+        if ($opened) {
+            $reader->close();
+        }
+        libxml_clear_errors();
+        libxml_use_internal_errors($prev);
+        if (!$valid) {
+            @unlink($targetfile);
+            $reason = $err ? trim($err->message) : 'malformed XML';
+            throw new moodle_exception(
+                'servererror',
+                $component,
+                $returnurl->out(),
+                get_string('servererror_invalidxml', $component, $reason)
+            );
+        }
+    }
+
+    if (!$iszip && $size <= 16 * 1024 * 1024 && !mb_check_encoding((string) file_get_contents($targetfile), 'UTF-8')) {
+        @unlink($targetfile);
+        throw new moodle_exception(
+            'servererror',
+            $component,
+            $returnurl->out(),
+            get_string('servererror_invalidutf8', $component)
+        );
+    }
+}
+
+/**
+ * Download the questions from the other server into a local file.
+ *
+ * Uses Moodle's curl class, so the "HTTP security" settings (blocked hosts / allowed ports) still apply.
+ *
+ * @param stdClass $form the submitted data of the server import form.
+ * @param string $targetfile the local file to write to.
+ * @param moodle_url $returnurl where the "Continue" link of an error page should go.
+ * @param ?qformat_default $qformat instantiated format plugin, used for Accept header & validation.
+ * @throws moodle_exception if the server cannot be reached or returns nothing usable.
+ */
+function qbank_importquestions_fetch_from_server(
+    stdClass $form,
+    string $targetfile,
+    moodle_url $returnurl,
+    ?qformat_default $qformat = null
+): void {
+    $component = 'qbank_importquestions';
+    $scheme = ($form->serverscheme ?? 'http') === 'https' ? 'https' : 'http';
+    $url = qbank_importquestions_build_server_url($form);
+
     $headers = [];
+    if ($qformat && ($expectedmime = $qformat->mime_type())) {
+        $headers[] = 'Accept: ' . $expectedmime . ', */*;q=0.8';
+    }
+
+    $timeout = max(1, (int) ($form->servertimeout ?? 15));
     $options = [
-        'CURLOPT_TIMEOUT' => max(1, (int) $form->servertimeout),
-        'CURLOPT_CONNECTTIMEOUT' => max(1, (int) $form->servertimeout),
+        'CURLOPT_TIMEOUT' => $timeout,
+        'CURLOPT_CONNECTTIMEOUT' => min(10, $timeout),
+        'CURLOPT_ENCODING' => '',
+        'filepath' => $targetfile,
     ];
 
-    if ($form->serverauth === 'token') {
+    if (($form->serverauth ?? 'none') === 'token') {
         // Send the token both ways, so the backend can use whichever it prefers.
         $headers[] = 'Authorization: Bearer ' . $form->servertoken;
         $headers[] = 'X-API-Key: ' . $form->servertoken;
-    } else if ($form->serverauth === 'basic') {
+    } else if (($form->serverauth ?? 'none') === 'basic') {
         $options['CURLOPT_HTTPAUTH'] = CURLAUTH_BASIC;
         $options['CURLOPT_USERPWD'] = ($form->serverusername ?? '') . ':' . ($form->serverpassword ?? '');
     }
@@ -86,14 +279,21 @@ function qbank_importquestions_fetch_from_server(stdClass $form, string $targetf
 
     $curl = new curl();
     $curl->setHeader($headers);
-    $content = $curl->get($url->out(false), [], $options);
+    $result = $curl->download_one($url->out(false), null, $options);
 
-    $httpcode = (int) ($curl->get_info()['http_code'] ?? 0);
-    if ($curl->get_errno() || $content === false) {
-        // Includes the case where Moodle's own cURL security helper blocked the host or the port.
+    $info = $curl->get_info();
+    $httpcode = (int) ($info['http_code'] ?? 0);
+    if ($curl->get_errno() || $result === false) {
+        @unlink($targetfile);
         throw new moodle_exception('servererror', $component, $returnurl->out(), $curl->error);
     }
+    if (is_string($result) && $result !== '') {
+        // Moodle's HTTP security helper blocks disallowed hosts/ports by returning the block reason string.
+        @unlink($targetfile);
+        throw new moodle_exception('servererror', $component, $returnurl->out(), $result);
+    }
     if ($httpcode !== 200) {
+        @unlink($targetfile);
         throw new moodle_exception(
             'servererror',
             $component,
@@ -101,17 +301,14 @@ function qbank_importquestions_fetch_from_server(stdClass $form, string $targetf
             get_string('servererror_http', $component, $httpcode)
         );
     }
-    if (trim((string) $content) === '') {
-        throw new moodle_exception(
-            'servererror',
-            $component,
-            $returnurl->out(),
-            get_string('servererror_empty', $component)
-        );
-    }
-    if (file_put_contents($targetfile, $content) === false) {
-        throw new moodle_exception('uploadproblem');
-    }
+
+    qbank_importquestions_validate_downloaded_file(
+        $targetfile,
+        (string) ($form->serverformat ?? ''),
+        (string) ($info['content_type'] ?? ''),
+        $qformat,
+        $returnurl
+    );
 }
 
 require_login();
@@ -155,7 +352,7 @@ $importform = new question_import_form($thispageurl, $formcustomdata);
 // Moodle makes a request to a host chosen by the user, so this is limited to site administrators.
 $serverform = is_siteadmin() ? new server_import_form($thispageurl, $formcustomdata) : null;
 
-if ($importform->is_cancelled()) {
+if ($importform->is_cancelled() || ($serverform && $serverform->is_cancelled())) {
     redirect($thispageurl);
 }
 // Page header.
@@ -185,8 +382,11 @@ if ($form = $importform->get_data()) {
         throw new moodle_exception('uploadproblem');
     }
 
+    $qformat = qbank_importquestions_load_format($form->format, $thispageurl);
+
     $import = (object) [
         'format' => $form->format,
+        'qformat' => $qformat,
         'category' => $category,
         'importfile' => $importfile,
         'realfilename' => $realfilename,
@@ -205,17 +405,21 @@ if ($form = $importform->get_data()) {
         );
     }
 
+    // Validate the selected question format before reaching out to the remote server.
+    $qformat = qbank_importquestions_load_format($serverdata->serverformat, $thispageurl);
+
     // The category chosen in the server form is "categoryid,contextid".
     [$servercatid] = explode(',', $serverdata->servercategory);
     $servercategory = $DB->get_record('question_categories', ['id' => (int) $servercatid], '*', MUST_EXIST);
     $servercategory->context = context::instance_by_id($servercategory->contextid);
 
-    $realfilename = 'server_import.' . ($serverdata->serverformat === 'xml' ? 'xml' : 'txt');
+    $realfilename = qbank_importquestions_server_filename($qformat, $serverdata);
     $importfile = make_request_directory() . "/{$realfilename}";
-    qbank_importquestions_fetch_from_server($serverdata, $importfile, $thispageurl);
+    qbank_importquestions_fetch_from_server($serverdata, $importfile, $thispageurl, $qformat);
 
     $import = (object) [
         'format' => $serverdata->serverformat,
+        'qformat' => $qformat,
         'category' => $servercategory,
         'importfile' => $importfile,
         'realfilename' => $realfilename,
@@ -228,16 +432,7 @@ if ($form = $importform->get_data()) {
 
 // A form was submitted and the data is ready to be imported.
 if ($import) {
-
-    $formatfile = $CFG->dirroot . '/question/format/' . $import->format . '/format.php';
-    if (!is_readable($formatfile)) {
-        throw new moodle_exception('formatnotfound', 'question', '', $import->format);
-    }
-
-    require_once($formatfile);
-
-    $classname = 'qformat_' . $import->format;
-    $qformat = new $classname();
+    $qformat = $import->qformat ?? qbank_importquestions_load_format($import->format, $thispageurl);
 
     // Load data into class.
     $qformat->setCategory($import->category);

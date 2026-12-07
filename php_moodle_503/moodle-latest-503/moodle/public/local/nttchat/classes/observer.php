@@ -241,10 +241,9 @@ class observer {
                 'html' => $html,
                 'time' => $fields['time'],
             ];
-            foreach ($recipients as $userid) {
-                $id = $store->push($userid, $fields);
-                // Mỗi người một sự kiện vì id mục trong hộp thư khác nhau (trình duyệt dùng id này để bù tin lỡ).
-                $store->publish([$userid], $event + ['id' => (string) $id]);
+            if ($recipients) {
+                // Đẩy stream + publish qua 1 pipeline Redis thay vì lặp 2 RTT mỗi người nhận.
+                $store->push_and_publish_batch($recipients, $fields, $event);
             }
             if ($silent) {
                 $store->publish($silent, $event + ['silent' => true]);

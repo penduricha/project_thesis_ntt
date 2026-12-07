@@ -350,21 +350,43 @@ class group_service {
      * @return array[] Mỗi phần tử: id, fullname, profileimageurlsmall, isowner.
      */
     public static function members(int $conversationid, int $ownerid): array {
+        $grouped = self::members_by_group([$conversationid => $ownerid]);
+        return $grouped[$conversationid] ?? [];
+    }
+
+    /**
+     * Tải danh sách thành viên cho nhiều nhóm trong 1 truy vấn SQL (tránh N+1 query).
+     *
+     * @param array<int, int> $groupowners Bản đồ [conversationid => ownerid].
+     * @return array<int, array[]>
+     */
+    protected static function members_by_group(array $groupowners): array {
         global $DB, $PAGE;
-        $sql = "SELECT u.*
+        if (!$groupowners) {
+            return [];
+        }
+        [$insql, $inparams] = $DB->get_in_or_equal(array_keys($groupowners), SQL_PARAMS_NAMED, 'conv');
+        $sql = "SELECT m.id AS memberrow, m.conversationid, u.*
                   FROM {message_conversation_members} m
                   JOIN {user} u ON u.id = m.userid
-                 WHERE m.conversationid = :conversationid AND u.deleted = 0
-              ORDER BY m.id";
-        $result = [];
-        foreach ($DB->get_records_sql($sql, ['conversationid' => $conversationid]) as $user) {
-            $picture = new \user_picture($user);
-            $picture->size = 1;
-            $result[] = [
-                'id' => (int) $user->id,
-                'fullname' => fullname($user),
-                'profileimageurlsmall' => $picture->get_url($PAGE)->out(false),
-                'isowner' => (int) $user->id === $ownerid,
+                 WHERE m.conversationid $insql AND u.deleted = 0
+              ORDER BY m.conversationid ASC, m.id ASC";
+        $result = array_fill_keys(array_keys($groupowners), []);
+        $usercache = [];
+        foreach ($DB->get_records_sql($sql, $inparams) as $row) {
+            $cid = (int) $row->conversationid;
+            $uid = (int) $row->id;
+            if (!isset($usercache[$uid])) {
+                $picture = new \user_picture($row);
+                $picture->size = 1;
+                $usercache[$uid] = [
+                    'id' => $uid,
+                    'fullname' => fullname($row),
+                    'profileimageurlsmall' => $picture->get_url($PAGE)->out(false),
+                ];
+            }
+            $result[$cid][] = $usercache[$uid] + [
+                'isowner' => $uid === ($groupowners[$cid] ?? 0),
             ];
         }
         return $result;
@@ -379,33 +401,47 @@ class group_service {
     public static function list_for_user(int $userid): array {
         global $DB;
         $sql = "SELECT mc.id, mc.name, mc.itemid AS ownerid, mc.contextid, mc.timecreated, mc.timemodified,
+                       ctx.instanceid AS courseid,
                        (SELECT COUNT(1)
                           FROM {message_conversation_members} m2
                          WHERE m2.conversationid = mc.id) AS membercount
                   FROM {message_conversations} mc
                   JOIN {message_conversation_members} me ON me.conversationid = mc.id AND me.userid = :userid
+             LEFT JOIN {context} ctx ON ctx.id = mc.contextid AND ctx.contextlevel = :courselevel
                  WHERE mc.type = :type AND mc.component = :component
               ORDER BY CASE WHEN mc.itemid = 0 THEN 0 ELSE 1 END, mc.timemodified DESC, mc.id DESC";
         $rows = $DB->get_records_sql($sql, [
             'userid' => $userid,
+            'courselevel' => CONTEXT_COURSE,
             'type' => messageapi::MESSAGE_CONVERSATION_TYPE_GROUP,
             'component' => self::COMPONENT,
         ]);
+        $groupowners = [];
+        foreach ($rows as $row) {
+            $ownerid = (int) $row->ownerid;
+            if ($ownerid !== 0) {
+                $groupowners[(int) $row->id] = $ownerid;
+            }
+        }
+        $membersbygroup = self::members_by_group($groupowners);
+
+        $sysctx = \context_system::instance();
         $groups = [];
         foreach ($rows as $row) {
+            $cid = (int) $row->id;
             $ownerid = (int) $row->ownerid;
             $iscourseroom = $ownerid === 0;
             $groups[] = [
-                'id' => (int) $row->id,
-                'name' => format_string($row->name, true, ['context' => \context_system::instance()]),
+                'id' => $cid,
+                'name' => format_string($row->name, true, ['context' => $sysctx]),
                 'ownerid' => $ownerid,
                 'isowner' => !$iscourseroom && $ownerid === $userid,
                 'iscourseroom' => $iscourseroom,
-                'courseid' => $iscourseroom ? course_room_service::course_id_of($row) : 0,
+                'courseid' => $iscourseroom ? (int) ($row->courseid ?? 0) : 0,
                 'membercount' => (int) $row->membercount,
                 'timemodified' => (int) $row->timemodified,
                 // Phòng khoá học có thể hàng trăm người: chỉ đếm, không liệt kê.
-                'members' => $iscourseroom ? [] : self::members((int) $row->id, $ownerid),
+                'members' => $iscourseroom ? [] : ($membersbygroup[$cid] ?? []),
             ];
         }
         return $groups;

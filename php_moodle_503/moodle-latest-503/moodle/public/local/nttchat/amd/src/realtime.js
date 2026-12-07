@@ -60,6 +60,7 @@ let busy = false;
 let intervalMs = 4000;
 let wsOpen = false;
 let userId = 0;
+let chatUrl = '';
 let soonTimer = null;
 
 /**
@@ -128,6 +129,8 @@ export const updateUnreadBadge = async(count) => {
 
 /**
  * Hỏi lại số hội thoại chưa đọc rồi ghi lên thanh trên (trang chat gọi sau khi đánh dấu đã đọc).
+ *
+ * @param {number} [forUser=0] Id người dùng cần cập nhật (mặc định dùng userId hiện tại).
  */
 export const refreshUnread = async(forUser = 0) => {
     const id = Number(forUser) || userId;
@@ -177,7 +180,8 @@ const handleEvents = async(events) => {
 };
 
 /**
- * Mở hội thoại trong ngăn kéo tin nhắn khi bấm vào thông báo.
+ * Mở hội thoại khi bấm vào thông báo: mở ngay trên trang chat nếu đang đứng ở chat.php, hoặc điều hướng sang chat.php?id=...
+ * (fallback về ngăn kéo tin nhắn lõi nếu quản trị tắt chatpageicon).
  *
  * @param {Event} e
  */
@@ -187,10 +191,21 @@ const onClick = (e) => {
         return;
     }
     e.preventDefault();
+    const cid = Number(link.dataset.conversationid);
+    if (document.querySelector('[data-region="nttchat-app"]')) {
+        document.dispatchEvent(new CustomEvent('nttchat:open', {detail: {conversationid: cid}}));
+        return;
+    }
+    if (chatUrl) {
+        const target = new URL(chatUrl, window.location.origin);
+        target.searchParams.set('id', String(cid));
+        window.location.assign(target.toString());
+        return;
+    }
     // Tên tham số là chữ THƯỜNG (conversationid): đó là cái ngăn kéo thực sự đọc (message_drawer.js, SHOW_CONVERSATION),
     // còn JSDoc của message_drawer_helper ghi `conversationId` là SAI. Truyền sai tên thì ngăn kéo mở trống và lõi ném
     // lỗi "is_contact(): null given".
-    DrawerHelper.showConversation({conversationid: Number(link.dataset.conversationid)});
+    DrawerHelper.showConversation({conversationid: cid});
 };
 
 /**
@@ -289,13 +304,15 @@ const onSocketMessage = (event) => {
  * @param {Number} config.interval Chu kỳ hỏi (giây).
  * @param {Number} config.userid
  * @param {Boolean} config.ws Bật WebSocket.
+ * @param {String} [config.chaturl] Đường dẫn trang chat toàn màn hình (rỗng = dùng ngăn kéo lõi).
  */
-export const init = ({interval, userid, ws}) => {
+export const init = ({interval, userid, ws, chaturl = ''}) => {
     if (started) {
         return;
     }
     started = true;
     userId = Number(userid) || 0;
+    chatUrl = chaturl || '';
     intervalMs = Math.max(2, Number(interval) || 4) * 1000;
     document.addEventListener('click', onClick);
     document.addEventListener('visibilitychange', () => {

@@ -51,7 +51,8 @@ const DEFAULT_AVATAR = /\/u\/f[123](?:[?#]|$)|\/user\/pix\.php\/\d+\/f[123]\.|[?
 const STRING_KEYS = [
     'chatsearchplaceholder', 'chatnewchat', 'chatnewgroup', 'chatnoconversations', 'chatnomatches', 'chatplaceholder',
     'chattyping', 'chattypingmany', 'chatonline', 'chatlive', 'chatreconnecting', 'chatdelayed', 'chatpolling', 'chatloadolder',
-    'chatnomessages', 'chatsendfailed', 'chatsendreason', 'chatunknownsenderror', 'chatsendnotallowed', 'chattoday', 'chatyesterday', 'chatstartchat', 'chatyou', 'chatpicker',
+    'chatnomessages', 'chatsendfailed', 'chatsendreason', 'chatunknownsenderror', 'chatsendnotallowed',
+    'chattoday', 'chatyesterday', 'chatstartchat', 'chatyou', 'chatpicker',
     'chatpickerempty', 'chatloaderror', 'chatretry', 'chatgroupdetails', 'chatdetails', 'chatsend', 'chatback',
     'membercount', 'members', 'owner', 'courseroom', 'courseroomhelp', 'courseroomreadonly', 'groupname',
     'groupnameplaceholder', 'creategroup', 'cancel', 'save', 'add', 'remove', 'leavegroup', 'leaveconfirm', 'deletegroup',
@@ -565,7 +566,10 @@ const buildItem = (c) => {
             h('span', {class: 'nttchat-item__bottom'},
                 h('span', {class: `nttchat-item__preview${isTyping ? ' is-typing' : ''}`},
                     isTyping ? typingText(c.id) : previewText(c)),
-                c.unread > 0 ? h('span', {class: `nttchat-badge${c.muted ? ' is-muted' : ''}`}, c.unread > 99 ? '99+' : c.unread) : null
+                c.unread > 0
+                    ? h('span', {class: `nttchat-badge${c.muted ? ' is-muted' : ''}`},
+                        c.unread > 99 ? '99+' : c.unread)
+                    : null
             )
         )
     ));
@@ -780,13 +784,32 @@ const setUrl = (cid) => {
 };
 
 /**
- * Mở một hội thoại.
+ * Mở một hội thoại (nếu là hội thoại mới/rỗng chưa có trong danh sách thì tải trực tiếp từ Moodle).
  *
  * @param {Number} cid
  */
 const openConversation = async(cid) => {
     if (!convs.has(cid)) {
         await loadList(true);
+        if (!convs.has(cid)) {
+            try {
+                const raw = await call('core_message_get_conversation', {
+                    userid: userId, conversationid: cid, includecontactrequests: false, includeprivacyinfo: false,
+                    memberlimit: 10, messagelimit: 1,
+                }, true);
+                if (raw && raw.id && raw.type !== TYPE_SELF) {
+                    const norm = fromCore(raw);
+                    if (!raw.messages || raw.messages.length === 0) {
+                        norm.activity = Math.floor(Date.now() / 1000);
+                        norm.draft = true;
+                    }
+                    convs.set(norm.id, norm);
+                    renderList();
+                }
+            } catch (error) {
+                // Không tìm thấy hoặc không có quyền xem hội thoại.
+            }
+        }
         if (!convs.has(cid)) {
             return;
         }
@@ -1334,6 +1357,7 @@ const newGroup = () => openPicker({
 
 const detailsEl = () => $('[data-region="details"]');
 
+/** Close the details sidebar panel. */
 function closeDetails() {
     const el = detailsEl();
     el.hidden = true;
@@ -1429,7 +1453,7 @@ const renderGroupDetails = (cid, g) => {
             h('ul', {class: 'nttchat-members'}, rows)
         ),
         h('div', {class: 'nttchat-details__actions'},
-            !g.iscourseroom ? h('button', {type: 'button', class: 'btn btn-outline-secondary', onclick: async() => {
+            !g.iscourseroom && !g.external ? h('button', {type: 'button', class: 'btn btn-outline-secondary', onclick: async() => {
                 try {
                     await confirmAction(t('leavegroup'), t('leaveconfirm'), t('leavegroup'));
                 } catch (cancelled) {
@@ -1483,6 +1507,7 @@ const renderDirectDetails = (c) => {
     );
 };
 
+/** Render the details sidebar panel for the active conversation. */
 function showDetails() {
     const c = convs.get(activeId);
     const el = detailsEl();
@@ -1505,9 +1530,9 @@ function showDetails() {
         if (g) {
             renderGroupDetails(cid, g);
         } else {
-            // Nhóm không do plugin quản lý: chỉ hiện thông tin cơ bản.
+            // Nhóm không do plugin quản lý (vd: core_group của Moodle): chỉ hiện thông tin cơ bản.
             renderGroupDetails(cid, {id: cid, name: c.name, membercount: c.membercount, members: [], isowner: false,
-                iscourseroom: true});
+                iscourseroom: false, external: true});
         }
         el.querySelector('.nttchat-details__head .nttchat-iconbtn').insertAdjacentHTML('beforeend', ICON.close);
         return;
@@ -1685,9 +1710,15 @@ export const init = async(config) => {
             markRead(activeId);
         }
     });
+    document.addEventListener('nttchat:open', (event) => {
+        const cid = Number(event.detail?.conversationid || 0);
+        if (cid) {
+            openConversation(cid);
+        }
+    });
 
     await loadList();
-    if (config.open && convs.has(Number(config.open))) {
+    if (config.open) {
         openConversation(Number(config.open));
     }
 };

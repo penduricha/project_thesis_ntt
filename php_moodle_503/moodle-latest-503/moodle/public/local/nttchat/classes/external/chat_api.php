@@ -540,18 +540,19 @@ class chat_api extends external_api {
         if (!$store || !$store->once_within("typing:$cid:{$USER->id}", 2)) {
             return $none;
         }
-        $members = $DB->get_fieldset_select(
-            'message_conversation_members',
-            'userid',
-            'conversationid = :c AND userid <> :u',
-            ['c' => $cid, 'u' => $USER->id],
-            '',
+        $sql = "SELECT m.userid
+                  FROM {message_conversation_members} m
+             LEFT JOIN {message_users_blocked} b
+                    ON b.userid = m.userid AND b.blockeduserid = :blocker
+                 WHERE m.conversationid = :c
+                   AND m.userid <> :u
+                   AND b.id IS NULL";
+        $members = array_values(array_map('intval', $DB->get_fieldset_sql(
+            $sql,
+            ['blocker' => (int) $USER->id, 'c' => $cid, 'u' => (int) $USER->id],
             0,
             200
-        );
-        $members = array_values(array_filter(array_map('intval', $members), static function (int $memberid) use ($USER): bool {
-            return !\core_message\api::is_blocked($memberid, (int) $USER->id);
-        }));
+        )));
         if (!$members) {
             return $none;
         }

@@ -59,6 +59,17 @@ $CFG->admin = 'admin';
 // Set the permissions mode for Moodle directories (read/write/execute for owner, group, others)
 $CFG->directorypermissions = 02777;
 
+// Chat (plugin local_nttchat): hộp thư thông báo + kênh pub/sub cho WebSocket.
+$CFG->local_nttchat_redis = [
+    'host'    => '127.0.0.1',
+    'port'    => 6379,
+    'user'    => 'default',
+    'pass'    => '1234',
+    'db'      => 3,
+    'prefix'  => 'nttchat:',
+    'timeout' => 0.3,
+];
+
 // Include the Moodle setup script which initialises the global $CFG and other settings
 require_once(__DIR__ . '/lib/setup.php');
 

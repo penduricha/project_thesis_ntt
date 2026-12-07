@@ -33,15 +33,6 @@ $addblockbutton = $OUTPUT->addblockbutton();
 if (isloggedin()) {
     $courseindexopen = (get_user_preferences('drawer-open-index', true) == true);
     $blockdraweropen = (get_user_preferences('drawer-open-block') == true);
-
-    // Trạng thái do người dùng bấm nút được ghi nhớ bằng cookie (JS ở cuối file ghi ra),
-    // ưu tiên hơn preference vì API lưu preference đang lỗi 500.
-    if (isset($_COOKIE['drawer-open-index'])) {
-        $courseindexopen = (bool) clean_param($_COOKIE['drawer-open-index'], PARAM_BOOL);
-    }
-    if (isset($_COOKIE['drawer-open-block'])) {
-        $blockdraweropen = (bool) clean_param($_COOKIE['drawer-open-block'], PARAM_BOOL);
-    }
 } else {
     $courseindexopen = false;
     $blockdraweropen = false;
@@ -127,24 +118,5 @@ $templatecontext = [
     'headercontent' => $headercontent,
     'addblockbutton' => $addblockbutton
 ];
-
-// Ghi nhớ trạng thái drawer: chỉ ghi khi NGƯỜI DÙNG bấm nút mở/đóng.
-$PAGE->requires->js_init_code(<<<'JS'
-    document.addEventListener('click', function (e) {
-        var btn = e.target.closest('[data-toggler="drawers"]');
-        if (!btn || !btn.dataset.target) {
-            return;
-        }
-        setTimeout(function () {
-            var drawer = document.getElementById(btn.dataset.target);
-            var pref = drawer && drawer.dataset.preference;
-            if (!pref) {
-                return;
-            }
-            document.cookie = pref + '=' + (drawer.classList.contains('show') ? 1 : 0) +
-                '; path=/; max-age=31536000; SameSite=Lax';
-        }, 100);
-    }, true);
-JS);
 
 echo $OUTPUT->render_from_template('theme_boost/drawers', $templatecontext);

@@ -30,9 +30,7 @@ if ($hassiteconfig) {
 
     if ($ADMIN->fulltree) {
         // Trạng thái Redis: chỉ đọc, giúp quản trị thấy ngay cấu hình đúng hay chưa.
-        if (!class_exists(\Redis::class)) {
-            $status = get_string('redisstatus_noext', 'local_nttchat');
-        } else if (!\local_nttchat\redis_store::is_configured()) {
+        if (!\local_nttchat\redis_store::is_configured()) {
             $status = get_string('redisstatus_notconfigured', 'local_nttchat');
         } else {
             $store = \local_nttchat\redis_store::instance();

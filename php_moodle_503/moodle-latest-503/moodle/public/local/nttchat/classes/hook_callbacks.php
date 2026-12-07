@@ -51,12 +51,12 @@ class hook_callbacks {
             return;
         }
         // Biểu tượng tin nhắn ở thanh trên mở trang chat mới. Không cần Redis: khi không có WebSocket trang chat tự polling.
-        if (
-            get_config('local_nttchat', 'chatpageicon') !== '0'
-            && has_capability('local/nttchat:creategroup', \context_system::instance())
-        ) {
+        $usechatpage = get_config('local_nttchat', 'chatpageicon') !== '0'
+            && has_capability('local/nttchat:creategroup', \context_system::instance());
+        $chaturl = $usechatpage ? (new url('/local/nttchat/chat.php'))->out(false) : '';
+        if ($usechatpage) {
             $PAGE->requires->js_call_amd('local_nttchat/navicon', 'init', [[
-                'url' => (new url('/local/nttchat/chat.php'))->out(false),
+                'url' => $chaturl,
             ]]);
         }
         if (!get_config('local_nttchat', 'realtime') || !redis_store::is_configured()) {
@@ -69,6 +69,7 @@ class hook_callbacks {
             'interval' => $interval,
             'userid' => (int) $USER->id,
             'ws' => endpoint::is_enabled(),
+            'chaturl' => $chaturl,
         ]]);
     }
 
