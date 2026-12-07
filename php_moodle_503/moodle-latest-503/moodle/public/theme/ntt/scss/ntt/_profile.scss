@@ -3,7 +3,8 @@
 #page-user-profile {
     --ntt-profile-surface: transparent;
     // One opaque canvas guarantees text contrast; cards themselves stay transparent.
-    background-color: var(--ntt-panel-surface);
+    // Cùng canvas với mọi trang khác (trắng xanh), không phải trắng thuần như trước.
+    background-color: var(--ntt-canvas);
     --ntt-profile-text: var(--#{$prefix}body-color);
     --ntt-profile-muted: var(--#{$prefix}secondary-color);
 

@@ -31,6 +31,26 @@
     }
 }
 
+// Lưới thẻ khoá học (Dashboard > Course overview, Khoá học của tôi, Khoá học đã xem gần đây).
+// Boost chia lưới Bootstrap theo PHẦN TRĂM (row-cols-lg-3 = mỗi thẻ 33,33% bề ngang), nên ở màn hình 2560px mỗi thẻ rộng ~730px
+// và ảnh bìa bị kéo giãn. Dùng lưới CSS với cột có độ rộng CỐ ĐỊNH: thẻ luôn cùng kích thước ở mọi màn hình desktop,
+// chỉ số cột thay đổi theo bề ngang. Dưới 576px vẫn một cột đầy bề ngang như Boost.
+// Giữ nguyên khoảng cách giữa các thẻ (gutter .5rem của gx-2) và margin-bottom của từng cột (mb-2).
+.card-grid.row {
+    @include media-breakpoint-up(sm) {
+        display: grid;
+        grid-template-columns: repeat(auto-fill, $ntt-course-card-width);
+        justify-content: start;
+
+        > * {
+            width: auto;
+            max-width: none;
+            flex: none;
+            min-width: 0;
+        }
+    }
+}
+
 .list-group {
     --#{$prefix}list-group-border-color: var(--ntt-border);
     --#{$prefix}list-group-border-radius: #{$ntt-radius};
