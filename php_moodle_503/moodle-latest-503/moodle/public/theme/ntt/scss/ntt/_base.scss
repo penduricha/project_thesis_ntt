@@ -37,6 +37,16 @@ h1, h2, h3, h4, h5, h6,
     letter-spacing: -.005em;
 }
 
+// Chuỗi dài không có khoảng trắng (tên lớp PHP trong cảnh báo, URL, tên tệp, trang lỗi 404...) không được kéo trang tràn
+// ngang. Phông Be Vietnam Pro rộng hơn Noto Sans của Moodle nên cùng một chuỗi dễ vượt khung hơn trên điện thoại
+// (đo thực tế: trang Ngân hàng câu hỏi tràn thêm 27px ở 390px, trang lỗi 404 tràn 16px ở 320px, Boost gốc thì không).
+// break-word chỉ ngắt khi thật sự không đủ chỗ và KHÔNG làm đổi độ rộng tối thiểu của ô bảng nên không ảnh hưởng bảng.
+#page-content,
+.alert,
+.modal-body {
+    overflow-wrap: break-word;
+}
+
 // Chữ phụ: dùng màu chữ phụ của thiết kế thay vì độ mờ của Bootstrap (Bootstrap đặt !important nên ở đây cũng phải).
 .text-muted,
 .text-body-secondary {
