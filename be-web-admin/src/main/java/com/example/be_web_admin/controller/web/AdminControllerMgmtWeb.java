@@ -1,6 +1,7 @@
 package com.example.be_web_admin.controller.web;
 
 import com.example.be_web_admin.security.AuthSessionStore;
+import com.example.be_web_admin.security.AuthenticationRateLimiter;
 import com.example.be_web_admin.security.SessionLogoutService;
 import com.example.be_web_admin.dto.AdminLoginDTO;
 import com.example.be_web_admin.dto.LoginOutcome;
@@ -13,12 +14,14 @@ import jakarta.servlet.http.HttpServletRequest;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.web.bind.annotation.*;
 
+import java.time.Duration;
 import java.util.HashMap;
 import java.util.Map;
 
@@ -34,6 +37,7 @@ public class AdminControllerMgmtWeb {
     private final AdminLoginServiceImpl adminLoginService;
     private final AuthSessionStore sessions;
     private final SessionLogoutService logoutService;
+    private final AuthenticationRateLimiter rateLimiter;
 
     @Value("${app.auth.transactional-web-required:false}")
     private boolean transactionalWebRequired;
@@ -42,16 +46,27 @@ public class AdminControllerMgmtWeb {
     private AdminJwtTokenProvider adminJwtTokenProvider;
 
 
-    public AdminControllerMgmtWeb(AdminServiceImpl adminService, AdminTokenServiceImpl adminTokenService, AdminLoginServiceImpl adminLoginService, AuthSessionStore sessions, SessionLogoutService logoutService) {
+    public AdminControllerMgmtWeb(AdminServiceImpl adminService, AdminTokenServiceImpl adminTokenService, AdminLoginServiceImpl adminLoginService, AuthSessionStore sessions, SessionLogoutService logoutService, AuthenticationRateLimiter rateLimiter) {
         this.adminService = adminService;
         this.adminTokenService = adminTokenService;
         this.adminLoginService = adminLoginService;
         this.sessions = sessions;
         this.logoutService = logoutService;
+        this.rateLimiter = rateLimiter;
     }
 
     @PostMapping("/auth/logout")
-    public ResponseEntity<?> logoutAdmin(@RequestBody Map<String, Object> adminRequestLogout) {
+    public ResponseEntity<?> logoutAdmin(@RequestBody Map<String, Object> adminRequestLogout,
+                                         HttpServletRequest http) {
+
+        String remoteAddr = http.getRemoteAddr();
+        long wait = rateLimiter.reserve("web-logout", remoteAddr == null ? "unknown" : remoteAddr, 10, Duration.ofMinutes(1));
+        if (wait > 0) {
+            return ResponseEntity.status(HttpStatus.TOO_MANY_REQUESTS)
+                    .header(HttpHeaders.RETRY_AFTER, Long.toString(wait))
+                    .body(Map.of("status", HttpStatus.TOO_MANY_REQUESTS.value(),
+                            "message", "Quá nhiều yêu cầu đăng xuất. Vui lòng thử lại sau."));
+        }
 
         String accessToken = toNonBlank(adminRequestLogout.get("accessToken"));
         String refreshToken = toNonBlank(adminRequestLogout.get("refreshToken"));
@@ -270,6 +285,15 @@ public class AdminControllerMgmtWeb {
     //  - Nhập sai quá nhiều lần      -> success=false, data.code="LOCKED", data.retryAfterSeconds
     @PostMapping({"/auth/login", "/auth/login/totp"}) // /auth/login/totp giữ lại cho client cũ
     public ResponseEntity<?> loginAdmin(@RequestBody AdminLoginDTO req, HttpServletRequest http) {
+        String remoteAddr = http.getRemoteAddr();
+        long wait = rateLimiter.reserve("web-login", remoteAddr == null ? "unknown" : remoteAddr, 5, Duration.ofMinutes(1));
+        if (wait > 0) {
+            return ResponseEntity.status(HttpStatus.TOO_MANY_REQUESTS)
+                    .header(HttpHeaders.RETRY_AFTER, Long.toString(wait))
+                    .body(Map.of("success", false, "code", "RATE_LIMITED",
+                            "message", "Quá nhiều lần đăng nhập. Vui lòng thử lại sau."));
+        }
+
         // Compatibility gate only: a client can forge this marker. Credentials,
         // TOTP and all server-side token/session checks are still mandatory.
         if (transactionalWebRequired && !"idb-v1".equals(http.getHeader("X-Qbank-Session-Protocol"))) {

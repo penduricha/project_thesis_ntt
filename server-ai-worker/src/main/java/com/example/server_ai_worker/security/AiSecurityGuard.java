@@ -31,10 +31,8 @@ public class AiSecurityGuard {
         if (!token.isEmpty() && token.length() < 16) {
             throw new IllegalStateException("AI_INTERNAL_TOKEN phải dài ít nhất 16 ký tự.");
         }
-        boolean dev = Arrays.stream(environment.getActiveProfiles()).anyMatch(DEV_PROFILES::contains);
         if (token.isEmpty()) {
-            if (!dev) throw new IllegalStateException("Phải cấu hình AI_INTERNAL_TOKEN cho server-ai-worker ngoài profile dev/test/local.");
-            log.warn("AI_INTERNAL_TOKEN trống: API worker sẽ từ chối mọi request.");
+            throw new IllegalStateException("Phải cấu hình AI_INTERNAL_TOKEN cho server-ai-worker ở TẤT CẢ môi trường, bao gồm dev/test/local.");
         }
         if (props.getSecurity().getJwtSecret() != null && !props.getSecurity().getJwtSecret().isBlank()) {
             log.warn("JWT người dùng không còn được worker chấp nhận; chỉ dùng kết nối server-to-server.");

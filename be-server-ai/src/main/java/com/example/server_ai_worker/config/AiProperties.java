@@ -398,11 +398,9 @@ public class AiProperties {
     public static class Security {
         private String jwtSecret = "";
         private String internalToken = "";
-        private List<String> corsAllowedOrigins = new ArrayList<>(List.of(
-                "http://localhost:5173",
-                "http://127.0.0.1:5173",
-                "http://localhost:8082",
-                "http://127.0.0.1:8082"));
+        // BUOC PHAU CAU HINH AI_CORS_ALLOWED_ORIGINS O Moi MOI TRUONG.
+        // Khong de mac dinh localhost de tranh vo tinh chap nhan origin khong tuong duong.
+        private List<String> corsAllowedOrigins = new ArrayList<>();
 
         public String getJwtSecret() {
             return jwtSecret;

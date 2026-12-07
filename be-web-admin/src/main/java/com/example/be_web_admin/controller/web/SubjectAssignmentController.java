@@ -1,5 +1,6 @@
 package com.example.be_web_admin.controller.web;
 
+import com.example.be_web_admin.security.WebPrincipal;
 import com.example.be_web_admin.service.qbank.SubjectAssignmentService;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
@@ -39,8 +40,10 @@ public class SubjectAssignmentController {
 
     @DeleteMapping("/{lecturerId}/subjects/{subjectId}")
     public ResponseEntity<Void> revoke(@PathVariable("lecturerId") Long lecturerId,
-                                       @PathVariable("subjectId") Long subjectId) {
-        assignments.revoke(lecturerId, subjectId);
+                                       @PathVariable("subjectId") Long subjectId,
+                                       Authentication authentication) {
+        Long actorId = WebPrincipal.adminId(authentication);
+        assignments.revoke(lecturerId, subjectId, actorId);
         return ResponseEntity.noContent().build();
     }
 }

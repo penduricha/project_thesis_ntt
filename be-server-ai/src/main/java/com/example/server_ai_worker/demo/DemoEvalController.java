@@ -13,6 +13,7 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
+import jakarta.servlet.http.HttpServletRequest;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -31,17 +32,31 @@ public class DemoEvalController {
     private final DemoEvalItemRepository items;
     private final DemoQuestionSeeder seeder;
     private final DemoEvalService service;
+    private final String internalToken;
 
     public DemoEvalController(DemoQuestionRepository questions,
                               DemoEvalRunRepository runs,
                               DemoEvalItemRepository items,
                               DemoQuestionSeeder seeder,
-                              DemoEvalService service) {
+                              DemoEvalService service,
+                              com.example.server_ai_worker.config.AiProperties aiProps) {
         this.questions = questions;
         this.runs = runs;
         this.items = items;
         this.seeder = seeder;
         this.service = service;
+        this.internalToken = aiProps.getSecurity().getInternalToken();
+    }
+
+    private void requireInternalToken(HttpServletRequest request) {
+        String configured = internalToken == null ? "" : internalToken.trim();
+        if (configured.isEmpty()) {
+            throw new IllegalStateException("AI_INTERNAL_TOKEN chưa được cấu hình");
+        }
+        String provided = request.getHeader("X-Internal-Token");
+        if (provided == null || !provided.trim().equals(configured)) {
+            throw new IllegalStateException("X-Internal-Token không hợp lệ hoặc thiếu");
+        }
     }
 
     // ------------------------------------------------------------------
@@ -124,7 +139,8 @@ public class DemoEvalController {
     // Seed / reseed
     // ------------------------------------------------------------------
     @PostMapping("/seed")
-    public ResponseEntity<Map<String, Object>> seed(@RequestParam(defaultValue = "false") boolean force) {
+    public ResponseEntity<Map<String, Object>> seed(HttpServletRequest request, @RequestParam(defaultValue = "false") boolean force) {
+        requireInternalToken(request);
         if (force) {
             if (runs.countRunning() > 0) {
                 Map<String, Object> body = new java.util.HashMap<>();

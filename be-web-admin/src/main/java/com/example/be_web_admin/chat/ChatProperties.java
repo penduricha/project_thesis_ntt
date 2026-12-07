@@ -1,5 +1,6 @@
 package com.example.be_web_admin.chat;
 
+import jakarta.annotation.PostConstruct;
 import lombok.Getter;
 import lombok.Setter;
 import org.springframework.boot.context.properties.ConfigurationProperties;
@@ -17,6 +18,15 @@ import java.util.List;
 @Component
 @ConfigurationProperties(prefix = "chat")
 public class ChatProperties {
+
+    @PostConstruct
+    public void validate() {
+        if (ws == null || ws.allowedOriginPatterns == null || ws.allowedOriginPatterns.isEmpty()) {
+            throw new IllegalStateException(
+                    "chat.ws.allowed-origin-patterns phải được cấu hình rõ ràng (ít nhất một origin). " +
+                    "Không được để trống hoặc mặc định localhost.");
+        }
+    }
 
     private Ws ws = new Ws();
     private Message message = new Message();

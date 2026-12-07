@@ -10,66 +10,48 @@ import lombok.Getter;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
-import org.springframework.core.env.Environment;
 import org.springframework.stereotype.Component;
 
 import javax.crypto.SecretKey;
 import java.nio.charset.StandardCharsets;
-import java.security.SecureRandom;
-import java.util.Arrays;
 import java.util.Date;
-import java.util.Set;
 
 @Slf4j
 @Component
 public class AdminJwtTokenProvider {
 
     private static final int MIN_SECRET_BYTES = 32;
-    private static final Set<String> DEV_PROFILES = Set.of("dev", "test", "local");
 
     // Thời gian hết hạn Access Token: 5 phút = 300,000 ms (khớp AdminAccessToken timeToLive = 300s)
     private static final long ACCESS_TOKEN_EXPIRATION = 5 * 60 * 1000L;
 
-    // Thời gian hết hạn Refresh Token: 30 ngày = 2,592,000,000 ms
-    private static final long REFRESH_TOKEN_EXPIRATION = 30L * 24 * 60 * 60 * 1000L;
+    // Thời gian hết hạn Refresh Token: 7 ngày = 604,800,000 ms (giảm từ 30 ngày để hạn chế rủi ro token bị rò rỉ)
+    private static final long REFRESH_TOKEN_EXPIRATION = 7L * 24 * 60 * 60 * 1000L;
 
     private final SecretKey signingKey;
-    @Getter
-    private final boolean usingEphemeralDevKey;
     @Getter
     private final String configuredSecret;
 
     @Autowired
     public AdminJwtTokenProvider(
-            @Value("${app.jwt.secret:}") String configuredSecret,
-            Environment environment) {
+            @Value("${app.jwt.secret}") String configuredSecret) {
         this.configuredSecret = configuredSecret == null ? "" : configuredSecret.trim();
         if (this.configuredSecret.isEmpty()) {
-            String[] activeProfiles = environment == null ? new String[0] : environment.getActiveProfiles();
-            boolean isDevLike = activeProfiles.length > 0 && Arrays.stream(activeProfiles).allMatch(DEV_PROFILES::contains);
-            if (!isDevLike) {
-                log.warn("JWT_SECRET chưa được cấu hình; JwtSecretGuard sẽ chặn khởi động ngoài profile dev/test/local.");
-            } else {
-                log.warn("JWT_SECRET trống trong profile dev/test/local: sinh khóa tạm trong bộ nhớ (token mất hiệu lực sau khi restart).");
-            }
-            byte[] randomBytes = new byte[48];
-            new SecureRandom().nextBytes(randomBytes);
-            this.signingKey = Keys.hmacShaKeyFor(randomBytes);
-            this.usingEphemeralDevKey = true;
-        } else {
-            byte[] keyBytes = this.configuredSecret.getBytes(StandardCharsets.UTF_8);
-            if (keyBytes.length < MIN_SECRET_BYTES) {
-                throw new IllegalStateException(
-                        "JWT_SECRET phải dài ít nhất " + MIN_SECRET_BYTES + " byte (256-bit cho HS256).");
-            }
-            this.signingKey = Keys.hmacShaKeyFor(keyBytes);
-            this.usingEphemeralDevKey = false;
+            throw new IllegalStateException(
+                    "JWT_SECRET (app.jwt.secret) phải được cấu hình rõ ràng trong mọi môi trường. " +
+                    "Không được để trống hoặc sử dụng khóa tạm.");
         }
+        byte[] keyBytes = this.configuredSecret.getBytes(StandardCharsets.UTF_8);
+        if (keyBytes.length < MIN_SECRET_BYTES) {
+            throw new IllegalStateException(
+                    "JWT_SECRET phải dài ít nhất " + MIN_SECRET_BYTES + " byte (256-bit cho HS256).");
+        }
+        this.signingKey = Keys.hmacShaKeyFor(keyBytes);
     }
 
     /** Constructor tiện cho unit test thuần Java. */
     public AdminJwtTokenProvider(String configuredSecret) {
-        this(configuredSecret, null);
+        this(configuredSecret == null ? "" : configuredSecret.trim());
     }
 
     private SecretKey getSigningKey() {

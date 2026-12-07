@@ -26,14 +26,12 @@ app:
     # backend rollout are complete; legacy WEB clients will be forced to upgrade.
     transactional-web-required: ${APP_AUTH_TRANSACTIONAL_WEB_REQUIRED:false}
   jwt:
-    secret: ${JWT_SECRET:}
+    # BẮT BUỘC phải set JWT_SECRET trong môi trường. Không có giá trị mặc định rỗng.
+    secret: ${JWT_SECRET}
   cors:
-    # Cổng CŨ (5173/5174/5375) giữ nguyên để demo trực tiếp bằng Vite như trước.
-    # Cổng MỚI thêm vào cho môi trường Docker:
-    #   5176 = QBank Console qua NGINX    |  8085 = fe_web_admin qua NGINX
-    # Cũng khai tên miền giả (*.local) vì khi chạy qua NGINX, origin mà trình
-    # duyệt gửi lên là "http://qbank.local:5176", KHÔNG phải localhost:5176.
-    allowed-origins: ${APP_CORS_ALLOWED_ORIGINS:http://localhost:5173,http://127.0.0.1:5173,http://localhost:5174,http://127.0.0.1:5174,http://localhost:5375,http://127.0.0.1:5375,http://localhost:5176,http://127.0.0.1:5176,http://localhost:8085,http://127.0.0.1:8085,http://qbank.local:5176,http://admin.local:8085}
+    # BẮT BUỘC phải set APP_CORS_ALLOWED_ORIGINS rõ ràng trong môi trường thật.
+    # Không được để mặc định localhost.
+    allowed-origins: ${APP_CORS_ALLOWED_ORIGINS}
   seed:
     enabled: ${APP_SEED_ENABLED:false}
     default-password: ${APP_SEED_DEFAULT_PASSWORD:}
@@ -60,7 +58,8 @@ app:
   # KHÔNG tạo task "treo" trong ntt_ai_tasks (task không ai xử lý còn tệ hơn lỗi rõ ràng).
   ai-worker:
     base-url: ${AI_WORKER_BASE_URL:}          # vd http://127.0.0.1:8082/api (worker có context-path /api)
-    internal-token: ${AI_INTERNAL_TOKEN:}     # phải trùng app.ai.security.internal-token của worker
+    # BẮT BUỘC phải set AI_INTERNAL_TOKEN khi base-url được cấu hình. Không có giá trị mặc định rỗng.
+    internal-token: ${AI_INTERNAL_TOKEN}     # phải trùng app.ai.security.internal-token của worker
     connect-timeout-ms: 3000
     read-timeout-ms: 20000
 
@@ -152,11 +151,9 @@ chat:
   ws:
     # Origin pattern được phép bắt tay WebSocket. Ứng dụng mobile gốc không gửi
     # Origin nên luôn qua.
-    # Nhóm CŨ: Flutter web 5375, Vue admin 5374/5173 — giữ để demo trực tiếp.
-    # Nhóm MỚI: 5176/8085 (Docker) và tên miền giả *.local — BẮT BUỘC, vì khi
-    # chạy qua NGINX trình duyệt gửi Origin: http://qbank.local:5176, không
-    # khớp danh sách cũ thì handshake bị trả 403 và chat không kết nối được.
-    allowed-origin-patterns: ${CHAT_WS_ALLOWED_ORIGINS:http://localhost:5375,http://localhost:5374,http://localhost:5173,http://127.0.0.1:5375,http://127.0.0.1:5374,http://127.0.0.1:5173,http://localhost:5176,http://127.0.0.1:5176,http://localhost:8085,http://127.0.0.1:8085,http://qbank.local:5176,http://admin.local:8085}
+    # BẮT BUỘC phải set CHAT_WS_ALLOWED_ORIGINS rõ ràng trong môi trường thật.
+    # Không được để mặc định localhost.
+    allowed-origin-patterns: ${CHAT_WS_ALLOWED_ORIGINS}
     ticket-ttl-seconds: 30        # hạn của vé mở WebSocket (dùng một lần)
     ping-interval-seconds: 25     # chu kỳ ping đề xuất cho client
     idle-timeout-seconds: 50      # đóng kết nối im lặng quá lâu (nhỏ hơn mốc 60s của Nginx)

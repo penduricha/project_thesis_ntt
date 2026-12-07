@@ -38,6 +38,7 @@ spring:
       host: ${REDIS_HOST:${IP_ADDRESS:127.0.0.1}}
       port: ${REDIS_PORT:6379}
       username: ${REDIS_USERNAME:default}
+      # BUOC PHAU CAU HINH REDIS_PASSWORD O Moi MOI TRUONG. KHONG DE TRONG.
       password: ${REDIS_PASSWORD:}
       database: ${REDIS_DBS:0}
       connect-timeout: 2000ms
@@ -47,6 +48,7 @@ spring:
   datasource:
     url: jdbc:mariadb://${MARIADB_HOST:${IP_ADDRESS:127.0.0.1}}:${MARIADB_PORT:3306}/${MARIADB_DBS:ntt_demo_llm}
     username: ${MARIADB_USERNAME:root}
+    # BUOC PHAU CAU HINH MARIADB_PASSWORD O Moi MOI TRUONG. KHONG DE TRONG.
     password: ${MARIADB_PASSWORD:}
     driver-class-name: org.mariadb.jdbc.Driver
     hikari:
@@ -179,9 +181,11 @@ ai:
     eval-concurrency: ${AI_DEMO_EVAL_CONCURRENCY:10}
 
   security:
-    jwt-secret: ${AI_JWT_SECRET:${JWT_SECRET:}}
+    # BUOC PHAU CAU HINH AI_JWT_SECRET O Moi MOI TRUONG. KHONG DE TRONG.
+    jwt-secret: ${AI_JWT_SECRET:}
     internal-token: ${AI_INTERNAL_TOKEN:}
-    cors-allowed-origins: ${AI_CORS_ALLOWED_ORIGINS:http://localhost:5173,http://127.0.0.1:5173,http://localhost:8082,http://127.0.0.1:8082}
+    # BUOC PHAU CAU HINH AI_CORS_ALLOWED_ORIGINS O Moi MOI TRUONG. KHONG DE MAC DINH LOCALHOST.
+    cors-allowed-origins: ${AI_CORS_ALLOWED_ORIGINS:}
 
 logging:
   level:

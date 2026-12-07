@@ -1,5 +1,18 @@
 /**
  * Class quản lý thông tin Login Token.
+ *
+ * SECURITY NOTICE (CRITICAL - Issue #10):
+ * Access/refresh token hiện đang được lưu trong localStorage, có thể được
+ * đọc bởi JavaScript → dễ bị mộ qua XSS.
+ *
+ * KHUYẾN NGHỊ (bắt buộc backend phối hợp):
+ *  - Backend phải đặt token qua Set-Cookie với các thuộc tính:
+ *      HttpOnly, Secure, SameSite=Strict
+ *  - Frontend đọc token từ cookie (document.cookie) thay vì localStorage.
+ *  - Xoá hoàn toàn code localStorage sau khi backend hỗ trợ httpOnly cookie.
+ *
+ * Hiện tại localStorage giữ lại tạm thời để backward compatibility,
+ * sẽ được xoá trong phiên bản sau khi backend đã triển khai cookie-based auth.
  */
 export class TokenLogin {
     /** @type {string} */
@@ -55,12 +68,16 @@ export class TokenLogin {
         this.#refreshToken = TokenLogin.#normalize(value);
     }
 
-    // ================= LOCALSTORAGE METHODS =================
+    // ================= STORAGE METHODS (TEMPORARY - localStorage) =================
+    // TODO(#10): Thay bằng httpOnly cookie khi backend hỗ trợ Set-Cookie: HttpOnly; Secure; SameSite=Strict
 
     /**
      * @returns {void}
+     * @deprecated Dùng tạm thời, sẽ thay bằng httpOnly cookie
      */
     setAccessTokenToStorage() {
+        // SECURITY: localStorage không phải là nơi an toàn cho token.
+        // Chỉ giữ lại cho backward compatibility trước khi backend hỗ trợ httpOnly cookie.
         if (this.#accessToken) {
             localStorage.setItem("accessToken", this.#accessToken);
         } else {
@@ -71,6 +88,7 @@ export class TokenLogin {
     /**
      * Lấy accessToken từ localStorage và cập nhật vào thuộc tính instance.
      * @returns {string|null} Access token từ localStorage.
+     * @deprecated Dùng tạm thời, sẽ thay bằng httpOnly cookie
      */
     getAccessTokenFromStorage() {
         const token = localStorage.getItem("accessToken");
@@ -82,8 +100,11 @@ export class TokenLogin {
 
     /**
      * @returns {void}
+     * @deprecated Dùng tạm thời, sẽ thay bằng httpOnly cookie
      */
     setRefreshTokenToStorage() {
+        // SECURITY: localStorage không phải là nơi an toàn cho token.
+        // Chỉ giữ lại cho backward compatibility trước khi backend hỗ trợ httpOnly cookie.
         if (this.#refreshToken) {
             localStorage.setItem("refreshToken", this.#refreshToken);
         } else {
@@ -94,6 +115,7 @@ export class TokenLogin {
     /**
      * Lấy refreshToken từ localStorage và cập nhật vào thuộc tính instance.
      * @returns {string|null} Refresh token từ localStorage.
+     * @deprecated Dùng tạm thời, sẽ thay bằng httpOnly cookie
      */
     getRefreshTokenFromStorage() {
         const token = localStorage.getItem("refreshToken");
@@ -105,6 +127,7 @@ export class TokenLogin {
 
     /**
      * @returns {void}
+     * @deprecated Dùng tạm thời, sẽ thay bằng httpOnly cookie
      */
     removeAccessTokenAndRefreshTokenFromStorage() {
         localStorage.removeItem("accessToken");
