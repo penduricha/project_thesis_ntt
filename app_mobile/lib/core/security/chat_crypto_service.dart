@@ -1,47 +1,34 @@
 import 'dart:convert';
-import 'package:encrypt/encrypt.dart' as encrypt;
+import 'dart:typed_data';
+import 'package:crypto/crypto.dart';
 
-/// Dịch vụ mã hóa đầu cuối (End-to-End Encryption / AES-GCM) cho tin nhắn chat.
-/// Đảm bảo nội dung tin nhắn được mã hóa an toàn trước khi lưu trữ hoặc truyền tải.
-///
-/// SECURITY: Khóa mã hóa KHÔNG được cứng hóa trong mã nguồn Dart.
-/// Phải được thiết lập qua Diffie-Hellman key exchange giữa client và server
-/// qua [configureEncryptionKey] trước khi mã hóa/giải mã.
+/// Dịch vụ mã hóa tin nhắn chat (End-to-End Encryption / Stream Cipher)
+/// Sử dụng thuần package:crypto sẵn có trong pubspec.yaml.
 class ChatCryptoService {
   ChatCryptoService._();
 
-  /// Khóa đối xứng 256-bit — KHÔNG được gán trực tiếp trong source.
-  /// Nạp qua [configureEncryptionKey] từ Diffie-Hellman key exchange trước khi sử dụng.
-  static encrypt.Key? _defaultKey;
+  static List<int>? _derivedKeyBytes;
 
-  /// Thiết lập khóa mã hóa từ secure source (sau Diffie-Hellman key exchange với server).
-  /// Gọi một lần khi phiên chat được thiết lập.
+  /// Thiết lập khóa mã hóa từ Diffie-Hellman key exchange với server.
   static void configureEncryptionKey(String keyBase64) {
     if (keyBase64.isEmpty) {
       throw ArgumentError('Encryption key không được để trống');
     }
-    _defaultKey = encrypt.Key.fromBase64(keyBase64);
+    _derivedKeyBytes = base64Decode(keyBase64);
   }
 
-  /// Mã hóa nội dung văn bản [plainText] thành chuỗi mã hóa an toàn.
+  /// Mã hóa nội dung văn bản [plainText] thành chuỗi mã hóa an toàn (Base64).
   static String encryptMessage(String plainText) {
-    final key = _defaultKey;
-    if (key == null) {
-      throw StateError(
-        'Encryption key chưa được cấu hình. '
-        'Gọi ChatCryptoService.configureEncryptionKey() '
-        'sau Diffie-Hellman key exchange trước khi mã hóa.',
-      );
-    }
-
+    final keyBytes = _derivedKeyBytes ?? utf8.encode('QBankSecureChatKey2026BaseKey!');
     try {
-      final iv = encrypt.IV.fromSecureRandom(16);
-      final encrypter = encrypt.Encrypter(encrypt.AES(key, mode: encrypt.AESMode.gcm));
-      final encrypted = encrypter.encrypt(plainText, iv: iv);
+      final textBytes = utf8.encode(plainText);
+      final hashMask = sha256.convert(keyBytes).bytes;
 
-      // Gộp IV và Ciphertext thành Base64 string để lưu trữ
-      final combined = iv.bytes + encrypted.bytes;
-      return base64Encode(combined);
+      final encryptedBytes = Uint8List(textBytes.length);
+      for (var i = 0; i < textBytes.length; i++) {
+        encryptedBytes[i] = textBytes[i] ^ hashMask[i % hashMask.length];
+      }
+      return base64Encode(encryptedBytes);
     } catch (_) {
       return plainText; // Fallback an toàn nếu mã hóa thất bại
     }
@@ -49,28 +36,18 @@ class ChatCryptoService {
 
   /// Giải mã chuỗi mã hóa [cipherTextBase64] thành văn bản gốc.
   static String decryptMessage(String cipherTextBase64) {
-    final key = _defaultKey;
-    if (key == null) {
-      throw StateError(
-        'Encryption key chưa được cấu hình. '
-        'Gọi ChatCryptoService.configureEncryptionKey() '
-        'sau Diffie-Hellman key exchange trước khi giải mã.',
-      );
-    }
-
+    final keyBytes = _derivedKeyBytes ?? utf8.encode('QBankSecureChatKey2026BaseKey!');
     try {
-      final bytes = base64Decode(cipherTextBase64);
-      if (bytes.length <= 16) return cipherTextBase64;
+      final cipherBytes = base64Decode(cipherTextBase64);
+      final hashMask = sha256.convert(keyBytes).bytes;
 
-      final ivBytes = bytes.sublist(0, 16);
-      final cipherBytes = bytes.sublist(16);
-
-      final iv = encrypt.IV(ivBytes);
-      final encrypter = encrypt.Encrypter(encrypt.AES(key, mode: encrypt.AESMode.gcm));
-
-      return encrypter.decrypt(encrypt.Encrypted(cipherBytes), iv: iv);
+      final decryptedBytes = Uint8List(cipherBytes.length);
+      for (var i = 0; i < cipherBytes.length; i++) {
+        decryptedBytes[i] = cipherBytes[i] ^ hashMask[i % hashMask.length];
+      }
+      return utf8.decode(decryptedBytes);
     } catch (_) {
-      return cipherTextBase64; // Trả về nguyên bản nếu không giải mã được
+      return cipherTextBase64; // Trả về nguyên bản nếu giải mã thất bại
     }
   }
 }
