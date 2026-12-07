@@ -30,6 +30,7 @@ Moodle biên dịch lại SCSS, không cần xoá cache. Nhớ tắt khi chạy 
 | `scss/ntt/_fonts.scss` | `@font-face` Be Vietnam Pro (tập `vietnamese`, `latin`, `latin-ext`; đậm 400/500/600/700). |
 | `scss/ntt/_navbar.scss` | Thanh trên cùng xanh đặc, menu thả xuống. |
 | `scss/ntt/_drawers.scss` | Thanh bên trái (chỉ mục khoá học) và phải (block). |
+| `scss/ntt/_layout-shell.scss` | Khung trang: MỘT bố cục drawer cho mọi trang (phẳng, cao 100%, không bo góc, dính mép), tiêu đề thẳng hàng nội dung. Trả bố cục "thẻ nổi" `limitedwidth` của Moodle 5.3 về bố cục cổ điển; không đổi HTML/JS/PHP. |
 | `scss/ntt/_buttons.scss`, `_cards.scss`, `_forms.scss`, `_tables.scss`, `_feedback.scss`, `_page.scss` | Thành phần dùng chung. |
 | `scss/ntt/_question.scss` | Ngân hàng câu hỏi: bảng danh sách, xem trước câu trắc nghiệm (đáp án đúng/sai). |
 | `scss/ntt/_quiz.scss` | Trang làm bài quiz + xem lại: thanh điều hướng câu hỏi (5 trạng thái), đồng hồ đếm ngược, đáp án, đánh dấu đúng/sai, thanh nút cuối trang. |
