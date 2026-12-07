@@ -8,7 +8,6 @@ import io.jsonwebtoken.Jwts;
 import io.jsonwebtoken.security.Keys;
 import lombok.Getter;
 import lombok.extern.slf4j.Slf4j;
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 
@@ -32,7 +31,6 @@ public class AdminJwtTokenProvider {
     @Getter
     private final String configuredSecret;
 
-    @Autowired
     public AdminJwtTokenProvider(
             @Value("${app.jwt.secret}") String configuredSecret) {
         this.configuredSecret = configuredSecret == null ? "" : configuredSecret.trim();
@@ -47,11 +45,6 @@ public class AdminJwtTokenProvider {
                     "JWT_SECRET phải dài ít nhất " + MIN_SECRET_BYTES + " byte (256-bit cho HS256).");
         }
         this.signingKey = Keys.hmacShaKeyFor(keyBytes);
-    }
-
-    /** Constructor tiện cho unit test thuần Java. */
-    public AdminJwtTokenProvider(String configuredSecret) {
-        this(configuredSecret == null ? "" : configuredSecret.trim());
     }
 
     private SecretKey getSigningKey() {
