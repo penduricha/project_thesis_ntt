@@ -16,7 +16,6 @@ public class AiProperties {
     private List<Node> nodes = new ArrayList<>();
     private final Orchestrator orchestrator = new Orchestrator();
     private final NlSearch nlSearch = new NlSearch();
-    private final Demo demo = new Demo();
     private final Security security = new Security();
 
     public Llm getLlm() {
@@ -37,10 +36,6 @@ public class AiProperties {
 
     public NlSearch getNlSearch() {
         return nlSearch;
-    }
-
-    public Demo getDemo() {
-        return demo;
     }
 
     public Security getSecurity() {
@@ -362,36 +357,6 @@ public class AiProperties {
 
         public void setTopics(List<String> topics) {
             this.topics = topics;
-        }
-    }
-
-    public static class Demo {
-        private long createdBy = 1L;
-        private boolean seedIssueTypes = true;
-        private int evalConcurrency = 10;
-
-        public boolean isSeedIssueTypes() {
-            return seedIssueTypes;
-        }
-
-        public void setSeedIssueTypes(boolean seedIssueTypes) {
-            this.seedIssueTypes = seedIssueTypes;
-        }
-
-        public long getCreatedBy() {
-            return createdBy;
-        }
-
-        public void setCreatedBy(long createdBy) {
-            this.createdBy = createdBy;
-        }
-
-        public int getEvalConcurrency() {
-            return evalConcurrency;
-        }
-
-        public void setEvalConcurrency(int evalConcurrency) {
-            this.evalConcurrency = evalConcurrency;
         }
     }
 

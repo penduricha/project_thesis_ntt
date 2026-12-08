@@ -739,6 +739,12 @@ export default {
   // LLM status and actions
   "llmState.invalidUrl": "URL chưa đúng dạng. Ví dụ: https://example.trycloudflare.com",
   "llmState.unavailableRealMode": "Quản lý LLM chưa kết nối dịch vụ thật và hiện không khả dụng. Không nhập token hoặc cấu hình production tại đây.",
+  "llm.proxyHint": "Kết nối an toàn tới be-server-ai thông qua proxy ROLE_ADMIN của be-web-qbank. Trình duyệt không lưu X-Internal-Token.",
+  "llm.reloadNodes": "Tải lại trạng thái",
+  "llm.tokenSavedPlaceholder": "Đã lưu token trên server — nhập mới nếu muốn đổi",
+  "llmState.tokenSavedHint": "Token đã lưu trên server. Nhập token mới để kiểm tra hoặc thay thế.",
+  "llmState.nodeUnauthorized": "Kết nối được tới node nhưng token không đúng (401/403).",
+  "llmState.nodeModelMissing": "Node phản hồi và xác thực thành công nhưng chưa có model yêu cầu.",
   "llmState.httpsRequired": "URL phải bắt đầu bằng https://",
   "llmState.domainWarning": "Không phải địa chỉ trycloudflare.com, Server 2 có thể từ chối.",
   "llmState.checking": "Đang kiểm tra…",

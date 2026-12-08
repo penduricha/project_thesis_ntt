@@ -77,9 +77,24 @@ class PendingRecoveryTest {
         AiDispatcher dispatcher = new AiDispatcher(queue, mock(AiTaskProcessor.class), tasks,
                 cache, mock(NodePool.class), props, mock(StringRedisTemplate.class));
         dispatcher.expirePending();
-        verify(cache).putStatus("a", AiTaskType.NL_SEARCH, AiTaskStatus.FAILED, 1, "QUEUE_TIMEOUT");
+        verify(cache, never()).putStatus(anyString(), any(), any(), any(), any());
         verify(queue).publishDone("a", "failed");
         verify(queue, never()).publishDone(eq("b"), anyString());
+    }
+
+    @Test
+    void oldSweepSnapshotCannotPublishOrRequeueWhenConditionalUpdatesLose() {
+        AiTaskRepository tasks = mock(AiTaskRepository.class);
+        AiQueueService queue = mock(AiQueueService.class);
+        when(tasks.findStuckRunningIds(anyLong())).thenReturn(List.of("job"));
+        // Both guarded updates lose because a fresh claim/retry changed started_at.
+        when(tasks.requeueExpired(eq("job"), anyLong(), anyInt(), anyString(), anyString())).thenReturn(0);
+        when(tasks.failExpired(eq("job"), anyLong(), anyInt(), anyString(), anyString())).thenReturn(0);
+        AiDispatcher dispatcher = new AiDispatcher(queue, mock(AiTaskProcessor.class), tasks,
+                mock(AiCacheService.class), mock(NodePool.class), new AiProperties(), mock(StringRedisTemplate.class));
+        dispatcher.sweepStuck();
+        verify(queue, never()).push("job");
+        verify(queue, never()).publishDone(eq("job"), anyString());
     }
 
 }

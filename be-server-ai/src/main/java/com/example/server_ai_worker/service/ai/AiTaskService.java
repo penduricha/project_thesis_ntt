@@ -33,21 +33,10 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 
 /**
- * Tạo và truy vấn tác vụ AI (hỗ trợ chạy độc lập trên ntt_demo_llm và kiểm tra trạng thái).
+ * Tạo và truy vấn tác vụ AI cho hệ thống ngân hàng câu hỏi (MariaDB ER v4 + hàng đợi Redis).
  */
 @Service
 public class AiTaskService {
-
-    private static final List<String> BURST_NL_SAMPLES = List.of(
-            "Tìm câu hỏi môn Cơ sở dữ liệu mức độ khó đã kiểm tra sạch",
-            "Các câu hỏi Lập trình Java chủ đề Spring Boot & REST API",
-            "Câu hỏi TOEIC Part 5 về ngữ pháp mức trung bình",
-            "Tìm câu hỏi Mạng máy tính về giao thức HTTP tạo tháng này",
-            "Câu hỏi Trí tuệ nhân tạo về mô hình ngôn ngữ lớn chưa kiểm tra",
-            "Tìm câu có từ khóa Primary Key trong phần câu dẫn môn INT3202",
-            "Bộ câu hỏi chuẩn hóa dữ liệu 3NF mức độ dễ có lỗi cần sửa",
-            "Tìm câu hỏi Java OOP chưa được kiểm tra gần đây"
-    );
 
     private final AiTaskRepository tasks;
     private final AiSuggestionRepository suggestions;
@@ -91,28 +80,15 @@ public class AiTaskService {
         };
 
         String inputJson = buildAndValidateInputJson(type, req);
-        long createdBy = req.createdBy() != null ? req.createdBy() : props.getDemo().getCreatedBy();
+        if (req.createdBy() == null || req.createdBy() <= 0) {
+            throw new IllegalArgumentException("Thiếu createdBy (admin_id của người gửi yêu cầu).");
+        }
+        long createdBy = req.createdBy();
         String id = UUID.randomUUID().toString();
         AiTask entity = new AiTask(id, type, req.questionId(), req.questionRevisionId(), inputJson, createdBy);
         tasks.saveAndFlush(entity);
-        cache.putStatus(id, type, AiTaskStatus.PENDING, 1, null);
         queue.push(id);
         return TaskView.of(entity, json, List.of());
-    }
-
-    public List<String> submitBurst(int rawCount, String rawTaskType) {
-        int count = Math.max(1, Math.min(60, rawCount));
-        String type = (rawTaskType == null || rawTaskType.isBlank()) ? "nl_search" : rawTaskType.trim();
-        List<String> ids = new ArrayList<>(count);
-        for (int i = 0; i < count; i++) {
-            String q = BURST_NL_SAMPLES.get(i % BURST_NL_SAMPLES.size()) + " [mẫu #" + (i + 1) + "]";
-            TaskCreateRequest req = new TaskCreateRequest(
-                    type, null, null, null, null,
-                    null, null, null, null, null, null, null, null, null, null, null,
-                    q, null);
-            ids.add(submit(req).taskId());
-        }
-        return ids;
     }
 
     public Optional<TaskView> getTask(String taskId) {
@@ -125,21 +101,11 @@ public class AiTaskService {
     }
 
     public Optional<AiTaskStatusCache> getTaskStatusFast(String taskId) {
-        Optional<AiTaskStatusCache> cached = cache.getStatus(taskId);
-        if (cached.isPresent()) {
-            return cached;
-        }
-        return tasks.findById(taskId).map(t -> {
-            AiTaskStatusCache built = new AiTaskStatusCache(
-                    t.getTaskId(),
-                    t.getTaskType().getValue(),
-                    t.getStatus().getValue(),
-                    t.getAttemptCount(),
-                    t.getErrorCode(),
-                    System.currentTimeMillis());
-            cache.putStatus(t.getTaskId(), t.getTaskType(), t.getStatus(), t.getAttemptCount(), t.getErrorCode());
-            return built;
-        });
+        // Cache writes cannot be atomically ordered with MariaDB transitions.
+        // Never return a stale Redis state as the authority.
+        return tasks.findById(taskId).map(t -> new AiTaskStatusCache(
+                t.getTaskId(), t.getTaskType().getValue(), t.getStatus().getValue(),
+                t.getAttemptCount(), t.getErrorCode(), System.currentTimeMillis()));
     }
 
     public List<TaskView> recentTasks() {

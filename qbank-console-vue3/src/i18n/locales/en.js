@@ -714,6 +714,12 @@ export default {
   // LLM status and actions
   "llmState.invalidUrl": "Invalid URL. Example: https://example.trycloudflare.com",
   "llmState.unavailableRealMode": "LLM management is not connected to a real service and is unavailable. Do not enter production tokens or configuration here.",
+  "llm.proxyHint": "Connected securely to be-server-ai through the ROLE_ADMIN proxy in be-web-qbank. The browser never holds X-Internal-Token.",
+  "llm.reloadNodes": "Reload status",
+  "llm.tokenSavedPlaceholder": "Token saved on server — enter a new one to replace",
+  "llmState.tokenSavedHint": "Token is saved on the server. Enter a token to test or rotate it.",
+  "llmState.nodeUnauthorized": "Node is reachable, but the Bearer token was rejected (401/403).",
+  "llmState.nodeModelMissing": "Node is reachable and authorized, but the required model is not loaded.",
   "llmState.httpsRequired": "URL must start with https://",
   "llmState.domainWarning": "Not a trycloudflare.com address; Server 2 may reject it.",
   "llmState.checking": "Checking…",

@@ -63,8 +63,10 @@ try {
     S.lm[0].note = 'llmState.nodeHealthy'
     S.lm[0].latency = '0.6'
     const llmHtml = await renderToString(createSSRApp(LlmView).use(i18n))
-    assert.ok(llmHtml.includes(t('llmState.unavailableRealMode')), `${language}: real mode must not simulate a connection`)
+    assert.ok(llmHtml.includes(t('llm.proxyHint')), `${language}: real mode must explain server-side proxy`)
+    assert.ok(llmHtml.includes('id="slot0"'), `${language}: real mode should render node slots`)
     assert.ok(!llmHtml.includes('id="lm-jwt"'), `${language}: real mode must not ask for an internal token`)
+    assert.ok(!llmHtml.includes('id="lm-base"'), `${language}: real mode must not ask for direct worker URL`)
     assert.ok(!llmHtml.includes('llmState.'), `${language}: untranslated LLM key`)
     S.lm[0].note = ''
     let response = null

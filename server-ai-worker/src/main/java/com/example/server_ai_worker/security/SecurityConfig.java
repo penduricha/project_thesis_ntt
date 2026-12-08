@@ -36,6 +36,7 @@ public class SecurityConfig {
                                                    AiProperties props) throws Exception {
         // CSRF bị tắt vì API stateless dùng header X-Internal-Token (server-to-server),
         // không dùng cookie/session. Nếu sau này thêm endpoint dùng cookie, phải bật lại CSRF.
+        http
                 .csrf(AbstractHttpConfigurer::disable)
                 .cors(Customizer.withDefaults())
                 .httpBasic(AbstractHttpConfigurer::disable)

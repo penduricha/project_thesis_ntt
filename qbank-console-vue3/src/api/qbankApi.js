@@ -1,4 +1,4 @@
-// Lớp gọi API ngân hàng câu hỏi của Spring Boot (be-web-admin).
+// Lớp gọi API ngân hàng câu hỏi của Spring Boot (be-web-qbank).
 // API_BASE = {host}:{port}/api/web  (context-path /api + prefix /web), nên mọi đường dẫn ở đây
 // phải đi qua ADMIN = '/admin' để khớp @RequestMapping("/web/admin/...") của backend.
 //   vd: GET {API_BASE}/admin/questions -> http://localhost:8080/api/web/admin/questions
@@ -125,6 +125,24 @@ export const qbankApi = {
   },
   async decideSuggestion(suggestionId, body) {
     const { data } = await client().post(url(`/ai/suggestions/${suggestionId}/decision`), body)
+    return data
+  },
+
+  // ---------- Quản lý node Colab (chỉ ROLE_ADMIN, proxy sang be-server-ai) ----------
+  async aiNodes(options = {}) {
+    const { data } = await client().get(url('/ai/nodes'), options)
+    return data
+  },
+  async upsertAiNode(name, body) {
+    const { data } = await client().put(url(`/ai/nodes/${encodeURIComponent(name)}`), body)
+    return data
+  },
+  async removeAiNode(name) {
+    const { data } = await client().delete(url(`/ai/nodes/${encodeURIComponent(name)}`))
+    return data
+  },
+  async checkAiNode(body) {
+    const { data } = await client().post(url('/ai/nodes/check'), body, { timeout: 25000 })
     return data
   },
 

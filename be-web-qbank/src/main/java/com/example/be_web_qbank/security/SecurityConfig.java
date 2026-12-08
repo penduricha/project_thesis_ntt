@@ -80,6 +80,9 @@ public class SecurityConfig {
                         // Assignment administration is never exposed to lecturers.
                         .requestMatchers("/web/admin/subject-assignments", "/web/admin/subject-assignments/**")
                                 .hasRole("ADMIN")
+                        // AI worker node administration (Colab URLs/tokens) is never exposed to lecturers.
+                        .requestMatchers("/web/admin/ai/nodes", "/web/admin/ai/nodes/**")
+                                .hasRole("ADMIN")
                         // Temporary fail-closed barrier: subject scoping is WIP and has not been
                         // validated with Spring/JPA, Redis and MariaDB integration/concurrency tests.
                         // Do not enable lecturers until the full authorization audit passes.

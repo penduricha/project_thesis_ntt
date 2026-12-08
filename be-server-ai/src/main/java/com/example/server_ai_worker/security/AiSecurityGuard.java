@@ -32,7 +32,7 @@ public class AiSecurityGuard {
             throw new IllegalStateException("AI_INTERNAL_TOKEN phải dài ít nhất 16 ký tự.");
         }
         if (token.isEmpty()) {
-            throw new IllegalStateException("Phải cấu hình AI_INTERNAL_TOKEN cho server-ai-worker ở TẤT CẢ môi trường, bao gồm dev/test/local.");
+            throw new IllegalStateException("Phải cấu hình AI_INTERNAL_TOKEN cho be-server-ai ở TẤT CẢ môi trường, bao gồm dev/test/local.");
         }
         if (props.getSecurity().getJwtSecret() != null && !props.getSecurity().getJwtSecret().isBlank()) {
             log.warn("JWT người dùng không còn được worker chấp nhận; chỉ dùng kết nối server-to-server.");

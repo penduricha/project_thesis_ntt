@@ -714,6 +714,12 @@ export default {
   // LLM status and actions
   "llmState.invalidUrl": "URL 格式无效。例如：https://example.trycloudflare.com",
   "llmState.unavailableRealMode": "LLM 管理尚未连接真实服务，目前不可用。请勿在此输入生产环境令牌或配置。",
+  "llm.proxyHint": "通过 be-web-qbank 的 ROLE_ADMIN 代理安全连接 be-server-ai。浏览器不会保存 X-Internal-Token。",
+  "llm.reloadNodes": "重新加载状态",
+  "llm.tokenSavedPlaceholder": "令牌已保存在服务器 — 如需更换请输入新令牌",
+  "llmState.tokenSavedHint": "令牌已保存在服务器。如需测试连接或更换，请输入新令牌。",
+  "llmState.nodeUnauthorized": "可访问节点，但令牌被拒绝 (401/403)。",
+  "llmState.nodeModelMissing": "节点已通过认证，但尚未加载所需模型。",
   "llmState.httpsRequired": "URL 必须以 https:// 开头",
   "llmState.domainWarning": "地址不属于 trycloudflare.com，服务器 2 可能会拒绝。",
   "llmState.checking": "正在检查…",

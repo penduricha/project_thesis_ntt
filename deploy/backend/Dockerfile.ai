@@ -1,8 +1,9 @@
 # =============================================================================
-#  server-ai-worker — Spring Boot, JDK 17
+#  be-server-ai — Spring Boot, JDK 17 (AI Worker tích hợp cho qbank-console)
 # =============================================================================
-#  Cấu trúc giống Dockerfile.be nhưng dùng JDK 17 vì build.gradle của worker
-#  khai sourceCompatibility = 17 (khác be-web-admin dùng 21).
+#  Build từ thư mục be-server-ai/ (đã tách khỏi module demo server-ai-worker/).
+#  Dùng JDK 17 vì build.gradle của worker khai sourceCompatibility = 17
+#  (khác be-web-qbank dùng 21).
 #  Dùng JDK 17 cho cả build và runtime để không có bất ngờ về bytecode.
 # =============================================================================
 
@@ -13,13 +14,13 @@ FROM gradle:8.10-jdk17 AS build
 
 WORKDIR /build
 
-# Worker dùng Groovy DSL (.gradle), khác be-web-admin dùng Kotlin DSL.
-COPY server-ai-worker/settings.gradle server-ai-worker/build.gradle /build/
+# Worker dùng Groovy DSL (.gradle), khác be-web-qbank dùng Kotlin DSL.
+COPY be-server-ai/settings.gradle be-server-ai/build.gradle /build/
 
 # Tải dependency trước để tận dụng layer cache.
 RUN gradle dependencies --no-daemon --console=plain -q || true
 
-COPY server-ai-worker/src /build/src
+COPY be-server-ai/src /build/src
 
 RUN gradle bootJar --no-daemon --console=plain -x test
 

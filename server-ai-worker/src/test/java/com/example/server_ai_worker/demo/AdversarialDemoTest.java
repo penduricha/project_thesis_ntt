@@ -34,7 +34,7 @@ class AdversarialDemoTest {
         var runs = mock(DemoEvalRunRepository.class);
         var items = mock(DemoEvalItemRepository.class);
         var seeder = mock(DemoQuestionSeeder.class);
-        var controller = new DemoEvalController(questions, runs, items, seeder, mock(DemoEvalService.class));
+        var controller = new DemoEvalController(questions, runs, items, seeder, mock(DemoEvalService.class), new AiProperties());
         when(runs.countRunning()).thenReturn(1L, 0L);
         assertEquals(HttpStatus.CONFLICT, controller.seedAdversarial().getStatusCode());
         verify(seeder, never()).addAdversarial();

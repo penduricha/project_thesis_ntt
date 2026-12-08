@@ -73,14 +73,23 @@ jobs:
         with:
           distribution: temurin
           java-version: '17'
-      - name: Validate synthetic AI stress dataset
+      - name: Production AI worker unit tests (be-server-ai)
+        working-directory: be-server-ai
+        run: |
+          if ! bash gradlew test --no-daemon > "$RUNNER_TEMP/be-ai-tests.log" 2>&1; then
+            python3 ../deploy/tests/annotate_junit_failures.py build/test-results/test
+            grep -Ei "could not|failed|status code|failure|what went wrong|repository|requires|error:" "$RUNNER_TEMP/be-ai-tests.log" | tail -n 12 | while IFS= read -r line; do echo "::error::$line"; done || true
+            exit 1
+          fi
+          tail -n 12 "$RUNNER_TEMP/be-ai-tests.log"
+      - name: Validate synthetic AI stress dataset (demo)
         run: python3 server-ai-worker/tools/test_adversarial_demo.py
-      - name: AI unit tests
+      - name: Demo Colab AI worker unit tests (server-ai-worker)
         working-directory: server-ai-worker
         run: |
           if ! bash gradlew test --no-daemon > "$RUNNER_TEMP/ai-tests.log" 2>&1; then
             python3 ../deploy/tests/annotate_junit_failures.py build/test-results/test
-            grep -Ei "could not|failed|status code|failure|what went wrong|repository|requires" "$RUNNER_TEMP/ai-tests.log" | tail -n 7 | while IFS= read -r line; do echo "::error::$line"; done || true
+            grep -Ei "could not|failed|status code|failure|what went wrong|repository|requires|error:" "$RUNNER_TEMP/ai-tests.log" | tail -n 12 | while IFS= read -r line; do echo "::error::$line"; done || true
             exit 1
           fi
           tail -n 12 "$RUNNER_TEMP/ai-tests.log"
@@ -96,7 +105,7 @@ jobs:
       - name: Backend security and authorization tests
         working-directory: be-web-admin
         run: |
-          if ! bash gradlew test --no-daemon --tests '*AiWorkerClientRedactionTest' --tests '*RequestLimitTest' --tests '*WebClientRolloutTest' --tests '*MobileLoginStatusTest' --tests '*AdminJwtTokenProviderTest' --tests '*ImportTimeBudgetTest' --tests '*QuestionImportServiceTest' --tests '*TopicUpdateTest' --tests 'com.example.be_web_admin.security.*' --tests '*SubjectAssignmentAuthorizationTest' --tests '*SubjectScopeTest' --tests '*ScopedEndpointsTest' --tests '*TwoFaClientSeparationTest' > "$RUNNER_TEMP/backend-tests.log" 2>&1; then
+          if ! bash gradlew test --no-daemon --tests '*AiWorkerClientRedactionTest' --tests '*RequestLimitTest' --tests '*WebClientRolloutTest' --tests '*MobileLoginStatusTest' --tests '*AdminJwtTokenProviderTest' --tests '*ImportTimeBudgetTest' --tests '*QuestionImportServiceTest' --tests '*TopicUpdateTest' --tests 'com.example.be_web_admin.security.*' --tests '*SubjectAssignmentAuthorizationTest' --tests '*AiNodeControllerAuthorizationTest' --tests '*SubjectScopeTest' --tests '*ScopedEndpointsTest' --tests '*TwoFaClientSeparationTest' > "$RUNNER_TEMP/backend-tests.log" 2>&1; then
             python3 ../deploy/tests/annotate_junit_failures.py build/test-results/test
             grep -Ei "could not|failed|status code|failure|what went wrong|repository|requires|error:" "$RUNNER_TEMP/backend-tests.log" | tail -n 12 | while IFS= read -r line; do echo "::error::$line"; done || true
             exit 1

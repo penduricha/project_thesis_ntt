@@ -714,6 +714,12 @@ export default {
   // LLM status and actions
   "llmState.invalidUrl": "URL の形式が正しくありません。例：https://example.trycloudflare.com",
   "llmState.unavailableRealMode": "LLM 管理は実サービスに接続されていないため利用できません。本番用トークンや設定を入力しないでください。",
+  "llm.proxyHint": "be-web-qbank の ROLE_ADMIN プロキシ経由で be-server-ai に安全に接続します。ブラウザは X-Internal-Token を保持しません。",
+  "llm.reloadNodes": "状態を再読み込み",
+  "llm.tokenSavedPlaceholder": "サーバーに保存済み — 変更する場合のみ入力",
+  "llmState.tokenSavedHint": "トークンはサーバーに保存されています。検証または更新する場合のみ入力してください。",
+  "llmState.nodeUnauthorized": "ノードに到達できましたが、トークンが拒否されました (401/403)。",
+  "llmState.nodeModelMissing": "ノードは認証済みですが、必要なモデルが読み込まれていません。",
   "llmState.httpsRequired": "URL は https:// で始めてください",
   "llmState.domainWarning": "trycloudflare.com のアドレスではないため、サーバー 2 が拒否する可能性があります。",
   "llmState.checking": "確認中…",

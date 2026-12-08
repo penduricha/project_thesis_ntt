@@ -1,4 +1,8 @@
-# server-ai-worker (Server 2 – Java Spring Boot AI Worker)
+# server-ai-worker (Demo độc lập — Kết nối Colab với local chạy LLM)
+
+> **Phân tách vai trò hai module (Phương án 1):**
+> - **`server-ai-worker/`** *(module này)*: project Spring Boot **DEMO độc lập** kết nối Google Colab ↔ local chạy LLM, đi kèm trang `/api/node-colab.html`, `/api/demo-eval.html`, `code-py.txt` và bộ đánh giá tổng hợp (1.000 + 2.000 câu) trên CSDL cô lập `ntt_demo_llm`.
+> - **`be-server-ai/`**: project Spring Boot **tích hợp chính thức** (MariaDB `ntt_university` + Redis DB 2, đã gỡ phần demo `ntt_demo_*`) được Docker Compose build và nối vào `be-web-qbank` / `qbank-console-vue3`.
 
 Module worker AI độc lập được xây dựng sạch sẽ từ `server-ai-demo`, giữ tương thích test trực tiếp trên MariaDB `ntt_demo_llm` (`ddl-auto: update`), đồng thời nâng cấp toàn diện pipeline AI, độ tin cậy, kiểm soát ảo giác và chuẩn hóa dữ liệu theo ER v4.
 

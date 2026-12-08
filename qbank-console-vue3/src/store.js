@@ -22,7 +22,7 @@ export const COURSES = reactive(RAW_COURSES)
 const LM0 = [['https://node1.example.invalid', 'demo-token-not-a-secret', 18.4], ['https://node2.example.invalid', 'demo-token-not-a-secret', 17.1], ['https://node3.example.invalid', 'demo-token-not-a-secret', 16.8]]
 function lmInit() {
   return Array.from({ length: 5 }, (_, i) => {
-    const d = DEMO_MODE ? LM0[i] : null, c = { url: d?.[0] || '', tok: d?.[1] || '', tps: d?.[2] || 0, en: !!d, ok: null, busy: false, note: '', nk: '' }
+    const d = DEMO_MODE ? LM0[i] : null, c = { url: d?.[0] || '', tok: d?.[1] || '', hasToken: !!d, tps: d?.[2] || 0, en: !!d, ok: null, busy: false, note: '', noteText: '', nk: '', status: '' }
     c.sv = { url: c.url, tok: c.tok, en: c.en }; return c
   })
 }

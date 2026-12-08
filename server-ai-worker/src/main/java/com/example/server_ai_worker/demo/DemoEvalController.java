@@ -13,8 +13,11 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.server.ResponseStatusException;
 import jakarta.servlet.http.HttpServletRequest;
 
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -51,11 +54,16 @@ public class DemoEvalController {
     private void requireInternalToken(HttpServletRequest request) {
         String configured = internalToken == null ? "" : internalToken.trim();
         if (configured.isEmpty()) {
-            throw new IllegalStateException("AI_INTERNAL_TOKEN chưa được cấu hình");
+            throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE,
+                    "AI_INTERNAL_TOKEN chưa được cấu hình");
         }
         String provided = request.getHeader("X-Internal-Token");
-        if (provided == null || !provided.trim().equals(configured)) {
-            throw new IllegalStateException("X-Internal-Token không hợp lệ hoặc thiếu");
+        String normalized = provided == null ? "" : provided.trim();
+        if (normalized.isEmpty() || !MessageDigest.isEqual(
+                normalized.getBytes(StandardCharsets.UTF_8),
+                configured.getBytes(StandardCharsets.UTF_8))) {
+            throw new ResponseStatusException(HttpStatus.UNAUTHORIZED,
+                    "X-Internal-Token không hợp lệ hoặc thiếu");
         }
     }
 

@@ -25,7 +25,7 @@ class QbankAdminBarrierHttpTest {
     @RestController
     static class GuardController {
         @RequestMapping({"/web/admin/questions/42", "/web/admin/questions/42/revisions",
-                "/web/admin/ai/jobs/other", "/web/admin/catalog/subjects/42",
+                "/web/admin/ai/jobs/other", "/web/admin/ai/nodes", "/web/admin/catalog/subjects/42",
                 "/web/admin/dashboard/summary", "/web/admin/subject-assignments/42"})
         String endpoint() { return "guard passed"; }
     }
@@ -47,6 +47,7 @@ class QbankAdminBarrierHttpTest {
         mvc.perform(put("/web/admin/questions/42")).andExpect(status().isForbidden());
         mvc.perform(delete("/web/admin/questions/42")).andExpect(status().isForbidden());
         mvc.perform(get("/web/admin/ai/jobs/other")).andExpect(status().isForbidden());
+        mvc.perform(get("/web/admin/ai/nodes")).andExpect(status().isForbidden());
         mvc.perform(get("/web/admin/catalog/subjects/42")).andExpect(status().isForbidden());
         mvc.perform(get("/web/admin/dashboard/summary")).andExpect(status().isForbidden());
         mvc.perform(post("/web/admin/subject-assignments/42")).andExpect(status().isForbidden());
@@ -57,6 +58,7 @@ class QbankAdminBarrierHttpTest {
         mvc.perform(get("/web/admin/questions/42")).andExpect(status().isOk());
         mvc.perform(put("/web/admin/questions/42")).andExpect(status().isOk());
         mvc.perform(get("/web/admin/ai/jobs/other")).andExpect(status().isOk());
+        mvc.perform(get("/web/admin/ai/nodes")).andExpect(status().isOk());
         mvc.perform(get("/web/admin/catalog/subjects/42")).andExpect(status().isOk());
         mvc.perform(get("/web/admin/dashboard/summary")).andExpect(status().isOk());
         mvc.perform(post("/web/admin/subject-assignments/42")).andExpect(status().isOk());

@@ -714,6 +714,12 @@ export default {
   // LLM status and actions
   "llmState.invalidUrl": "URL 형식이 올바르지 않습니다. 예: https://example.trycloudflare.com",
   "llmState.unavailableRealMode": "LLM 관리는 실제 서비스에 연결되지 않아 사용할 수 없습니다. 운영 토큰이나 설정을 여기에 입력하지 마세요.",
+  "llm.proxyHint": "be-web-qbank의 ROLE_ADMIN 프록시를 통해 be-server-ai에 안전하게 연결됩니다. 브라우저는 X-Internal-Token을 보관하지 않습니다.",
+  "llm.reloadNodes": "상태 새로 고침",
+  "llm.tokenSavedPlaceholder": "서버에 토큰 저장됨 — 변경 시 새 토큰 입력",
+  "llmState.tokenSavedHint": "토큰이 서버에 저장되어 있습니다. 테스트하거나 교체하려면 새 토큰을 입력하세요.",
+  "llmState.nodeUnauthorized": "노드에 연결되었지만 토큰이 거부되었습니다 (401/403).",
+  "llmState.nodeModelMissing": "노드 인증은 성공했지만 필요한 모델이 로드되지 않았습니다.",
   "llmState.httpsRequired": "URL은 https://로 시작해야 합니다",
   "llmState.domainWarning": "trycloudflare.com 주소가 아니므로 서버 2에서 거부할 수 있습니다.",
   "llmState.checking": "확인 중…",

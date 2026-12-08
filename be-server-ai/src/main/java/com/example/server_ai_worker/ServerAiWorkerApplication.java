@@ -10,23 +10,21 @@ import org.springframework.boot.autoconfigure.domain.EntityScan;
 import org.springframework.data.jpa.repository.config.EnableJpaRepositories;
 
 /**
- * Điểm khởi động server-ai-worker (Server 2). Đọc file .env ở thư mục chạy vào thuộc tính hệ thống
- * để application.yml dùng được ${IP_ADDRESS}, ${REDIS_PORT}, ${MARIADB_DBS}...
+ * Điểm khởi động be-server-ai (Server 2 — AI Worker tích hợp MariaDB + Redis cho qbank-console).
+ * Đọc file .env ở thư mục chạy vào thuộc tính hệ thống để application.yml dùng được
+ * ${IP_ADDRESS}, ${REDIS_PORT}, ${MARIADB_DBS}...
  *
  * <p>Redis cache/state dùng StringRedisTemplate trực tiếp (tránh tạo Set keyspace thừa từ @RedisHash).
+ * Phần demo đánh giá độc lập nằm ở module {@code server-ai-worker}.</p>
  */
 @SpringBootApplication
 @EnableJpaRepositories(basePackages = {
-        "com.example.server_ai_worker.repository.jpa",
-        "com.example.server_ai_worker.demo"
+        "com.example.server_ai_worker.repository.jpa"
 })
 @EntityScan(basePackages = {
-        "com.example.server_ai_worker.model.jpa",
-        "com.example.server_ai_worker.demo"
+        "com.example.server_ai_worker.model.jpa"
 })
 public class ServerAiWorkerApplication {
-    //http://localhost:8082/api/node-colab.html
-    //http://localhost:8082/api/demo-eval.html
     public static void main(String[] args) {
         String envDir = Files.isRegularFile(Path.of(".env"))
                 ? "./"

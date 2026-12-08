@@ -21,8 +21,8 @@ NGINX phục vụ **đồng thời 4 project**:
 |---|---|---|---|
 | `qbank-console-vue3` | Console quản trị chính (Vue 3) | **5176** | tĩnh |
 | `fe_web_admin` | Giao diện quản trị cũ (Vue 3) | **8085** | tĩnh |
-| `be-web-admin` | Backend Spring Boot 3 (JDK 21) | *(qua NGINX 8085)* | 8080 |
-| `server-ai-worker` | Worker AI (Spring Boot, JDK 17) | **8086** | 8082 |
+| `be-web-qbank` | Backend Spring Boot 3 (JDK 21) | *(qua NGINX 8085)* | 8080 |
+| `be-server-ai` | Worker AI tích hợp (Spring Boot, JDK 17; tách khỏi demo `server-ai-worker`) | *(nội bộ, không publish)* | 8082 |
 | `php_moodle_503` | Moodle 5.3 (PHP 8.3) | **8001** | 9000 (FastCGI) |
 | MariaDB | CSDL dùng chung | **3308** | 3306 |
 | Redis | Cache / khoá 2FA / hàng đợi | **6381** | 6379 |
@@ -85,8 +85,8 @@ Redis có 16 db đánh số `0`–`15`, dùng như các namespace riêng biệt:
 
 | DB | Dùng bởi | Nội dung |
 |---|---|---|
-| **1** | be-web-admin | cache, khoá chờ xác nhận 2FA |
-| **2** | server-ai-worker | hàng đợi tác vụ AI |
+| **1** | be-web-qbank | cache, khoá chờ xác nhận 2FA |
+| **2** | be-server-ai | hàng đợi tác vụ AI |
 
 Cần tách vì hai ứng dụng dùng **cùng một Redis** — nếu chung db, chúng sẽ ghi
 đè key của nhau và lỗi rất khó tìm (một bên `FLUSHDB` là xoá sạch dữ liệu bên kia).
@@ -201,8 +201,8 @@ deploy/
 │       ├── proxy-common.conf   # header X-Forwarded-* dùng chung
 │       └── security-headers.conf
 ├── backend/
-│   ├── Dockerfile.be           # be-web-admin (JDK 21)
-│   └── Dockerfile.ai           # server-ai-worker (JDK 17)
+│   ├── Dockerfile.be           # be-web-qbank (JDK 21)
+│   └── Dockerfile.ai           # be-server-ai (JDK 17)
 ├── moodle/
 │   └── Dockerfile              # PHP-FPM 8.3 + extension
 └── mysql-init/
@@ -235,8 +235,11 @@ be_web_admin    moodle_php      (2 SPA tĩnh, cùng image NGINX)
 `ports:` nên không thể truy cập từ ngoài máy chủ. Kể cả khi backend bị khai
 thác, kẻ tấn công vẫn không có đường vào CSDL.
 
-`ai_worker` cố ý **không** nằm trong mạng `edge`: nó chỉ dùng internal-token
-(không xác thực người dùng), nếu lộ ra ngoài là ai cũng gọi được AI của đồ án.
+`ai_worker` (`be-server-ai`) cố ý **không** nằm trong mạng `edge`: nó chỉ dùng internal-token
+(không xác thực người dùng), nếu lộ ra ngoài là ai cũng gọi được AI của đồ án. Mạng riêng
+`ai_egress` cho phép `ai_worker` gọi outbound HTTPS tới Google Colab (`*.trycloudflare.com`)
+mà vẫn cách ly hoàn toàn khỏi `nginx`. Quản trị viên cấu hình node Colab trực tiếp trong
+`qbank-console-vue3` qua proxy `ROLE_ADMIN` của `be-web-qbank` (`/api/web/admin/ai/nodes/**`).
 
 ---
 
