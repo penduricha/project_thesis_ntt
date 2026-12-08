@@ -9,13 +9,13 @@
 -- ============================================================================================
 
 -- --------------------------------------------------------------------------------------------
--- 1. Server 1 (be-web-admin): toàn quyền DML trên schema
+-- 1. Server 1 (be-web-qbank): toàn quyền DML trên schema
 -- --------------------------------------------------------------------------------------------
 CREATE USER IF NOT EXISTS 'ntt_s1'@'%' IDENTIFIED BY 'CHANGE_ME_S1_PASSWORD';
 GRANT SELECT, INSERT, UPDATE, DELETE ON ntt.* TO 'ntt_s1'@'%';
 
 -- Lưu ý: KHÔNG cấp CREATE/ALTER/DROP. Schema chỉ được thay đổi bằng script trong
--- be-web-admin/sql/ chạy bởi tài khoản quản trị, không phải tài khoản ứng dụng.
+-- be-web-qbank/sql/ chạy bởi tài khoản quản trị, không phải tài khoản ứng dụng.
 -- Nhờ vậy spring.jpa.hibernate.ddl-auto = update sẽ THẤT BẠI (đúng ý muốn) và buộc phải
 -- chuyển sang none/validate.
 

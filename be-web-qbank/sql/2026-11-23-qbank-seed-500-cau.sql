@@ -5,7 +5,7 @@
 -- Dùng khi muốn nạp dữ liệu mà KHÔNG chạy Spring Boot (hoặc chạy lại cho sạch).
 --
 -- CÁCH DÙNG
---   mysql -u root -p <ten_database> < be-web-admin/sql/2026-11-23-qbank-seed-500-cau.sql
+--   mysql -u root -p <ten_database> < be-web-qbank/sql/2026-11-23-qbank-seed-500-cau.sql
 --
 -- AN TOÀN
 --   * Idempotent: mỗi môn dùng subject_code cố định + INSERT IGNORE, chạy lại không nhân đôi.
@@ -13,7 +13,7 @@
 --   * content_hash tính đúng chuẩn QuestionContentHasher (NFC + trim + gộp khoảng trắng,
 --     phân tách bằng 0x01, SHA-256 hex) nên khớp với câu tạo qua API.
 --
--- ĐIỀU KIỆN: đã chạy be-web-admin/sql/2026-11-19-02-business-tables.sql (có ntt_subjects,
+-- ĐIỀU KIỆN: đã chạy be-web-qbank/sql/2026-11-19-02-business-tables.sql (có ntt_subjects,
 -- ntt_topics, ntt_questions, ntt_question_revisions).
 -- =====================================================================================
 

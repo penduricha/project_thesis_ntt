@@ -31,10 +31,10 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  */
 class EnumDbValueTest {
 
-    /** Chạy từ thư mục be-web-admin (Gradle) hoặc từ gốc repo (IDE) đều tìm được. */
+    /** Chạy từ thư mục be-web-qbank (Gradle) hoặc từ gốc repo (IDE) đều tìm được. */
     private static final Path ENUMS_ROOT = Stream.of(
                     Path.of("src/main/java/com/example/be_web_admin/enums"),
-                    Path.of("be-web-admin/src/main/java/com/example/be_web_admin/enums"))
+                    Path.of("be-web-qbank/src/main/java/com/example/be_web_admin/enums"))
             .filter(Files::isDirectory)
             .findFirst()
             .orElseThrow(() -> new IllegalStateException("Không tìm thấy thư mục enums"));

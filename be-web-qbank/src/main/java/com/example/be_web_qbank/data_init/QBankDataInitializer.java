@@ -61,7 +61,7 @@ import java.util.List;
  *
  * <h2>Cách bật</h2>
  * <pre>
- *   # be-web-admin/.env
+ *   # be-web-qbank/.env
  *   APP_SEED_ENABLED=true
  *   APP_SEED_DEFAULT_PASSWORD=MatKhau123@
  * </pre>
@@ -126,7 +126,7 @@ public class QBankDataInitializer {
         }
         if (!seedEnabled) {
             log.warn("QbankDataInitializer: ntt_subjects đang rỗng nhưng APP_SEED_ENABLED=false. "
-                    + "Đặt APP_SEED_ENABLED=true trong be-web-admin/.env để đổ 5 môn × 3 chương × 100 câu.");
+                    + "Đặt APP_SEED_ENABLED=true trong be-web-qbank/.env để đổ 5 môn × 3 chương × 100 câu.");
             return;
         }
 

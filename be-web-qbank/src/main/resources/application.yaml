@@ -67,14 +67,14 @@ spring:
   config:
     import:
       - "optional:file:.env[.properties]"
-      - "optional:file:be-web-admin/.env[.properties]"
+      - "optional:file:be-web-qbank/.env[.properties]"
   #  rabbitmq:
   #    host: localhost
   #    port: 5672
   #    username: admin
   #    password: StrongPass!123
 
-  # Nên giữ tên trùng với project (be-web-admin) để log/monitoring dễ đọc.
+  # Nên giữ tên trùng với project (be-web-qbank) để log/monitoring dễ đọc.
   application:
     name: be-web-qbank
 

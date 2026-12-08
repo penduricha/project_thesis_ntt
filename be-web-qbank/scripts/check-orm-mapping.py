@@ -8,7 +8,7 @@
   4. Cột ENUM: tập giá trị trong columnDefinition phải trùng tập giá trị của DDL.
   5. columnDefinition cho text/json/char/datetime(6)/tinyint/bit(1)/decimal phải khớp DDL.
 
-Dùng: python3 be-web-admin/scripts/check-orm-mapping.py   (exit 1 nếu có lỗi)
+Dùng: python3 be-web-qbank/scripts/check-orm-mapping.py   (exit 1 nếu có lỗi)
 """
 from __future__ import annotations
 
@@ -16,7 +16,7 @@ import re
 import sys
 from pathlib import Path
 
-ROOT = Path(__file__).resolve().parents[1]           # be-web-admin/
+ROOT = Path(__file__).resolve().parents[1]           # be-web-qbank/
 SQL_DIR = ROOT / "sql"
 ENTITY_DIRS = [ROOT / "src/main/java/com/example/be_web_admin/model/jpa" / d
                for d in ("qbank", "ai", "moodle", "eval")]
