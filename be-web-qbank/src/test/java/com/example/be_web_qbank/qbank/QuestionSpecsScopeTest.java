@@ -41,7 +41,8 @@ class QuestionSpecsScopeTest {
         when(cb.equal(subject, 10L)).thenReturn(requested);
         QuestionSpecs.filter(10L, null, null, null, null, List.of(10L, 12L)).toPredicate(root, query, cb);
         verify(subject).in(List.of(10L, 12L));
-        verify(cb).and(allowed, requested);
+        // Truyền mảng rõ ràng để Java gọi overload CriteriaBuilder.and(Predicate...) thay vì and(Expression, Expression).
+        verify(cb).and(new Predicate[]{allowed, requested});
     }
 
     @SuppressWarnings("unchecked")

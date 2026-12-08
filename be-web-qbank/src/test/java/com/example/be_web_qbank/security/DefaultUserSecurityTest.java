@@ -32,8 +32,14 @@ class DefaultUserSecurityTest {
         SpringBootApplication configuration = BeWebQBankApplication.class.getAnnotation(SpringBootApplication.class);
         assertNotNull(configuration);
         assertArrayEquals(new Class<?>[]{UserDetailsServiceAutoConfiguration.class}, configuration.exclude());
+        // RepositoryRestMvcAutoConfiguration nằm trong spring-boot-autoconfigure nên luôn có mặt;
+        // kiểm tra trực tiếp class của spring-data-rest-core / spring-data-rest-webmvc & spring-rabbit.
         assertThrows(ClassNotFoundException.class, () -> Class.forName(
-                "org.springframework.boot.autoconfigure.data.rest.RepositoryRestMvcAutoConfiguration"));
+                "org.springframework.data.rest.webmvc.config.RepositoryRestMvcConfiguration"));
+        assertThrows(ClassNotFoundException.class, () -> Class.forName(
+                "org.springframework.data.rest.core.annotation.RepositoryRestResource"));
+        assertThrows(ClassNotFoundException.class, () -> Class.forName(
+                "org.springframework.amqp.rabbit.core.RabbitTemplate"));
     }
 
     @Test

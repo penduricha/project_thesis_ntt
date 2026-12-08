@@ -80,7 +80,7 @@ class EnumDbValueTest {
         assertEquals("enum('E1','E2','E3','E4','E5','E6','E7','E8')", scenario.getField("SQL_TYPE").get(null));
 
         Class<?> numbering = Class.forName("com.example.be_web_qbank.enums.moodle.AnswerNumberingD");
-        assertEquals("enum('none','abc','ABCD','123')", numbering.getField("SQL_TYPE").get(null));
+        assertEquals("enum('none','abc','ABCD','123','iii','IIII')", numbering.getField("SQL_TYPE").get(null));
     }
 
     private static List<Class<?>> loadEnums() throws Exception {
