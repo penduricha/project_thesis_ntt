@@ -47,10 +47,13 @@ $ntt-shell: "body.uses-drawers:has(#page.drawers) #page-wrapper";
     }
 
     // `margin: 0 auto !important` của Boost nên ở đây cũng phải !important.
+    // padding-inline 15px: nội dung bên dưới (breadcrumb, nút, khối thông tin...) nằm trong khung có lề 15px còn đầu trang hoạt động
+    // thì không, nên khung mô tả (.activity-details, ví dụ "Part 5 TOEIC") lòi ra 15px mỗi bên và dài hơn mọi thứ phía dưới.
     .path-mod .activity-header {
         max-width: none;
         margin-left: 0 !important; // stylelint-disable-line declaration-no-important
         margin-right: 0 !important; // stylelint-disable-line declaration-no-important
+        padding-inline: 15px;
     }
 }
 
