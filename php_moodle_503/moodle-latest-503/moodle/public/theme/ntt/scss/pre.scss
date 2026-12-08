@@ -157,3 +157,8 @@ $table-th-font-weight: 700 !default;
 
 // Thanh trên cùng cao 60px như Boost (thiết kế 56-60px).
 $navbar-height: 60px !default;
+
+// Drawer phải (khối Lịch, Quiz navigation...). Boost mặc định 315px: lịch tháng chỉ còn mỗi cột ~37px, chữ "Wed" (đậm, 16px)
+// rộng ~36.5px nên chỉ cần lệch font một chút là rớt thành "We / d". 345px cho mỗi cột ~41px, dư hơn 4px. Biến này dùng chung cho
+// độ rộng drawer, lề trang khi mở drawer và vị trí các nút nổi, nên mọi thứ tự co theo.
+$drawer-right-width: 345px !default;

@@ -141,29 +141,7 @@
         }
     }
 
-    // Span vẫn nhận click từ core/form-autocomplete; glyph tam giác chỉ được thay bằng icon chevron.
-    .form-autocomplete-downarrow {
-        top: 0;
-        right: 0;
-        display: flex;
-        align-items: center;
-        justify-content: center;
-        width: 2.5rem;
-        height: 100%;
-        font-size: 0;
-
-        &::after {
-            display: block;
-            width: 1rem;
-            height: 1rem;
-            background: var(--ntt-filter-chevron) center / 1rem .75rem no-repeat;
-            content: "";
-        }
-
-        .loading-icon {
-            font-size: 1rem;
-        }
-    }
+    // Mũi tên ▼ của ô chọn (span nhận click của core/form-autocomplete) được thay bằng chevron ở _arrows.scss, dùng chung mọi biểu mẫu.
 
     .form-autocomplete-suggestions {
         max-width: min(24rem, calc(100vw - 2rem));

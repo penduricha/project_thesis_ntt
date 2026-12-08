@@ -54,6 +54,15 @@ $THEME->addblockposition = BLOCK_ADDBLOCK_POSITION_FLATNAV;
 $THEME->iconsystem = \core\output\icon_system::FONTAWESOME;
 $THEME->haseditswitch = true;
 $THEME->usescourseindex = true;
+// Mũi tên chữ dùng chung của Moodle ($OUTPUT->larrow()/rarrow()/uarrow()/darrow()). Mặc định lõi dùng tam giác ◄ ► ▲ ▼ (xem
+// theme_config::check_theme_arrows) và hiện ở: nút "◄ Add"/"Remove ►" của trang gán vai trò/nhóm/cohort, liên kết thảo luận trước/sau
+// của forum, điều hướng chương... Đổi sang chevron ‹ › cho cùng ngôn ngữ hình ảnh với các mũi tên SVG của theme (scss/ntt/_arrows.scss).
+// Chỉ là giá trị cấu hình do Moodle cho phép theme khai báo; không đổi logic PHP. Giữ ký tự (không dùng HTML/SVG) vì có nơi đặt
+// chúng vào thuộc tính value của <input>. Giao diện chỉ dùng chiều trái-phải của LTR (en/vi); chưa xét RTL.
+$THEME->larrow = '&lsaquo;';
+$THEME->rarrow = '&rsaquo;';
+$THEME->uarrow = '&#x2C4;';
+$THEME->darrow = '&#x2C5;';
 $THEME->activityheaderconfig = [
     'notitle' => true,
 ];
