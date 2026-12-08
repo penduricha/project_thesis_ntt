@@ -167,7 +167,8 @@ public class AdminControllerMgmtMobile {
     }
 
     // ===================== AUTO LOGIN BẰNG ACCESS TOKEN =====================
-    @GetMapping("/auth/login/auto/access-token")
+    // Ưu tiên POST (giữ GET tương thích ngược với client mobile cũ).
+    @RequestMapping(value = "/auth/login/auto/access-token", method = {RequestMethod.POST, RequestMethod.GET})
     public ResponseEntity<?> loginAdminMobileAutoBySendAccessToken(
             @RequestHeader(value = "Authorization", required = false) String authHeader) throws RuntimeException {
 
@@ -211,7 +212,8 @@ public class AdminControllerMgmtMobile {
     }
 
     // ===================== AUTO LOGIN BẰNG REFRESH TOKEN =====================
-    @GetMapping("/auth/login/auto/refresh-token")
+    // Ưu tiên POST vì xoay refresh token làm thay đổi trạng thái phiên; giữ GET tương thích ngược client cũ.
+    @RequestMapping(value = "/auth/login/auto/refresh-token", method = {RequestMethod.POST, RequestMethod.GET})
     public ResponseEntity<?> loginAdminMobileAutoBySendRefreshToken(
             @RequestHeader(value = "Authorization", required = false) String authHeader) throws RuntimeException {
 

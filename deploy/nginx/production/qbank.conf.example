@@ -37,6 +37,9 @@ server {
         include /etc/nginx/snippets/proxy-common.conf;
         proxy_pass http://be_web_admin:8080;
     }
+    location ^~ /api/actuator {
+        return 404;
+    }
     location ~ ^/api/(web|mobile)/admin/auth/(login|logout)(/|$) {
         limit_req zone=login_zone burst=5 nodelay;
         proxy_set_header Connection "";

@@ -54,10 +54,32 @@ class AiAuthFilterTest {
 
     @Test void guardRequiresInternalCredentialOutsideDevEvenWhenJwtIsConfigured() {
         AiProperties props = new AiProperties(); props.getSecurity().setJwtSecret(SECRET);
-        MockEnvironment prod = new MockEnvironment(); prod.setActiveProfiles("prod");
+        MockEnvironment prod = new MockEnvironment();
+        prod.setActiveProfiles("prod");
+        prod.setProperty("spring.datasource.password", "strong-db-pass");
+        prod.setProperty("spring.data.redis.password", "strong-redis-pass");
         AiSecurityGuard guard = new AiSecurityGuard(props, prod);
         assertThrows(IllegalStateException.class, guard::validateOnStartup);
         props.getSecurity().setInternalToken(INTERNAL);
         guard.validateOnStartup();
+    }
+
+    @Test void guardRequiresDatabaseAndRedisPasswordsOutsideDevProfiles() {
+        AiProperties props = new AiProperties();
+        props.getSecurity().setInternalToken(INTERNAL);
+
+        MockEnvironment prodMissingDb = new MockEnvironment();
+        prodMissingDb.setActiveProfiles("prod");
+        prodMissingDb.setProperty("spring.data.redis.password", "strong-redis-pass");
+        assertThrows(IllegalStateException.class, () -> new AiSecurityGuard(props, prodMissingDb).validateOnStartup());
+
+        MockEnvironment prodMissingRedis = new MockEnvironment();
+        prodMissingRedis.setActiveProfiles("prod");
+        prodMissingRedis.setProperty("spring.datasource.password", "strong-db-pass");
+        assertThrows(IllegalStateException.class, () -> new AiSecurityGuard(props, prodMissingRedis).validateOnStartup());
+
+        MockEnvironment testEnv = new MockEnvironment();
+        testEnv.setActiveProfiles("test");
+        assertDoesNotThrow(() -> new AiSecurityGuard(props, testEnv).validateOnStartup());
     }
 }

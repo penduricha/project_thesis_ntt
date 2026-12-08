@@ -8,7 +8,11 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 import com.example.server_ai_worker.config.AiProperties;
 import com.example.server_ai_worker.dto.ai.NodeCheckResponse;
@@ -37,6 +41,8 @@ import com.fasterxml.jackson.databind.node.ObjectNode;
  */
 @Service
 public class AiTaskService {
+
+    private static final Logger log = LoggerFactory.getLogger(AiTaskService.class);
 
     private final AiTaskRepository tasks;
     private final AiSuggestionRepository suggestions;
@@ -87,8 +93,31 @@ public class AiTaskService {
         String id = UUID.randomUUID().toString();
         AiTask entity = new AiTask(id, type, req.questionId(), req.questionRevisionId(), inputJson, createdBy);
         tasks.saveAndFlush(entity);
-        queue.push(id);
+        pushQueueAfterCommit(id);
         return TaskView.of(entity, json, List.of());
+    }
+
+    private void pushQueueAfterCommit(String taskId) {
+        if (TransactionSynchronizationManager.isSynchronizationActive()
+                && TransactionSynchronizationManager.isActualTransactionActive()) {
+            TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+                @Override
+                public void afterCommit() {
+                    pushQueueBestEffort(taskId);
+                }
+            });
+            return;
+        }
+        pushQueueBestEffort(taskId);
+    }
+
+    private void pushQueueBestEffort(String taskId) {
+        try {
+            queue.push(taskId);
+        } catch (RuntimeException e) {
+            // Bản ghi đã commit ở MariaDB (nguồn chân lý); AiDispatcher.recoverPending() sẽ tự đẩy lại.
+            log.warn("Không đẩy được task {} vào Redis queue (sweeper sẽ khôi phục): {}", taskId, e.getMessage());
+        }
     }
 
     public Optional<TaskView> getTask(String taskId) {

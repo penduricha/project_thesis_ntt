@@ -14,7 +14,7 @@ import subprocess
 import tempfile
 import time
 
-source = (Path(__file__).resolve().parents[1] / 'src/main/java/com/example/be_web_admin/security/AuthSessionStore.java').read_text()
+source = (Path(__file__).resolve().parents[1] / 'src/main/java/com/example/be_web_qbank/security/AuthSessionStore.java').read_text()
 def script(name):
     m = re.search(r'\b' + name + r' = new DefaultRedisScript<>\((.*?), Long\.class\);', source, re.S)
     if not m:

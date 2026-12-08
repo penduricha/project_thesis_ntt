@@ -1,7 +1,11 @@
 package com.example.server_ai_worker.service.ai;
 
+import java.io.ByteArrayOutputStream;
 import java.io.IOException;
+import java.io.InputStream;
+import java.net.InetAddress;
 import java.net.URI;
+import java.net.UnknownHostException;
 import java.net.http.HttpClient;
 import java.net.http.HttpConnectTimeoutException;
 import java.net.http.HttpRequest;
@@ -9,9 +13,11 @@ import java.net.http.HttpResponse;
 import java.net.http.HttpTimeoutException;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
+import java.util.Collections;
+import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Locale;
 import java.util.Map;
-import java.util.concurrent.ConcurrentHashMap;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -31,13 +37,23 @@ import com.fasterxml.jackson.databind.node.ObjectNode;
  * Kiểm tra node bằng GET /health và POST /api/chat ("{}"), đồng thời thu thập cơ hội
  * modelDigest / runtimeVersion từ /health, /api/tags, /api/version nếu proxy có mở.
  *
- * <p>Không bao giờ ghi token hoặc nội dung đề thi đầy đủ vào thông báo lỗi. Không theo redirect.
+ * <p>Bảo vệ phòng thủ nhiều lớp:
+ * <ul>
+ *   <li>Không ghi token hoặc nội dung đề thi đầy đủ vào thông báo lỗi.</li>
+ *   <li>Không theo HTTP redirect ({@link HttpClient.Redirect#NEVER}).</li>
+ *   <li>Giới hạn dung lượng thân phản hồi ({@code ai.llm.max-response-bytes}, mặc định 4 MiB) chống OOM.</li>
+ *   <li>Giới hạn kích thước LRU {@code metaCache} ({@value #META_CACHE_MAX_ENTRIES} mục) khi URL tunnel đổi liên tục.</li>
+ *   <li>Kiểm tra địa chỉ IP sau phân giải DNS để chặn private/loopback/link-local (giảm rủi ro DNS rebinding).</li>
+ * </ul>
  */
 @Component
 public class OllamaClient {
 
     private static final Logger log = LoggerFactory.getLogger(OllamaClient.class);
     private static final long META_CACHE_TTL_MS = 10 * 60 * 1000L;
+    static final int META_CACHE_MAX_ENTRIES = 64;
+    private static final int PROBE_MAX_BYTES = 256 * 1024;
+    private static final int MIN_MAX_RESPONSE_BYTES = 1024;
 
     private record NodeMeta(String modelDigest, String runtimeVersion, long fetchedAtMs) {
         boolean isFresh() {
@@ -45,10 +61,19 @@ public class OllamaClient {
         }
     }
 
+    private record BoundedResponse(int statusCode, String body) {
+    }
+
     private final AiProperties props;
     private final ObjectMapper json;
     private final HttpClient http;
-    private final Map<String, NodeMeta> metaCache = new ConcurrentHashMap<>();
+    private final Map<String, NodeMeta> metaCache = Collections.synchronizedMap(
+            new LinkedHashMap<>(META_CACHE_MAX_ENTRIES, 0.75f, true) {
+                @Override
+                protected boolean removeEldestEntry(Map.Entry<String, NodeMeta> eldest) {
+                    return size() > META_CACHE_MAX_ENTRIES;
+                }
+            });
 
     public OllamaClient(AiProperties props, ObjectMapper json) {
         this.props = props;
@@ -72,7 +97,7 @@ public class OllamaClient {
                 .build();
 
         long t0 = System.nanoTime();
-        HttpResponse<String> res = send(req);
+        BoundedResponse res = send(req, effectiveMaxResponseBytes());
         long wallMs = (System.nanoTime() - t0) / 1_000_000;
         int sc = res.statusCode();
         String raw = res.body() == null ? "" : res.body();
@@ -134,13 +159,13 @@ public class OllamaClient {
      */
     public NodeCheckResponse check(String baseUrl, String token) {
         long t0 = System.nanoTime();
-        HttpResponse<String> healthRes;
+        BoundedResponse healthRes;
         try {
             healthRes = send(HttpRequest.newBuilder(uri(baseUrl + "/health"))
                     .timeout(Duration.ofSeconds(10))
                     .header("Accept", "application/json")
                     .GET()
-                    .build());
+                    .build(), PROBE_MAX_BYTES);
         } catch (LlmException e) {
             return new NodeCheckResponse(false, false, null, null, null, null, e.getMessage());
         }
@@ -168,7 +193,7 @@ public class OllamaClient {
                     .header("Content-Type", "application/json")
                     .header("Accept", "application/json")
                     .POST(HttpRequest.BodyPublishers.ofString("{}", StandardCharsets.UTF_8))
-                    .build()).statusCode();
+                    .build(), PROBE_MAX_BYTES).statusCode();
             if (sc == 401 || sc == 403) {
                 return new NodeCheckResponse(true, false, null, ms, null, null,
                         "Token bị từ chối (HTTP " + sc + ").");
@@ -182,7 +207,7 @@ public class OllamaClient {
             String version = healthVersion != null ? healthVersion : probeVersionQuietly(baseUrl, token);
             String digest = healthDigest != null ? healthDigest : tags.digest();
             if (digest != null || version != null) {
-                metaCache.put(baseUrl, new NodeMeta(digest, version, System.currentTimeMillis()));
+                putMeta(baseUrl, new NodeMeta(digest, version, System.currentTimeMillis()));
             }
             return new NodeCheckResponse(true, true, tags.modelPresent(), ms, digest, version, null);
         } catch (LlmException e) {
@@ -201,8 +226,20 @@ public class OllamaClient {
         }
         String version = probeVersionQuietly(baseUrl, token);
         NodeMeta meta = new NodeMeta(digest, version, System.currentTimeMillis());
-        metaCache.put(baseUrl, meta);
+        putMeta(baseUrl, meta);
         return meta;
+    }
+
+    void putMetaForTest(String baseUrl, String digest, String version) {
+        putMeta(baseUrl, new NodeMeta(digest, version, System.currentTimeMillis()));
+    }
+
+    int metaCacheSize() {
+        return metaCache.size();
+    }
+
+    private void putMeta(String baseUrl, NodeMeta meta) {
+        metaCache.put(baseUrl, meta);
     }
 
     private record TagProbe(Boolean modelPresent, String digest) {
@@ -210,14 +247,14 @@ public class OllamaClient {
 
     private TagProbe probeTagsQuietly(String baseUrl, String token) {
         try {
-            HttpResponse<String> res = http.send(
+            BoundedResponse res = send(
                     HttpRequest.newBuilder(uri(baseUrl + "/api/tags"))
                             .timeout(Duration.ofSeconds(2))
                             .header("Authorization", "Bearer " + token)
                             .header("Accept", "application/json")
                             .GET()
                             .build(),
-                    HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8));
+                    PROBE_MAX_BYTES);
             if (res.statusCode() >= 200 && res.statusCode() < 300 && res.body() != null) {
                 JsonNode root = json.readTree(res.body());
                 String wanted = props.getLlm().getModel();
@@ -229,8 +266,6 @@ public class OllamaClient {
                 }
                 return new TagProbe(false, null);
             }
-        } catch (InterruptedException e) {
-            Thread.currentThread().interrupt();
         } catch (Exception e) {
             log.debug("Bỏ qua probe /api/tags trên {}: {}", baseUrl, e.getMessage());
         }
@@ -239,20 +274,18 @@ public class OllamaClient {
 
     private String probeVersionQuietly(String baseUrl, String token) {
         try {
-            HttpResponse<String> res = http.send(
+            BoundedResponse res = send(
                     HttpRequest.newBuilder(uri(baseUrl + "/api/version"))
                             .timeout(Duration.ofSeconds(2))
                             .header("Authorization", "Bearer " + token)
                             .header("Accept", "application/json")
                             .GET()
                             .build(),
-                    HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8));
+                    PROBE_MAX_BYTES);
             if (res.statusCode() >= 200 && res.statusCode() < 300 && res.body() != null) {
                 String ver = json.readTree(res.body()).path("version").asText(null);
                 return ver == null || ver.isBlank() ? null : trimTo("ollama/" + ver.trim(), 30);
             }
-        } catch (InterruptedException e) {
-            Thread.currentThread().interrupt();
         } catch (Exception e) {
             log.debug("Bỏ qua probe /api/version trên {}: {}", baseUrl, e.getMessage());
         }
@@ -284,9 +317,20 @@ public class OllamaClient {
         }
     }
 
-    private HttpResponse<String> send(HttpRequest req) {
+    private int effectiveMaxResponseBytes() {
+        return Math.max(MIN_MAX_RESPONSE_BYTES, props.getLlm().getMaxResponseBytes());
+    }
+
+    private BoundedResponse send(HttpRequest req, int maxBytes) {
+        verifyResolvedAddressAllowed(req.uri());
         try {
-            return http.send(req, HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8));
+            HttpResponse<InputStream> res = http.send(req, HttpResponse.BodyHandlers.ofInputStream());
+            try (InputStream bodyStream = res.body()) {
+                String text = bodyStream == null ? "" : readBoundedUtf8(bodyStream, maxBytes);
+                return new BoundedResponse(res.statusCode(), text);
+            }
+        } catch (LlmException e) {
+            throw e;
         } catch (HttpConnectTimeoutException e) {
             throw new LlmException(AiErrorCode.LLM_UNREACHABLE,
                     "Không kết nối được tới node (quá thời gian kết nối).");
@@ -299,6 +343,85 @@ public class OllamaClient {
             Thread.currentThread().interrupt();
             throw new LlmException(AiErrorCode.INTERNAL_ERROR, "Lượt gọi AI bị ngắt khi tắt hệ thống.");
         }
+    }
+
+    void verifyResolvedAddressAllowed(URI target) {
+        String host = target.getHost();
+        if (host == null || host.isBlank()) {
+            throw new LlmException(AiErrorCode.LLM_UNREACHABLE, "URL node thiếu hostname.");
+        }
+        String normalizedHost = host.toLowerCase(Locale.ROOT);
+        if (isExplicitlyAllowedHost(normalizedHost)) {
+            return;
+        }
+        try {
+            InetAddress[] addresses = InetAddress.getAllByName(normalizedHost);
+            if (addresses.length == 0) {
+                throw new LlmException(AiErrorCode.LLM_UNREACHABLE, "Không phân giải được địa chỉ node.");
+            }
+            for (InetAddress addr : addresses) {
+                if (isDisallowedAddress(addr)) {
+                    throw new LlmException(AiErrorCode.LLM_UNREACHABLE,
+                            "Từ chối kết nối tới địa chỉ IP nội bộ/không công khai.");
+                }
+            }
+        } catch (UnknownHostException e) {
+            throw new LlmException(AiErrorCode.LLM_UNREACHABLE,
+                    "Không kết nối được tới node (UnknownHostException).");
+        }
+    }
+
+    private boolean isExplicitlyAllowedHost(String normalizedHost) {
+        List<String> allow = props.getLlm().getAllowedHostSuffixes();
+        if (allow == null) {
+            return false;
+        }
+        for (String entry : allow) {
+            if (entry != null && normalizedHost.equals(entry.trim().toLowerCase(Locale.ROOT))) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    static boolean isDisallowedAddress(InetAddress addr) {
+        if (addr.isAnyLocalAddress()
+                || addr.isLoopbackAddress()
+                || addr.isLinkLocalAddress()
+                || addr.isSiteLocalAddress()
+                || addr.isMulticastAddress()) {
+            return true;
+        }
+        byte[] raw = addr.getAddress();
+        // IPv4 CGNAT 100.64.0.0/10
+        if (raw.length == 4) {
+            int b0 = raw[0] & 0xFF;
+            int b1 = raw[1] & 0xFF;
+            if (b0 == 100 && (b1 & 0xC0) == 64) {
+                return true;
+            }
+        }
+        // IPv6 Unique Local fc00::/7
+        if (raw.length == 16 && (raw[0] & 0xFE) == 0xFC) {
+            return true;
+        }
+        return false;
+    }
+
+    static String readBoundedUtf8(InputStream in, int maxBytes) throws IOException {
+        ByteArrayOutputStream out = new ByteArrayOutputStream(Math.min(maxBytes, 8192));
+        byte[] buf = new byte[8192];
+        int total = 0;
+        int n;
+        while ((n = in.read(buf)) != -1) {
+            total += n;
+            if (total > maxBytes) {
+                throw new LlmException(AiErrorCode.LLM_BAD_JSON,
+                        "Phản hồi từ node vượt quá giới hạn " + maxBytes + " byte.");
+            }
+            out.write(buf, 0, n);
+        }
+        return out.toString(StandardCharsets.UTF_8);
     }
 
     private static URI uri(String url) {

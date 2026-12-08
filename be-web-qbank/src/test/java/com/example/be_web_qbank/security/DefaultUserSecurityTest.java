@@ -12,7 +12,6 @@ import com.example.be_web_qbank.service.redis.AdminTokenService;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.boot.autoconfigure.SpringBootApplication;
-import org.springframework.boot.autoconfigure.data.rest.RepositoryRestMvcAutoConfiguration;
 import org.springframework.boot.autoconfigure.security.servlet.UserDetailsServiceAutoConfiguration;
 import org.springframework.mock.web.MockFilterChain;
 import org.springframework.mock.web.MockHttpServletRequest;
@@ -29,11 +28,12 @@ class DefaultUserSecurityTest {
     }
 
     @Test
-    void onlyTheUnusedDefaultUserAndDataRestAreExcluded() {
+    void onlyTheUnusedDefaultUserIsExcludedAndDataRestIsAbsent() {
         SpringBootApplication configuration = BeWebQBankApplication.class.getAnnotation(SpringBootApplication.class);
         assertNotNull(configuration);
-        assertArrayEquals(new Class<?>[]{RepositoryRestMvcAutoConfiguration.class,
-                UserDetailsServiceAutoConfiguration.class}, configuration.exclude());
+        assertArrayEquals(new Class<?>[]{UserDetailsServiceAutoConfiguration.class}, configuration.exclude());
+        assertThrows(ClassNotFoundException.class, () -> Class.forName(
+                "org.springframework.boot.autoconfigure.data.rest.RepositoryRestMvcAutoConfiguration"));
     }
 
     @Test
@@ -110,7 +110,7 @@ class DefaultUserSecurityTest {
         MockHttpServletRequest chat = new MockHttpServletRequest(); chat.addHeader("Authorization", "Bearer valid");
         MockHttpServletResponse chatResponse = new MockHttpServletResponse();
         MockFilterChain chatChain = new MockFilterChain();
-        new ChatJwtFilter(provider, tokens).doFilter(chat, chatResponse, chatChain);
+        new ChatJwtFilter(provider, tokens, admins).doFilter(chat, chatResponse, chatChain);
         assertEquals(503, chatResponse.getStatus());
         assertNull(chatChain.getRequest());
     }
@@ -134,7 +134,10 @@ class DefaultUserSecurityTest {
     void chatBearerFilterStillAuthenticatesButBasicCredentialsDoNot() throws Exception {
         AdminJwtTokenProvider provider = mock(AdminJwtTokenProvider.class);
         AdminTokenService tokens = mock(AdminTokenService.class);
-        ChatJwtFilter filter = new ChatJwtFilter(provider, tokens);
+        AdminRepository admins = mock(AdminRepository.class);
+        Admin active = new Admin();
+        active.setAccountStatus(AccountStatus.ACTIVE);
+        ChatJwtFilter filter = new ChatJwtFilter(provider, tokens, admins);
         MockHttpServletRequest basic = new MockHttpServletRequest();
         basic.addHeader("Authorization", "Basic dXNlcjpwYXNz");
         filter.doFilter(basic, new MockHttpServletResponse(), new MockFilterChain());
@@ -142,9 +145,56 @@ class DefaultUserSecurityTest {
 
         when(provider.parseIdentity("valid", "ACCESS")).thenReturn(new AuthSessionStore.Identity(7L, AuthSessionStore.Client.MOBILE, "00000000-0000-0000-0000-000000000007"));
         when(tokens.findAdminAccessTokenByJwtToken("valid")).thenReturn(true);
+        when(admins.findAdminByAdminId(7L)).thenReturn(active);
         MockHttpServletRequest bearer = new MockHttpServletRequest();
         bearer.addHeader("Authorization", "Bearer valid");
         filter.doFilter(bearer, new MockHttpServletResponse(), new MockFilterChain());
+        assertNotNull(SecurityContextHolder.getContext().getAuthentication());
         assertEquals(7L, SecurityContextHolder.getContext().getAuthentication().getPrincipal());
+    }
+
+    @Test
+    void chatBearerFilterRejectsLockedDisabledAndMissingAccounts() throws Exception {
+        AdminJwtTokenProvider provider = mock(AdminJwtTokenProvider.class);
+        AdminTokenService tokens = mock(AdminTokenService.class);
+        AdminRepository admins = mock(AdminRepository.class);
+        when(provider.parseIdentity("valid", "ACCESS")).thenReturn(new AuthSessionStore.Identity(7L, AuthSessionStore.Client.MOBILE, "00000000-0000-0000-0000-000000000007"));
+        when(tokens.findAdminAccessTokenByJwtToken("valid")).thenReturn(true);
+
+        ChatJwtFilter filter = new ChatJwtFilter(provider, tokens, admins);
+        for (AccountStatus blocked : new AccountStatus[]{AccountStatus.LOCKED, AccountStatus.DISABLED}) {
+            SecurityContextHolder.clearContext();
+            Admin admin = new Admin();
+            admin.setAccountStatus(blocked);
+            when(admins.findAdminByAdminId(7L)).thenReturn(admin);
+            MockHttpServletRequest req = new MockHttpServletRequest();
+            req.addHeader("Authorization", "Bearer valid");
+            filter.doFilter(req, new MockHttpServletResponse(), new MockFilterChain());
+            assertNull(SecurityContextHolder.getContext().getAuthentication(), "Should block " + blocked);
+        }
+
+        SecurityContextHolder.clearContext();
+        when(admins.findAdminByAdminId(7L)).thenReturn(null);
+        MockHttpServletRequest missing = new MockHttpServletRequest();
+        missing.addHeader("Authorization", "Bearer valid");
+        filter.doFilter(missing, new MockHttpServletResponse(), new MockFilterChain());
+        assertNull(SecurityContextHolder.getContext().getAuthentication());
+    }
+
+    @Test
+    void chatBearerFilterReturns503WhenAccountDatabaseFails() throws Exception {
+        AdminJwtTokenProvider provider = mock(AdminJwtTokenProvider.class);
+        AdminTokenService tokens = mock(AdminTokenService.class);
+        AdminRepository admins = mock(AdminRepository.class);
+        when(provider.parseIdentity("valid", "ACCESS")).thenReturn(new AuthSessionStore.Identity(7L, AuthSessionStore.Client.MOBILE, "00000000-0000-0000-0000-000000000007"));
+        when(tokens.findAdminAccessTokenByJwtToken("valid")).thenReturn(true);
+        when(admins.findAdminByAdminId(7L)).thenThrow(new IllegalStateException("database offline"));
+        MockHttpServletRequest req = new MockHttpServletRequest();
+        req.addHeader("Authorization", "Bearer valid");
+        MockHttpServletResponse res = new MockHttpServletResponse();
+        MockFilterChain chain = new MockFilterChain();
+        new ChatJwtFilter(provider, tokens, admins).doFilter(req, res, chain);
+        assertEquals(503, res.getStatus());
+        assertNull(chain.getRequest());
     }
 }

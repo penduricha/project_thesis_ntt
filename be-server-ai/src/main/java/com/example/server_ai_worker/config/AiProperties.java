@@ -51,6 +51,7 @@ public class AiProperties {
         private boolean suggestDifficulty = false;
         private Duration connectTimeout = Duration.ofSeconds(5);
         private Duration readTimeout = Duration.ofSeconds(120);
+        private int maxResponseBytes = 4 * 1024 * 1024;
         private String keepAlive = "30m";
         private List<String> allowedHostSuffixes = new ArrayList<>(List.of(".trycloudflare.com"));
         // num_ctx của hai loại task phải bằng nhau: Ollama nạp lại mô hình khi num_ctx đổi.
@@ -119,6 +120,14 @@ public class AiProperties {
 
         public void setReadTimeout(Duration readTimeout) {
             this.readTimeout = readTimeout;
+        }
+
+        public int getMaxResponseBytes() {
+            return maxResponseBytes;
+        }
+
+        public void setMaxResponseBytes(int maxResponseBytes) {
+            this.maxResponseBytes = maxResponseBytes;
         }
 
         public String getKeepAlive() {

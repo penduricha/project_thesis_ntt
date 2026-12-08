@@ -6,11 +6,9 @@ import com.example.be_web_qbank.model.jpa.moodle.MoodleExchange;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
-import org.springframework.data.rest.core.annotation.RepositoryRestResource;
 
 import java.util.List;
 
-@RepositoryRestResource(exported = false)
 public interface MoodleExchangeRepository extends JpaRepository<MoodleExchange, Long> {
 
     Page<MoodleExchange> findByDirectionOrderByCreatedAtDesc(ExchangeDirectionD direction, Pageable pageable);

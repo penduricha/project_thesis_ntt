@@ -21,7 +21,7 @@ import jakarta.servlet.http.HttpServletResponse;
 /**
  * The worker is a trusted internal service, not an end-user authentication boundary.
  * JWT signatures alone cannot establish a live session, current role, or task ownership.
- * Only a server-to-server credential is accepted; be-web-admin must authorize the user first.
+ * Only a server-to-server credential is accepted; be-web-qbank must authorize the user first.
  * Do not expose this credential to a browser or publish the worker port.
  */
 public class AiAuthFilter extends OncePerRequestFilter {

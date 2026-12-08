@@ -1,11 +1,14 @@
 package com.example.be_web_qbank.exception.qbank;
 
 import com.example.be_web_qbank.controller.web.AiJobController;
+import com.example.be_web_qbank.controller.web.AiNodeController;
 import com.example.be_web_qbank.controller.web.CatalogController;
 import com.example.be_web_qbank.controller.web.DashboardController;
 import com.example.be_web_qbank.controller.web.QuestionBankController;
 import com.example.be_web_qbank.controller.web.SubjectAssignmentController;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.core.Ordered;
+import org.springframework.core.annotation.Order;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.dao.OptimisticLockingFailureException;
 import org.springframework.http.HttpStatus;
@@ -28,14 +31,16 @@ import java.util.Map;
  * Dựng lỗi của module ngân hàng câu hỏi thành JSON thống nhất:
  * {@code { "success": false, "code": "...", "message": "...", "at": "..." }}.
  *
- * <p>Chỉ áp cho 3 controller của module (assignableTypes) để KHÔNG đổi hành vi lỗi của
- * auth/chat đang chạy.</p>
+ * <p>Chỉ áp cho các controller của module ngân hàng câu hỏi & quản trị AI node
+ * ({@code assignableTypes}) để KHÔNG đổi hành vi lỗi của auth/chat đang chạy.</p>
  */
 @Slf4j
+@Order(Ordered.HIGHEST_PRECEDENCE + 20)
 @RestControllerAdvice(name = "qbankExceptionHandler", assignableTypes = {
         QuestionBankController.class,
         DashboardController.class,
         AiJobController.class,
+        AiNodeController.class,
         CatalogController.class,
         SubjectAssignmentController.class})
 public class QBankExceptionHandler {

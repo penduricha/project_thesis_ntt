@@ -226,6 +226,10 @@ with tempfile.TemporaryDirectory(prefix='ntt-nginx-') as temp:
         assert status == 200 and body == b'safe', (status, body)
         status, _, body = request('/.env.png')
         assert status == 404 and b'SHOULD_NOT_BE_SERVED' not in body, (status, body)
+        for host in (f'qbank.local:{port}', f'admin.local:{port}'):
+            for act_path in ('/api/actuator/health', '/api/actuator/health/readiness', '/api/actuator/metrics'):
+                st, _, _ = request(act_path, {'Host': host})
+                assert st == 404, (host, act_path, st)
         status, _, _ = request('/api/mobile/chat/ws?ticket=TEST_SECRET_TICKET', {'Connection': 'Upgrade', 'Upgrade': 'websocket'})
         assert status == 101, status
         status, _, _ = request('/api/mobile/chat/ws?ticket=TEST_SECRET_TICKET', {'Host': f'admin.local:{port}', 'Connection': 'Upgrade', 'Upgrade': 'websocket'})

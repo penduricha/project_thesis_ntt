@@ -17,7 +17,9 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 /** Exercises the actual SecurityConfig filter chain, not ownership, JWT or database integration. */
-@WebMvcTest(controllers = QbankAdminBarrierHttpTest.GuardController.class)
+@WebMvcTest(
+        controllers = QbankAdminBarrierHttpTest.GuardController.class,
+        properties = "app.cors.allowed-origins=http://qbank.test")
 // Do not load BeWebAdminApplication: its explicit JPA/Redis repository scanning
 // requires real persistence beans that are intentionally absent in this MVC slice.
 @ContextConfiguration(classes = {SecurityConfig.class, QbankAdminBarrierHttpTest.GuardController.class})
@@ -26,7 +28,8 @@ class QbankAdminBarrierHttpTest {
     static class GuardController {
         @RequestMapping({"/web/admin/questions/42", "/web/admin/questions/42/revisions",
                 "/web/admin/ai/jobs/other", "/web/admin/ai/nodes", "/web/admin/catalog/subjects/42",
-                "/web/admin/dashboard/summary", "/web/admin/subject-assignments/42"})
+                "/web/admin/dashboard/summary", "/web/admin/subject-assignments/42",
+                "/actuator/health/readiness", "/actuator/metrics"})
         String endpoint() { return "guard passed"; }
     }
 
@@ -36,8 +39,10 @@ class QbankAdminBarrierHttpTest {
     @MockBean AdminRepository admins;
     @MockBean AuthenticationRateLimiter limiter;
 
-    @Test void anonymousIsRejected() throws Exception {
+    @Test void anonymousIsRejectedExceptHealthReadiness() throws Exception {
         mvc.perform(get("/web/admin/questions/42")).andExpect(status().isUnauthorized());
+        mvc.perform(get("/actuator/metrics")).andExpect(status().isUnauthorized());
+        mvc.perform(get("/actuator/health/readiness")).andExpect(status().isOk());
     }
 
     @Test @WithMockUser(roles = "LECTURER")
@@ -51,6 +56,7 @@ class QbankAdminBarrierHttpTest {
         mvc.perform(get("/web/admin/catalog/subjects/42")).andExpect(status().isForbidden());
         mvc.perform(get("/web/admin/dashboard/summary")).andExpect(status().isForbidden());
         mvc.perform(post("/web/admin/subject-assignments/42")).andExpect(status().isForbidden());
+        mvc.perform(get("/actuator/metrics")).andExpect(status().isForbidden());
     }
 
     @Test @WithMockUser(roles = "ADMIN")
@@ -62,5 +68,6 @@ class QbankAdminBarrierHttpTest {
         mvc.perform(get("/web/admin/catalog/subjects/42")).andExpect(status().isOk());
         mvc.perform(get("/web/admin/dashboard/summary")).andExpect(status().isOk());
         mvc.perform(post("/web/admin/subject-assignments/42")).andExpect(status().isOk());
+        mvc.perform(get("/actuator/metrics")).andExpect(status().isOk());
     }
 }

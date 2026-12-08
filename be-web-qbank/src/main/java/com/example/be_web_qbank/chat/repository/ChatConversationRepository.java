@@ -6,7 +6,6 @@ import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
-import org.springframework.data.rest.core.annotation.RepositoryRestResource;
 
 import java.util.Optional;
 
@@ -14,7 +13,6 @@ import java.util.Optional;
  * exported = false: spring-boot-starter-data-rest tự xuất mọi repository thành API CRUD, mà hiện mọi đường dẫn
  * đều permitAll. Thiếu dòng này thì ai cũng đọc, sửa, xóa được dữ liệu chat qua HTTP.
  */
-@RepositoryRestResource(exported = false)
 public interface ChatConversationRepository extends JpaRepository<ChatConversation, Long> {
 
     Optional<ChatConversation> findByDirectKey(String directKey);

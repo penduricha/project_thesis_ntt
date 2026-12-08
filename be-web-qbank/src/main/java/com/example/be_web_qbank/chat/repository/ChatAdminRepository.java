@@ -5,7 +5,6 @@ import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.Repository;
 import org.springframework.data.repository.query.Param;
-import org.springframework.data.rest.core.annotation.RepositoryRestResource;
 
 import java.util.Collection;
 import java.util.List;
@@ -14,7 +13,6 @@ import java.util.List;
  * Chỉ đọc bảng ntt_admins theo hai cột cần cho chat (adminId, adminName). Không dùng AdminRepository có sẵn vì
  * Admin.course là @ManyToOne EAGER, nạp cả entity sẽ kéo thêm bảng Course cho mỗi dòng. Không đụng gì tới nghiệp vụ TOTP.
  */
-@RepositoryRestResource(exported = false)
 public interface ChatAdminRepository extends Repository<Admin, Long> {
 
     interface AdminLite {
@@ -42,8 +40,8 @@ public interface ChatAdminRepository extends Repository<Admin, Long> {
     @Query("select a.adminId as adminId, a.adminName as adminName from Admin a "
             + "where a.adminId <> :me "
             + "and (a.accountStatus is null or a.accountStatus not in ("
-            + "com.example.be_web_admin.enums.AccountStatus.LOCKED, "
-            + "com.example.be_web_admin.enums.AccountStatus.DISABLED)) "
+            + "com.example.be_web_qbank.enums.AccountStatus.LOCKED, "
+            + "com.example.be_web_qbank.enums.AccountStatus.DISABLED)) "
             + "and (lower(a.adminName) like :namePattern escape '!' "
             + "or cast(a.adminId as string) like :idPattern escape '!') "
             + "order by a.adminName asc, a.adminId asc")

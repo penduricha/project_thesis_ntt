@@ -102,7 +102,8 @@ public class AdminControllerMgmtWeb {
         return null;
     }
 
-    @GetMapping("/auth/login/auto/access-token")
+    // Ưu tiên POST (giữ GET tương thích ngược với client cũ).
+    @RequestMapping(value = "/auth/login/auto/access-token", method = {RequestMethod.POST, RequestMethod.GET})
     public ResponseEntity<?> loginAdminAutoBySendAccessToken(
             @RequestHeader(value = "Authorization", required = false) String authHeader) throws RuntimeException {
 
@@ -151,7 +152,8 @@ public class AdminControllerMgmtWeb {
         return ResponseEntity.ok(responseSuccess);
     }
 
-    @GetMapping("/auth/login/auto/refresh-token")
+    // Ưu tiên POST vì xoay refresh token làm thay đổi trạng thái phiên; giữ GET tương thích ngược client cũ.
+    @RequestMapping(value = "/auth/login/auto/refresh-token", method = {RequestMethod.POST, RequestMethod.GET})
     public ResponseEntity<?> loginAdminAutoBySendRefreshToken(
             @RequestHeader(value = "Authorization", required = false) String authHeader) throws RuntimeException {
 

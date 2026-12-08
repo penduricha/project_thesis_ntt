@@ -8,16 +8,15 @@ server:
     context-path: /api
   # Ignore forwarded headers by default. Enable only with an explicitly trusted proxy chain.
   forward-headers-strategy: ${SERVER_FORWARD_HEADERS_STRATEGY:none}
+  # Tắt êm: ngừng nhận request mới, chờ request đang xử lý xong trong spring.lifecycle.timeout-per-shutdown-phase.
+  shutdown: graceful
   tomcat:
     threads:
-      max: 20
-      min-spare: 5
-    max-connections: 1000
-    accept-count: 20
-
-gg:
-  jte:
-    developmentMode: false
+      # Đủ rộng cho REST + import 16 MB + SSE (/2fa/events) + gọi AI check (20s timeout).
+      max: ${SERVER_TOMCAT_THREADS_MAX:64}
+      min-spare: ${SERVER_TOMCAT_THREADS_MIN_SPARE:10}
+    max-connections: ${SERVER_TOMCAT_MAX_CONNECTIONS:1000}
+    accept-count: ${SERVER_TOMCAT_ACCEPT_COUNT:100}
 
 # ===================== CẤU HÌNH ỨNG DỤNG (2FA & BẢO MẬT) =====================
 app:
@@ -58,8 +57,9 @@ app:
   # KHÔNG tạo task "treo" trong ntt_ai_tasks (task không ai xử lý còn tệ hơn lỗi rõ ràng).
   ai-worker:
     base-url: ${AI_WORKER_BASE_URL:}          # vd http://127.0.0.1:8082/api (worker có context-path /api)
-    # BẮT BUỘC phải set AI_INTERNAL_TOKEN khi base-url được cấu hình. Không có giá trị mặc định rỗng.
-    internal-token: ${AI_INTERNAL_TOKEN}     # phải trùng app.ai.security.internal-token của worker
+    # Mặc định rỗng để cho phép tắt AI worker khi AI_WORKER_BASE_URL để trống (trả 503 AI_WORKER_NOT_CONFIGURED).
+    # Nếu AI_WORKER_BASE_URL khác rỗng, AiWorkerClient tự kiểm tra fail-fast bắt buộc phải có token.
+    internal-token: ${AI_INTERNAL_TOKEN:}     # phải trùng ai.security.internal-token của worker
     connect-timeout-ms: 3000
     read-timeout-ms: 20000
 
@@ -67,16 +67,13 @@ spring:
   config:
     import:
       - "optional:file:.env[.properties]"
-      - "optional:file:be-web-admin/.env[.properties]"
-  #  rabbitmq:
-  #    host: localhost
-  #    port: 5672
-  #    username: admin
-  #    password: StrongPass!123
+      - "optional:file:be-web-qbank/.env[.properties]"
 
-  # Nên giữ tên trùng với project (be-web-admin) để log/monitoring dễ đọc.
   application:
-    name: be-web-admin
+    name: be-web-qbank
+
+  lifecycle:
+    timeout-per-shutdown-phase: 30s
 
   # Redis: tách riêng từng thuộc tính thay vì ghép url, vì mật khẩu có ký tự đặc biệt
   # (@ : / # ...) trong URL sẽ làm sai cú pháp và rất khó debug.
@@ -101,8 +98,8 @@ spring:
       connection-timeout: 5000
       idle-timeout: 300000
       max-lifetime: 900000          # phải nhỏ hơn wait_timeout của MariaDB
-      minimum-idle: 5
-      maximum-pool-size: 10
+      minimum-idle: ${HIKARI_MIN_IDLE:5}
+      maximum-pool-size: ${HIKARI_MAX_POOL_SIZE:15}
       pool-name: HikariPool-Fast
       auto-commit: true
       leak-detection-threshold: 20000   # cảnh báo nếu giữ kết nối quá 20s (dễ gặp khi BCrypt nằm trong transaction)
@@ -175,3 +172,28 @@ chat:
     tickets-per-minute: 10
     searches-per10-seconds: 20
     new-conversations-per-minute: 10
+
+# ===================== OBSERVABILITY (SPRING ACTUATOR) =====================
+# NGINX chặn /api/actuator ở biên; chỉ Docker healthcheck nội bộ gọi /api/actuator/health/readiness.
+# /actuator/info và /actuator/metrics yêu cầu ROLE_ADMIN (xem SecurityConfig).
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info,metrics
+  endpoint:
+    health:
+      show-details: never
+      probes:
+        enabled: true
+      group:
+        readiness:
+          include: readinessState,db,redis
+        liveness:
+          include: livenessState
+  health:
+    livenessstate:
+      enabled: true
+    readinessstate:
+      enabled: true
+

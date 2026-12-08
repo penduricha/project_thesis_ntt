@@ -1,14 +1,16 @@
 package com.example.server_ai_worker.service.ai;
 
-import java.util.List;
 import java.time.Duration;
-import java.util.concurrent.ExecutorService;
+import java.util.List;
 import java.util.concurrent.Executors;
+import java.util.concurrent.LinkedBlockingQueue;
 import java.util.concurrent.RejectedExecutionException;
 import java.util.concurrent.ScheduledExecutorService;
-import java.util.concurrent.Semaphore;
+import java.util.concurrent.ThreadPoolExecutor;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.locks.Condition;
+import java.util.concurrent.locks.ReentrantLock;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -25,14 +27,19 @@ import com.example.server_ai_worker.service.redis.AiCacheService;
 import com.example.server_ai_worker.service.redis.AiQueueService;
 
 /**
- * Vòng lặp điều phối trung tâm: giữ Semaphore đúng bằng sức chứa worker trước khi rút task từ ai:queue,
- * tránh rút cạn hàng đợi Redis vào hàng đợi bộ nhớ khi toàn bộ worker đang bận.
- * Định kỳ quét các task bị kẹt ở running quá lâu và làm mới heartbeat node trên Redis.
+ * Vòng lặp điều phối trung tâm: giữ slot đồng thời động theo {@link NodePool#totalCapacity()}
+ * (tối thiểu 4, tối đa 40 = 5 slot Colab × max 8 concurrency) trước khi rút task từ {@code ai:queue}.
+ * Khi quản trị viên thay đổi {@code maxConcurrency} lúc runtime, sức chứa tự co giãn mà không
+ * cần restart container; luồng nhàn rỗi tự thu hồi sau 60 giây.
+ * Định kỳ quét các task bị kẹt ở {@code running} quá lâu và làm mới heartbeat node trên Redis.
  */
 @Component
 public class AiDispatcher implements SmartLifecycle {
 
     private static final Logger log = LoggerFactory.getLogger(AiDispatcher.class);
+    static final int MIN_WORKER_CAPACITY = 4;
+    static final int MAX_WORKER_CAPACITY = 40; // 5 node Colab × tối đa 8 luồng/node
+    private static final long SLOT_RECHECK_MS = 500L;
 
     private final AiQueueService queue;
     private final AiTaskProcessor processor;
@@ -43,9 +50,12 @@ public class AiDispatcher implements SmartLifecycle {
     private final StringRedisTemplate redis;
     private String pendingCursor = "";
 
+    private final ReentrantLock slotLock = new ReentrantLock();
+    private final Condition slotAvailable = slotLock.newCondition();
+    private int inFlight;
+
     private volatile boolean running;
-    private ExecutorService workerPool;
-    private Semaphore workerSlots;
+    private ThreadPoolExecutor workerPool;
     private ScheduledExecutorService sweeper;
     private Thread loopThread;
 
@@ -65,16 +75,26 @@ public class AiDispatcher implements SmartLifecycle {
         this.redis = redis;
     }
 
+    /** Sức chứa worker hiệu lực tại thời điểm gọi, cập nhật động khi cấu hình node thay đổi. */
+    int effectiveCapacity() {
+        return Math.min(MAX_WORKER_CAPACITY, Math.max(MIN_WORKER_CAPACITY, nodePool.totalCapacity()));
+    }
+
     @Override
     public synchronized void start() {
         if (running) {
             return;
         }
-        int capacity = Math.max(4, nodePool.totalCapacity());
         AtomicInteger n = new AtomicInteger();
-        this.workerSlots = new Semaphore(capacity);
-        this.workerPool = Executors.newFixedThreadPool(capacity,
+        ThreadPoolExecutor pool = new ThreadPoolExecutor(
+                MAX_WORKER_CAPACITY,
+                MAX_WORKER_CAPACITY,
+                60L,
+                TimeUnit.SECONDS,
+                new LinkedBlockingQueue<>(MAX_WORKER_CAPACITY),
                 r -> new Thread(r, "ai-worker-" + n.incrementAndGet()));
+        pool.allowCoreThreadTimeOut(true);
+        this.workerPool = pool;
         this.sweeper = Executors.newSingleThreadScheduledExecutor(
                 r -> new Thread(r, "ai-sweeper"));
         this.running = true;
@@ -84,7 +104,34 @@ public class AiDispatcher implements SmartLifecycle {
 
         long sweepSec = props.getOrchestrator().getSweeperInterval().toSeconds();
         this.sweeper.scheduleWithFixedDelay(this::sweepStuck, sweepSec, sweepSec, TimeUnit.SECONDS);
-        log.info("AiDispatcher đã bật với sức chứa {} worker song song", capacity);
+        log.info("AiDispatcher đã bật với sức chứa động hiện tại={} (tối đa={} worker song song)",
+                effectiveCapacity(), MAX_WORKER_CAPACITY);
+    }
+
+    private boolean acquireWorkerSlot() throws InterruptedException {
+        slotLock.lock();
+        try {
+            while (running && inFlight >= effectiveCapacity()) {
+                slotAvailable.await(SLOT_RECHECK_MS, TimeUnit.MILLISECONDS);
+            }
+            if (!running) {
+                return false;
+            }
+            inFlight++;
+            return true;
+        } finally {
+            slotLock.unlock();
+        }
+    }
+
+    private void releaseWorkerSlot() {
+        slotLock.lock();
+        try {
+            inFlight = Math.max(0, inFlight - 1);
+            slotAvailable.signalAll();
+        } finally {
+            slotLock.unlock();
+        }
     }
 
     private void runLoop() {
@@ -94,7 +141,9 @@ public class AiDispatcher implements SmartLifecycle {
                     Thread.sleep(1000);
                     continue;
                 }
-                workerSlots.acquire();
+                if (!acquireWorkerSlot()) {
+                    break;
+                }
                 boolean handedOff = false;
                 try {
                     if (!running) {
@@ -113,7 +162,7 @@ public class AiDispatcher implements SmartLifecycle {
                             try {
                                 processor.process(taskId);
                             } finally {
-                                workerSlots.release();
+                                releaseWorkerSlot();
                             }
                         });
                         handedOff = true;
@@ -122,7 +171,7 @@ public class AiDispatcher implements SmartLifecycle {
                     }
                 } finally {
                     if (!handedOff) {
-                        workerSlots.release();
+                        releaseWorkerSlot();
                     }
                 }
             } catch (InterruptedException e) {
@@ -209,6 +258,12 @@ public class AiDispatcher implements SmartLifecycle {
     @Override
     public synchronized void stop() {
         running = false;
+        slotLock.lock();
+        try {
+            slotAvailable.signalAll();
+        } finally {
+            slotLock.unlock();
+        }
         if (loopThread != null) {
             loopThread.interrupt();
         }

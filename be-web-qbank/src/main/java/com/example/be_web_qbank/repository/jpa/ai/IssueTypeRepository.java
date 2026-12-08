@@ -2,11 +2,9 @@ package com.example.be_web_qbank.repository.jpa.ai;
 
 import com.example.be_web_qbank.model.jpa.ai.IssueType;
 import org.springframework.data.jpa.repository.JpaRepository;
-import org.springframework.data.rest.core.annotation.RepositoryRestResource;
 
 import java.util.List;
 
-@RepositoryRestResource(exported = false)
 public interface IssueTypeRepository extends JpaRepository<IssueType, String> {
 
     List<IssueType> findAllByOrderBySortOrderAsc();

@@ -36,7 +36,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  */
 class ApiPathConventionTest {
 
-    private static final String CONTROLLER_PACKAGE = "com.example.be_web_admin.controller";
+    private static final String CONTROLLER_PACKAGE = "com.example.be_web_qbank.controller";
 
     @Test
     void contextPathIsApi() {

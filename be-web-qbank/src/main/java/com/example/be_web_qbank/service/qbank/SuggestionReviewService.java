@@ -215,7 +215,7 @@ public class SuggestionReviewService {
                 "Áp đề xuất #" + suggestion.getSuggestionId() + " vào câu #" + question.getQuestionId()
                         + " (rev " + nextRevNo + ")",
                 "QUESTION", question.getQuestionId()));
-        uiState.evictDashboard(question.getSubjectId());
+        uiState.evictDashboardAfterCommit(question.getSubjectId());
 
         return questionService.get(question.getQuestionId());
     }

@@ -1,46 +1,35 @@
 package com.example.be_web_qbank.model.redis;
 
-import jakarta.persistence.*;
-import lombok.*;
-
-
+import lombok.AllArgsConstructor;
+import lombok.Getter;
+import lombok.NoArgsConstructor;
+import lombok.Setter;
+import lombok.ToString;
 import org.springframework.data.annotation.Id;
-import org.springframework.data.redis.core.*;
-import org.springframework.data.redis.core.index.*;
-import org.hibernate.annotations.Cache;
-import org.hibernate.annotations.*;
-
+import org.springframework.data.redis.core.RedisHash;
+import org.springframework.data.redis.core.index.Indexed;
 
 import java.io.Serial;
 import java.io.Serializable;
 import java.time.LocalDateTime;
 
-
 @Setter
 @Getter
-@ToString
+@ToString(exclude = "jwtToken")
 @NoArgsConstructor
 @AllArgsConstructor
+// Khớp AdminJwtTokenProvider.ACCESS_TOKEN_EXPIRATION = 5 phút (300s).
 @RedisHash(value = "admin_access_tokens", timeToLive = 300)
-@Cacheable
-@Cache(usage = CacheConcurrencyStrategy.READ_WRITE)
-//Added 'org.hibernate.orm:hibernate-jcache' to gradle
-//implementation 'org.hibernate.orm:hibernate-jcache'
-//implementation
 public class AdminAccessToken implements Serializable {
 
     @Serial
     private static final long serialVersionUID = 1L;
 
     @Id
-    @Column(unique = true)
-    @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long adminAccessTokenId;
 
-    // Khóa chính (Key trên Redis sẽ có dạng: admin_tokens:adminId)
     private Long adminId;
 
-    @Column(unique = true)
     @Indexed
     private String jwtToken;
 

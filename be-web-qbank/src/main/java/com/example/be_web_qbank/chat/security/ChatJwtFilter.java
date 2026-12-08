@@ -1,5 +1,7 @@
 package com.example.be_web_qbank.chat.security;
 
+import com.example.be_web_qbank.model.jpa.Admin;
+import com.example.be_web_qbank.repository.jpa.AdminRepository;
 import com.example.be_web_qbank.security.AuthSessionStore;
 import com.example.be_web_qbank.security.jwt.user.AdminJwtTokenProvider;
 import com.example.be_web_qbank.service.redis.AdminTokenService;
@@ -17,8 +19,9 @@ import org.springframework.web.filter.OncePerRequestFilter;
 import java.io.IOException;
 
 /**
- * Đọc "Authorization: Bearer ..." và xác thực ACCESS JWT + đối chiếu Redis AdminAccessToken
- * để đặt adminId làm người dùng hiện tại (principal là Long).
+ * Đọc "Authorization: Bearer ..." và xác thực ACCESS JWT (client=MOBILE), đối chiếu Redis
+ * {@code AdminAccessToken} và trạng thái tài khoản trong MariaDB ({@code admin.isLoginAllowed()})
+ * để đặt {@code adminId} làm người dùng hiện tại (principal là {@link Long}).
  * Cố ý KHÔNG khai báo là bean (không @Component) để chỉ chạy trong ChatSecurityConfig.
  */
 @Slf4j
@@ -28,10 +31,14 @@ public class ChatJwtFilter extends OncePerRequestFilter {
 
     private final AdminJwtTokenProvider tokenProvider;
     private final AdminTokenService adminTokenService;
+    private final AdminRepository adminRepository;
 
-    public ChatJwtFilter(AdminJwtTokenProvider tokenProvider, AdminTokenService adminTokenService) {
+    public ChatJwtFilter(AdminJwtTokenProvider tokenProvider,
+                         AdminTokenService adminTokenService,
+                         AdminRepository adminRepository) {
         this.tokenProvider = tokenProvider;
         this.adminTokenService = adminTokenService;
+        this.adminRepository = adminRepository;
     }
 
     @Override
@@ -45,9 +52,13 @@ public class ChatJwtFilter extends OncePerRequestFilter {
                 Long adminId = identity.adminId();
                 try {
                     if (adminTokenService.findAdminAccessTokenByJwtToken(token)) {
-                        UsernamePasswordAuthenticationToken authentication = new UsernamePasswordAuthenticationToken(adminId, null, AuthorityUtils.NO_AUTHORITIES);
-                        authentication.setDetails(identity);
-                        SecurityContextHolder.getContext().setAuthentication(authentication);
+                        Admin admin = adminRepository.findAdminByAdminId(adminId);
+                        if (admin != null && admin.isLoginAllowed()) {
+                            UsernamePasswordAuthenticationToken authentication =
+                                    new UsernamePasswordAuthenticationToken(adminId, null, AuthorityUtils.NO_AUTHORITIES);
+                            authentication.setDetails(identity);
+                            SecurityContextHolder.getContext().setAuthentication(authentication);
+                        }
                     }
                 } catch (Exception e) {
                     log.warn("Chat: không kiểm tra được trạng thái xác thực: {}", e.getMessage());

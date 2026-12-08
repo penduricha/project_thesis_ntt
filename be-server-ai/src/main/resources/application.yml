@@ -12,14 +12,10 @@ server:
   forward-headers-strategy: native
   tomcat:
     threads:
-      max: 20
-      min-spare: 5
-    max-connections: 1000
-    accept-count: 20
-
-gg:
-  jte:
-    developmentMode: false
+      max: ${SERVER_TOMCAT_THREADS_MAX:32}
+      min-spare: ${SERVER_TOMCAT_THREADS_MIN_SPARE:5}
+    max-connections: ${SERVER_TOMCAT_MAX_CONNECTIONS:1000}
+    accept-count: ${SERVER_TOMCAT_ACCEPT_COUNT:50}
 
 spring:
   config:
@@ -98,20 +94,21 @@ ai:
     connect-timeout: 5s
     # Dưới ~125s (Proxy Read Timeout của Cloudflare)
     read-timeout: 120s
+    # Giới hạn thân phản hồi HTTP từ node Colab/Ollama (mặc định 4 MiB) để tránh OOM.
+    max-response-bytes: ${AI_LLM_MAX_RESPONSE_BYTES:4194304}
     keep-alive: 12h
     allowed-host-suffixes:
       - .trycloudflare.com
     # Giữ num_ctx bằng nhau giữa hai loại task để Ollama không nạp lại mô hình.
-    # 8192: đủ chỗ cho prompt few_cot (few-shot + CoT) — tránh truncate => ít retry => nhanh hơn
-    # ở lượt full 1000 câu; KV cache ~+2-3GB so với 4096 (đo lại nvidia-smi sau lần load đầu).
+    # Mặc định 8192 cho prompt few_cot; đặt AI_OLLAMA_NUM_CTX=4096 khi cần khớp cấu hình cơ sở đề cương v4.5.
     # keep-alive 12h: run 1000 câu có thể chạy hàng giờ, tránh Ollama unload model giữa chừng.
     question-check:
-      num-ctx: 8192
+      num-ctx: ${AI_OLLAMA_NUM_CTX:8192}
       num-predict: 700
       temperature: 0.0
       seed: 42
     nl-search:
-      num-ctx: 8192
+      num-ctx: ${AI_OLLAMA_NUM_CTX:8192}
       num-predict: 350
       temperature: 0.0
       seed: 42
@@ -186,3 +183,25 @@ logging:
     com.zaxxer.hikari: WARN
     org.hibernate.SQL: WARN
     org.hibernate.type.descriptor.sql.BasicBinder: WARN
+
+# Observability nội bộ (worker không mở port ra host; health/liveness/readiness chỉ trả status UP/DOWN).
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info,metrics
+  endpoint:
+    health:
+      show-details: never
+      probes:
+        enabled: true
+      group:
+        readiness:
+          include: readinessState,db,redis
+        liveness:
+          include: livenessState
+  health:
+    livenessstate:
+      enabled: true
+    readinessstate:
+      enabled: true

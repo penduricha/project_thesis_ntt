@@ -53,7 +53,7 @@ public class AiWorkerClient {
     public AiWorkerClient(RestClient.Builder builder,
                           ObjectMapper objectMapper,
                           @Value("${app.ai-worker.base-url:}") String baseUrl,
-                          @Value("${app.ai-worker.internal-token}") String internalToken,
+                          @Value("${app.ai-worker.internal-token:}") String internalToken,
                           @Value("${app.ai-worker.connect-timeout-ms:3000}") int connectTimeoutMs,
                           @Value("${app.ai-worker.read-timeout-ms:20000}") int readTimeoutMs) {
         this.objectMapper = objectMapper;

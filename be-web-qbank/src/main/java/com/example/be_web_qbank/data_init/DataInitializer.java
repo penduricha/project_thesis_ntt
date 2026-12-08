@@ -23,7 +23,7 @@ import java.util.List;
 /**
  * Seed dữ liệu mẫu cho môi trường dev/demo khi ánh xạ lần đầu và bảng ntt_admins đang rỗng (0 bản ghi).
  * <p>
- * Cần bật {@code APP_SEED_ENABLED=true} và đặt {@code APP_SEED_DEFAULT_PASSWORD} trong {@code be-web-admin/.env}.
+ * Cần bật {@code APP_SEED_ENABLED=true} và đặt {@code APP_SEED_DEFAULT_PASSWORD} trong {@code be-web-qbank/.env}.
  * Khi {@code ntt_admins} đã có dữ liệu thì bỏ qua hoàn toàn.
  */
 @Slf4j
@@ -81,7 +81,7 @@ public class DataInitializer {
 
         if (!seedEnabled) {
             log.warn("Bảng ntt_admins đang trống (0 bản ghi), nhưng APP_SEED_ENABLED=false. "
-                    + "Đặt APP_SEED_ENABLED=true và APP_SEED_DEFAULT_PASSWORD=... trong be-web-admin/.env để đổ 2 Course + 10 Admin mẫu.");
+                    + "Đặt APP_SEED_ENABLED=true và APP_SEED_DEFAULT_PASSWORD=... trong be-web-qbank/.env để đổ 2 Course + 10 Admin mẫu.");
             return;
         }
 

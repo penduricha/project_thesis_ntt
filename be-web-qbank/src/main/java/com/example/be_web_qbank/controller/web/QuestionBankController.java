@@ -16,8 +16,12 @@ import com.example.be_web_qbank.service.qbank.QuestionService;
 import com.example.be_web_qbank.service.qbank.QuestionImportService;
 import com.example.be_web_qbank.service.qbank.UiStateStore;
 import com.example.be_web_qbank.service.qbank.SubjectScope;
+import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.annotation.Transactional;
-import org.springframework.transaction.annotation.Isolation;
+import org.springframework.transaction.support.TransactionTemplate;
 import jakarta.validation.Valid;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
@@ -35,6 +39,7 @@ import org.springframework.web.bind.annotation.RestController;
 
 import java.time.Instant;
 import java.util.List;
+import java.util.function.Supplier;
 
 /**
  * API ngân hàng câu hỏi cho Vue (màn Ngân hàng câu hỏi + form tạo/sửa + modal kiểm định AI).
@@ -52,22 +57,55 @@ public class QuestionBankController {
     private final AiCheckService aiCheckService;
     private final UiStateStore uiState;
     private final SubjectScope subjectScope;
+    private final TransactionTemplate readTx;
 
     public QuestionBankController(QuestionService questionService,
                                   QuestionImportService questionImportService,
                                   AiCheckService aiCheckService,
                                   UiStateStore uiState,
                                   SubjectScope subjectScope) {
+        this(questionService, questionImportService, aiCheckService, uiState, subjectScope,
+                (TransactionTemplate) null);
+    }
+
+    @Autowired
+    public QuestionBankController(QuestionService questionService,
+                                  QuestionImportService questionImportService,
+                                  AiCheckService aiCheckService,
+                                  UiStateStore uiState,
+                                  SubjectScope subjectScope,
+                                  ObjectProvider<PlatformTransactionManager> txManagerProvider) {
+        this(questionService, questionImportService, aiCheckService, uiState, subjectScope,
+                buildReadTx(txManagerProvider == null ? null : txManagerProvider.getIfAvailable()));
+    }
+
+    private QuestionBankController(QuestionService questionService,
+                                   QuestionImportService questionImportService,
+                                   AiCheckService aiCheckService,
+                                   UiStateStore uiState,
+                                   SubjectScope subjectScope,
+                                   TransactionTemplate readTx) {
         this.questionService = questionService;
         this.questionImportService = questionImportService;
         this.aiCheckService = aiCheckService;
         this.uiState = uiState;
         this.subjectScope = subjectScope;
+        this.readTx = readTx;
+    }
+
+    private static TransactionTemplate buildReadTx(PlatformTransactionManager txManager) {
+        if (txManager == null) {
+            return null;
+        }
+        TransactionTemplate template = new TransactionTemplate(txManager);
+        template.setReadOnly(true);
+        template.setIsolationLevel(TransactionDefinition.ISOLATION_READ_COMMITTED);
+        return template;
     }
 
     /** Danh sách có lọc + phân trang; sắp xếp mặc định theo updated_at giảm dần. */
     @GetMapping
-    @Transactional
+    @Transactional(readOnly = true)
     public PageResponse<QuestionListItem> list(
             @RequestParam(name = "subjectId", required = false) Long subjectId,
             @RequestParam(name = "topicId", required = false) Long topicId,
@@ -87,7 +125,7 @@ public class QuestionBankController {
     }
 
     @GetMapping("/{questionId}")
-    @Transactional
+    @Transactional(readOnly = true)
     public QuestionDetail get(@PathVariable("questionId") Long questionId, Authentication authentication) {
         subjectScope.requireQuestion(subjectScope.forActor(WebPrincipal.adminId(authentication)), questionId);
         return questionService.get(questionId);
@@ -95,7 +133,7 @@ public class QuestionBankController {
 
     /** Lịch sử sửa (append-only) — dùng cho tab "Lịch sử" trong màn chi tiết. */
     @GetMapping("/{questionId}/revisions")
-    @Transactional
+    @Transactional(readOnly = true)
     public List<RevisionView> revisions(@PathVariable("questionId") Long questionId, Authentication authentication) {
         subjectScope.requireQuestion(subjectScope.forActor(WebPrincipal.adminId(authentication)), questionId);
         return questionService.revisions(questionId).stream()
@@ -153,45 +191,62 @@ public class QuestionBankController {
 
     /** Đề xuất của lần kiểm định gần nhất — dữ liệu cho bảng duyệt. */
     @GetMapping("/{questionId}/ai-suggestions")
-    @Transactional
+    @Transactional(readOnly = true)
     public List<AiSuggestionView> suggestions(@PathVariable("questionId") Long questionId, Authentication authentication) {
         subjectScope.requireQuestion(subjectScope.forActor(WebPrincipal.adminId(authentication)), questionId);
         return questionService.latestSuggestions(questionId, WebPrincipal.adminId(authentication));
     }
 
-    /** Gửi kiểm định AI: 202 Accepted + taskId để Vue poll GET /web/admin/ai/jobs/{taskId}. */
+    /**
+     * Gửi kiểm định AI: 202 Accepted + taskId để Vue poll GET /web/admin/ai/jobs/{taskId}.
+     *
+     * <p>KHÔNG gắn {@code @Transactional} lên toàn bộ method: bước kiểm tra {@link SubjectScope}
+     * chạy trong transaction chỉ-đọc ngắn ({@link #readTx}) rồi nhả kết nối HikariCP NGAY trước
+     * khi gọi HTTP sang Server 2 (read timeout 20s). Polling job/suggestion vẫn kiểm tra lại
+     * phạm vi môn và chủ sở hữu trên từng request.</p>
+     */
     @PostMapping("/{questionId}/ai-check")
-    @Transactional(isolation = Isolation.READ_COMMITTED)
     public ResponseEntity<AiJobView> aiCheck(@PathVariable("questionId") Long questionId,
                                              Authentication authentication) {
-        subjectScope.requireQuestion(subjectScope.forActor(WebPrincipal.adminId(authentication)), questionId);
-        AiJobView view = aiCheckService.submit(questionId, WebPrincipal.adminId(authentication));
+        Long adminId = WebPrincipal.adminId(authentication);
+        runInReadTx(() -> subjectScope.requireQuestion(subjectScope.forActor(adminId), questionId));
+        AiJobView view = aiCheckService.submit(questionId, adminId);
         return ResponseEntity.status(HttpStatus.ACCEPTED).body(view);
     }
 
     // ------------------------------------------------------------------ Nháp form (Redis)
 
     @GetMapping("/draft")
-    @Transactional
     public ResponseEntity<QuestionDraft> readDraft(@RequestParam(name = "questionId", required = false) Long questionId,
                                                    Authentication authentication) {
         Long adminId = WebPrincipal.adminId(authentication);
-        var access = subjectScope.forActor(adminId);
-        if (questionId != null) subjectScope.requireQuestion(access, questionId);
+        var access = callInReadTx(() -> {
+            var resolved = subjectScope.forActor(adminId);
+            if (questionId != null) subjectScope.requireQuestion(resolved, questionId);
+            return resolved;
+        });
         return uiState.readDraft(adminId, draftKey(questionId))
-                .map(draft -> { subjectScope.requireDraft(access, questionId, draft.subjectId()); return draft; })
+                .map(draft -> {
+                    if (questionId != null && !access.admin()) {
+                        runInReadTx(() -> subjectScope.requireDraft(access, questionId, draft.subjectId()));
+                    } else {
+                        subjectScope.requireDraft(access, questionId, draft.subjectId());
+                    }
+                    return draft;
+                })
                 .map(ResponseEntity::ok)
                 .orElseGet(() -> ResponseEntity.noContent().build());
     }
 
     @PutMapping("/draft")
-    @Transactional
     public QuestionDraft saveDraft(@RequestParam(name = "questionId", required = false) Long questionId,
                                    @RequestBody QuestionDraft draft,
                                    Authentication authentication) {
         Long adminId = WebPrincipal.adminId(authentication);
-        var access = subjectScope.forActor(adminId);
-        subjectScope.requireDraft(access, questionId, draft.subjectId());
+        runInReadTx(() -> {
+            var access = subjectScope.forActor(adminId);
+            subjectScope.requireDraft(access, questionId, draft.subjectId());
+        });
         QuestionDraft stamped = new QuestionDraft(draft.subjectId(), draft.topicId(), draft.title(), draft.stem(),
                 draft.optionA(), draft.optionB(), draft.optionC(), draft.optionD(), draft.correctLabel(),
                 draft.contentFormat(), draft.generalFeedback(), draft.difficulty(), Instant.now());
@@ -200,14 +255,30 @@ public class QuestionBankController {
     }
 
     @DeleteMapping("/draft")
-    @Transactional
     public ResponseEntity<Void> deleteDraft(@RequestParam(name = "questionId", required = false) Long questionId,
                                             Authentication authentication) {
         Long adminId = WebPrincipal.adminId(authentication);
-        var access = subjectScope.forActor(adminId);
-        if (questionId != null) subjectScope.requireQuestion(access, questionId);
+        runInReadTx(() -> {
+            var access = subjectScope.forActor(adminId);
+            if (questionId != null) subjectScope.requireQuestion(access, questionId);
+        });
         uiState.deleteDraft(adminId, draftKey(questionId));
         return ResponseEntity.noContent().build();
+    }
+
+    private void runInReadTx(Runnable action) {
+        if (readTx == null) {
+            action.run();
+            return;
+        }
+        readTx.executeWithoutResult(status -> action.run());
+    }
+
+    private <T> T callInReadTx(Supplier<T> supplier) {
+        if (readTx == null) {
+            return supplier.get();
+        }
+        return readTx.execute(status -> supplier.get());
     }
 
     private static String draftKey(Long questionId) {

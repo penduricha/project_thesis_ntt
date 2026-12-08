@@ -43,4 +43,27 @@ class QuestionSpecsScopeTest {
         verify(subject).in(List.of(10L, 12L));
         verify(cb).and(allowed, requested);
     }
+
+    @SuppressWarnings("unchecked")
+    @Test void keywordSearchEscapesLikeWildcardsWithBang() {
+        org.junit.jupiter.api.Assertions.assertEquals("100!% c!_sharp!!", QuestionSpecs.escapeLike("100% c_sharp!"));
+
+        Root<Question> root = mock(Root.class);
+        CriteriaQuery<?> query = mock(CriteriaQuery.class);
+        CriteriaBuilder cb = mock(CriteriaBuilder.class);
+        Path<String> stem = mock(Path.class);
+        Path<String> title = mock(Path.class);
+        when(root.<String>get("stem")).thenReturn(stem);
+        when(root.<String>get("title")).thenReturn(title);
+        when(cb.lower(stem)).thenReturn(stem);
+        when(cb.lower(title)).thenReturn(title);
+        Predicate pStem = mock(Predicate.class);
+        Predicate pTitle = mock(Predicate.class);
+        when(cb.like(stem, "%50!%!_ok!!%", '!')).thenReturn(pStem);
+        when(cb.like(title, "%50!%!_ok!!%", '!')).thenReturn(pTitle);
+
+        QuestionSpecs.filter(null, null, null, null, "  50%_OK!  ").toPredicate(root, query, cb);
+        verify(cb).like(stem, "%50!%!_ok!!%", '!');
+        verify(cb).like(title, "%50!%!_ok!!%", '!');
+    }
 }

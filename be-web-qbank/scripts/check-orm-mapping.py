@@ -8,7 +8,7 @@
   4. Cột ENUM: tập giá trị trong columnDefinition phải trùng tập giá trị của DDL.
   5. columnDefinition cho text/json/char/datetime(6)/tinyint/bit(1)/decimal phải khớp DDL.
 
-Dùng: python3 be-web-admin/scripts/check-orm-mapping.py   (exit 1 nếu có lỗi)
+Dùng: python3 be-web-qbank/scripts/check-orm-mapping.py   (exit 1 nếu có lỗi)
 """
 from __future__ import annotations
 
@@ -16,9 +16,9 @@ import re
 import sys
 from pathlib import Path
 
-ROOT = Path(__file__).resolve().parents[1]           # be-web-admin/
+ROOT = Path(__file__).resolve().parents[1]           # be-web-qbank/
 SQL_DIR = ROOT / "sql"
-ENTITY_DIRS = [ROOT / "src/main/java/com/example/be_web_admin/model/jpa" / d
+ENTITY_DIRS = [ROOT / "src/main/java/com/example/be_web_qbank/model/jpa" / d
                for d in ("qbank", "ai", "moodle", "eval")]
 
 CONSTRAINT_HEADS = ("PRIMARY KEY", "UNIQUE KEY", "KEY ", "CONSTRAINT ", "FULLTEXT KEY",
@@ -142,7 +142,7 @@ def parse_entities() -> dict[str, dict]:
 
 def enum_spec_constant(enum_type: str) -> list[str] | None:
     """Đọc SQL_TYPE từ file enum nguồn (không cần biên dịch)."""
-    for java in (ROOT / "src/main/java/com/example/be_web_admin/enums").rglob("*.java"):
+    for java in (ROOT / "src/main/java/com/example/be_web_qbank/enums").rglob("*.java"):
         if java.stem != enum_type:
             continue
         match = re.search(r'SQL_TYPE\s*=\s*"(enum\((.*?)\))"', java.read_text(encoding="utf-8"))

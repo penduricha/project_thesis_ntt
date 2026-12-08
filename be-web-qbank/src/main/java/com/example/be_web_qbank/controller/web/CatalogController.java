@@ -41,7 +41,7 @@ public class CatalogController {
     }
 
     @GetMapping("/subjects")
-    @Transactional
+    @Transactional(readOnly = true)
     public List<SubjectView> subjects(@RequestParam(name = "includeInactive", defaultValue = "false") boolean includeInactive,
                                       Authentication authentication) {
         var access = subjectScope.forActor(WebPrincipal.adminId(authentication));
@@ -50,7 +50,7 @@ public class CatalogController {
     }
 
     @GetMapping("/subjects/{subjectId}")
-    @Transactional
+    @Transactional(readOnly = true)
     public SubjectView subject(@PathVariable("subjectId") Long subjectId, Authentication authentication) {
         subjectScope.forActor(WebPrincipal.adminId(authentication)).requireSubject(subjectId);
         return catalogService.subject(subjectId);
@@ -79,7 +79,7 @@ public class CatalogController {
     }
 
     @GetMapping("/subjects/{subjectId}/topics")
-    @Transactional
+    @Transactional(readOnly = true)
     public List<TopicView> topics(@PathVariable("subjectId") Long subjectId, Authentication authentication) {
         subjectScope.forActor(WebPrincipal.adminId(authentication)).requireSubject(subjectId);
         return catalogService.topics(subjectId);
@@ -94,8 +94,10 @@ public class CatalogController {
         return catalogService.updateTopic(subjectId, topicId, request);
     }
 
+    /** Danh mục nhãn lỗi chỉ-đọc: ADMIN và LECTURER đều cần khi duyệt đề xuất AI (SecurityConfig vẫn giữ rào chắn tạm cho tới khi hoàn tất audit). */
     @GetMapping("/issue-types")
-    @PreAuthorize(WebRoles.ADMIN)
+    @PreAuthorize(WebRoles.STAFF)
+    @Transactional(readOnly = true)
     public List<IssueTypeView> issueTypes() {
         return catalogService.issueTypes();
     }

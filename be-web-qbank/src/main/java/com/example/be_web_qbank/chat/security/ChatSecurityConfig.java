@@ -1,5 +1,6 @@
 package com.example.be_web_qbank.chat.security;
 
+import com.example.be_web_qbank.repository.jpa.AdminRepository;
 import com.example.be_web_qbank.security.jwt.user.AdminJwtTokenProvider;
 import com.example.be_web_qbank.service.redis.AdminTokenService;
 import jakarta.servlet.http.HttpServletResponse;
@@ -31,7 +32,8 @@ public class ChatSecurityConfig {
     public SecurityFilterChain chatSecurityFilterChain(
             HttpSecurity http,
             AdminJwtTokenProvider tokenProvider,
-            AdminTokenService adminTokenService) throws Exception {
+            AdminTokenService adminTokenService,
+            AdminRepository adminRepository) throws Exception {
         http
                 .securityMatcher(new AntPathRequestMatcher("/mobile/chat/**"))
                 // Dùng lại CorsConfigurationSource đã khai báo trong SecurityConfig.
@@ -51,7 +53,8 @@ public class ChatSecurityConfig {
                     response.setCharacterEncoding(StandardCharsets.UTF_8.name());
                     response.getWriter().write("{\"code\":\"UNAUTHORIZED\",\"message\":\"Thiếu hoặc sai access token.\"}");
                 }))
-                .addFilterBefore(new ChatJwtFilter(tokenProvider, adminTokenService), UsernamePasswordAuthenticationFilter.class);
+                .addFilterBefore(new ChatJwtFilter(tokenProvider, adminTokenService, adminRepository),
+                        UsernamePasswordAuthenticationFilter.class);
         return http.build();
     }
 }

@@ -11,7 +11,7 @@ import subprocess
 import sys
 
 ROOT = pathlib.Path(__file__).resolve().parents[2]
-SCOPES = ("be-web-admin/", "be-server-ai/", "server-ai-worker/", "qbank-console-vue3/",
+SCOPES = ("be-web-qbank/", "be-server-ai/", "server-ai-worker/", "qbank-console-vue3/",
           "fe_web_admin/", "app_mobile/", "python_demo_llm/", "deploy/")
 JWT = re.compile(rb"\beyJ[A-Za-z0-9_-]{12,}\.[A-Za-z0-9_-]{12,}\.[A-Za-z0-9_-]{10,}\b")
 

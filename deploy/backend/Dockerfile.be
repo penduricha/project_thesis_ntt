@@ -1,5 +1,5 @@
 # =============================================================================
-#  be-web-admin — Spring Boot 3, JDK 21
+#  be-web-qbank (service be_web_admin) — Spring Boot 3.3, JDK 21
 # =============================================================================
 #  Multi-stage: stage 1 dùng JDK đầy đủ + Gradle để build, stage 2 chỉ giữ
 #  JRE + file jar. Image cuối nhỏ hơn khoảng 3 lần và không chứa mã nguồn.
@@ -22,7 +22,7 @@ WORKDIR /build
 # Lưu ý: dự án dùng Kotlin DSL (.gradle.kts) — KHÔNG có bản .gradle.
 # Không viết "COPY a* b*" kiểu glob rộng: nếu một mẫu không khớp file nào,
 # Docker báo lỗi "no source files were specified".
-COPY be-web-admin/settings.gradle.kts be-web-admin/build.gradle.kts /build/
+COPY be-web-qbank/settings.gradle.kts be-web-qbank/build.gradle.kts /build/
 
 # Cài dependency trước (tách layer để cache).
 # `|| true`: nếu bước này lỗi mạng thì vẫn còn cơ hội ở bước build sau,
@@ -30,7 +30,7 @@ COPY be-web-admin/settings.gradle.kts be-web-admin/build.gradle.kts /build/
 RUN gradle dependencies --no-daemon --console=plain -q || true
 
 # Copy toàn bộ mã nguồn rồi build.
-COPY be-web-admin/src /build/src
+COPY be-web-qbank/src /build/src
 
 # -x test: bỏ qua test trong bước đóng gói image.
 #   Lý do: test cần MariaDB/Redis đã sẵn sàng và mất vài phút; việc chạy
@@ -61,5 +61,6 @@ EXPOSE 8080
 ENTRYPOINT ["java", \
     "-XX:MaxRAMPercentage=75", \
     "-XX:+UseG1GC", \
+    "-XX:+ExitOnOutOfMemoryError", \
     "-Djava.security.egd=file:/dev/./urandom", \
     "-jar", "app.jar"]

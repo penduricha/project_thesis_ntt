@@ -49,12 +49,21 @@ public final class QuestionSpecs {
                 predicates.add(cb.equal(root.get("validationStatus"), validationStatus));
             }
             if (keyword != null && !keyword.isBlank()) {
-                String pattern = "%" + keyword.trim().toLowerCase(Locale.ROOT) + "%";
+                // Escape ký tự wildcard LIKE bằng '!' (không dùng '\' vì MariaDB xử lý '\' ở mức chuỗi).
+                // Lưu ý: khi bảng ntt_questions lớn hơn, cân nhắc native query dùng FULLTEXT KEY ft_q_text.
+                String pattern = "%" + escapeLike(keyword.trim().toLowerCase(Locale.ROOT)) + "%";
                 predicates.add(cb.or(
-                        cb.like(cb.lower(root.get("stem")), pattern),
-                        cb.like(cb.lower(root.get("title")), pattern)));
+                        cb.like(cb.lower(root.get("stem")), pattern, '!'),
+                        cb.like(cb.lower(root.get("title")), pattern, '!')));
             }
             return predicates.isEmpty() ? cb.conjunction() : cb.and(predicates.toArray(new Predicate[0]));
         };
+    }
+
+    /** Escape ký tự đại diện LIKE ({@code !}, {@code %}, {@code _}) bằng ký tự thoát {@code !}. */
+    public static String escapeLike(String raw) {
+        return raw.replace("!", "!!")
+                .replace("%", "!%")
+                .replace("_", "!_");
     }
 }

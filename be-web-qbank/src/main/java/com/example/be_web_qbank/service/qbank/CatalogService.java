@@ -16,8 +16,6 @@ import com.example.be_web_qbank.repository.jpa.qbank.TopicRepository;
 import jakarta.persistence.EntityManager;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
-import org.springframework.transaction.support.TransactionSynchronization;
-import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 import java.util.List;
 import java.util.ArrayList;
@@ -125,11 +123,7 @@ public class CatalogService {
     }
 
     private void evictAfterCommit(Long subjectId) {
-        if (TransactionSynchronizationManager.isSynchronizationActive()) {
-            TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
-                @Override public void afterCommit() { uiState.evictDashboard(subjectId); }
-            });
-        }
+        uiState.evictDashboardAfterCommit(subjectId);
     }
 
     private Subject lockSubject(Long id) {

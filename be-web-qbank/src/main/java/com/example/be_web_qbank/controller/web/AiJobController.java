@@ -50,14 +50,14 @@ public class AiJobController {
      * khai adminId thì việc kiểm chủ sở hữu ở service vô nghĩa.
      */
     @GetMapping("/jobs/{taskId}")
-    @Transactional
+    @Transactional(readOnly = true)
     public AiJobView job(@PathVariable("taskId") String taskId, Authentication authentication) {
         subjectScope.requireTask(subjectScope.forActor(WebPrincipal.adminId(authentication)), taskId);
         return aiCheckService.job(taskId, WebPrincipal.adminId(authentication));
     }
 
     @GetMapping("/jobs/{taskId}/suggestions")
-    @Transactional
+    @Transactional(readOnly = true)
     public List<AiSuggestionView> suggestions(@PathVariable("taskId") String taskId,
                                               Authentication authentication) {
         subjectScope.requireTask(subjectScope.forActor(WebPrincipal.adminId(authentication)), taskId);

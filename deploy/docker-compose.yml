@@ -171,7 +171,8 @@ services:
       retries: 5
 
   # ===========================================================================
-  # be-web-admin — Spring Boot 3, JDK 21
+  # be_web_admin (build từ be-web-qbank/) — Spring Boot 3.3, JDK 21
+  # (Giữ tên service `be_web_admin` để tương thích với cấu hình NGINX/smoke test.)
   # ===========================================================================
   be_web_admin:
     build:
@@ -180,6 +181,10 @@ services:
     image: ntt/be-web-admin:latest
     container_name: ntt_be_web_admin
     restart: unless-stopped
+    # Khớp server.shutdown: graceful + spring.lifecycle.timeout-per-shutdown-phase: 30s.
+    stop_grace_period: 40s
+    security_opt:
+      - no-new-privileges:true
     networks:
       - edge            # để nginx gọi tới
       - data            # để gọi mariadb + redis
@@ -245,17 +250,9 @@ services:
       redis:
         condition: service_healthy
     healthcheck:
-      # ĐÃ KIỂM TRA: repo này KHÔNG có spring-boot-actuator, nên không thể
-      # gọi /actuator/health. Dùng cách không phụ thuộc endpoint nào:
-      #
-      #   wget -S  in ra status line của response, kể cả khi là 401/403.
-      #   Nếu nhận được BẤT KỲ mã HTTP nào -> Spring Boot ĐANG CHẠY
-      #   (nó đã bind cổng và trả lời được).
-      #   Nếu kết nối bị từ chối -> server CHƯA sẵn sàng -> exit 1.
-      #
-      # Vì sao không dùng "-q -O /dev/null URL": wget trả mã lỗi với cả 401,
-      # tức là healthcheck thất bại mãi mãi dù server hoàn toàn khoẻ.
-      test: ["CMD-SHELL", "wget -S -T 3 -O /dev/null http://127.0.0.1:8080/api/web/admin/auth/login 2>&1 | grep -qE 'HTTP/[0-9.]+ [0-9]{3}' || exit 1"]
+      # Dùng Spring Boot Actuator readiness probe thực (kiểm tra cả DB/Redis & lifecycle).
+      # Endpoint chỉ trả {"status":"UP"} (show-details: never) và bị NGINX chặn ở biên (/api/actuator -> 404).
+      test: ["CMD-SHELL", "wget -q -T 3 -O - http://127.0.0.1:8080/api/actuator/health/readiness | grep -q '\"status\":\"UP\"' || exit 1"]
       interval: 15s
       timeout: 5s
       retries: 20
@@ -279,6 +276,8 @@ services:
     restart: unless-stopped
     # Read timeout 120s + dispatcher shutdown/requeue; leave time for Spring shutdown.
     stop_grace_period: 160s
+    security_opt:
+      - no-new-privileges:true
     networks:
       - data            # nginx KHÔNG nói chuyện được với nó
       - ai_egress       # chỉ để gọi outbound HTTPS tới Colab (*.trycloudflare.com)
@@ -316,10 +315,8 @@ services:
       redis:
         condition: service_healthy
     healthcheck:
-      # Cùng lý do như be_web_admin: không có actuator trong repo.
-      # ai-worker có security riêng (JWT + internal-token) nên endpoint
-      # /api/web/ai/tasks trả 401 khi chưa xác thực — 401 nghĩa là ĐANG CHẠY.
-      test: ["CMD-SHELL", "wget -S -T 3 -O /dev/null http://127.0.0.1:8082/api/web/ai/tasks 2>&1 | grep -qE 'HTTP/[0-9.]+ [0-9]{3}' || exit 1"]
+      # Dùng Spring Boot Actuator readiness probe thực (show-details: never, chỉ nội bộ container).
+      test: ["CMD-SHELL", "wget -q -T 3 -O - http://127.0.0.1:8082/api/actuator/health/readiness | grep -q '\"status\":\"UP\"' || exit 1"]
       interval: 20s
       timeout: 5s
       retries: 15

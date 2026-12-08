@@ -13,7 +13,7 @@ import tempfile
 import time
 
 root = Path(__file__).resolve().parents[2]
-source = (root / 'be-web-admin/src/main/java/com/example/be_web_admin/chat/service/ChatRateLimiter.java').read_text()
+source = (root / 'be-web-qbank/src/main/java/com/example/be_web_qbank/chat/service/ChatRateLimiter.java').read_text()
 match = re.search(r'RESERVE = new DefaultRedisScript<>\((.*?)Long.class\);', source, re.S)
 assert match
 script = ''.join(re.findall(r'"([^"]*)"', match.group(1)))

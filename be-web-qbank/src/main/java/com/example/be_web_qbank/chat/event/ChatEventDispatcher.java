@@ -73,6 +73,15 @@ public class ChatEventDispatcher {
 
     @PreDestroy
     void shutdown() {
-        executor.shutdownNow();
+        executor.shutdown();
+        try {
+            if (!executor.awaitTermination(5, TimeUnit.SECONDS)) {
+                log.warn("Chat: một số sự kiện WebSocket chưa gửi kịp sau 5s, dừng khẩn cấp");
+                executor.shutdownNow();
+            }
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            executor.shutdownNow();
+        }
     }
 }

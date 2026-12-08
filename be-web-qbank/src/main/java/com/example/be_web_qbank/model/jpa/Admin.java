@@ -52,7 +52,9 @@ public class Admin implements Serializable {
 
     @Enumerated(EnumType.STRING)
     @Column(length = 12, name = "role", nullable = false)
-    private Role role = Role.ADMIN;
+    // Nguyên tắc tối thiểu quyền (least privilege): tài khoản mới mặc định LECTURER,
+    // chỉ nâng lên ADMIN khi gán tường minh.
+    private Role role = Role.LECTURER;
 
     @Column(name = "gender")
     private Boolean gender;

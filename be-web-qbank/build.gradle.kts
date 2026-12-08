@@ -1,6 +1,6 @@
 plugins {
 	java
-	id("org.springframework.boot") version "3.3.0" // Đã sửa từ 4.1.0 thành 3.3.0 (bản stable mới nhất)
+	id("org.springframework.boot") version "3.3.5"
 	id("io.spring.dependency-management") version "1.1.7"
 }
 
@@ -9,7 +9,7 @@ version = "0.0.1-SNAPSHOT"
 
 java {
 	toolchain {
-		languageVersion = JavaLanguageVersion.of(21) // Giữ nguyên cấu hình JDK 21
+		languageVersion = JavaLanguageVersion.of(21)
 	}
 }
 
@@ -17,37 +17,29 @@ repositories {
 	mavenCentral()
 }
 
+val jjwtVersion = "0.12.6"
+
 dependencies {
 	implementation("org.springframework.boot:spring-boot-starter-validation")
 
-	// Web & Security
+	// Web, Security & Observability
 	implementation("org.springframework.boot:spring-boot-starter-web")
 	implementation("org.springframework.boot:spring-boot-starter-security")
+	implementation("org.springframework.boot:spring-boot-starter-actuator")
 	// WebSocket cho chat (kênh báo sự kiện realtime)
 	implementation("org.springframework.boot:spring-boot-starter-websocket")
-	// RabbitMQ & Spring AMQP
-	implementation("org.springframework.boot:spring-boot-starter-amqp")
-	//implementation("org.springframework.boot:spring-boot-persistence")
 
 	// Database & JPA
 	implementation("org.springframework.boot:spring-boot-starter-data-jpa")
-	runtimeOnly("org.mariadb.jdbc:mariadb-java-client") // Chỉ giữ lại runtimeOnly, xóa implementation bị trùng
+	runtimeOnly("org.mariadb.jdbc:mariadb-java-client")
 
-	// Redis & Session
+	// Redis (JWT session store, UI cache, 2FA/chat Lua rate limiters)
 	implementation("org.springframework.boot:spring-boot-starter-data-redis")
-	implementation("org.springframework.boot:spring-boot-starter-data-redis-reactive")
-	implementation("org.springframework.boot:spring-boot-starter-data-rest")
-	implementation("org.springframework.session:spring-session-data-redis") // Sửa tên dependency
-	implementation("org.springframework.session:spring-session-jdbc")      // Sửa tên dependency
 
-	// Cache & Hibernate
-	implementation("org.hibernate.orm:hibernate-jcache")
-	implementation("org.ehcache:ehcache:3.10.8:jakarta")
-
-	// JWT
-	implementation("io.jsonwebtoken:jjwt-api:0.12.5")
-	runtimeOnly("io.jsonwebtoken:jjwt-impl:0.12.6")
-	runtimeOnly("io.jsonwebtoken:jjwt-jackson:0.12.5")
+	// JWT (đồng bộ cùng phiên bản 0.12.6)
+	implementation("io.jsonwebtoken:jjwt-api:$jjwtVersion")
+	runtimeOnly("io.jsonwebtoken:jjwt-impl:$jjwtVersion")
+	runtimeOnly("io.jsonwebtoken:jjwt-jackson:$jjwtVersion")
 
 	// Utilities
 	implementation("io.github.cdimascio:dotenv-java:3.1.0")
@@ -58,10 +50,9 @@ dependencies {
 	developmentOnly("org.springframework.boot:spring-boot-devtools")
 	developmentOnly("org.springframework.boot:spring-boot-docker-compose")
 
-	// Testing (Gộp chung và sửa các starter không hợp lệ)
+	// Testing
 	testImplementation("org.springframework.boot:spring-boot-starter-test")
 	testImplementation("org.springframework.security:spring-security-test")
-	testImplementation("io.projectreactor:reactor-test") // Cần cho reactive redis test
 	testCompileOnly("org.projectlombok:lombok")
 	testRuntimeOnly("org.junit.platform:junit-platform-launcher")
 	testAnnotationProcessor("org.projectlombok:lombok")

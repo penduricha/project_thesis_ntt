@@ -30,7 +30,9 @@ jobs:
         run: php deploy/tests/test_moodle_theme_scss.php
       - run: python3 deploy/tests/test_chat_rate_lua.py
       # Uses disposable Redis and production Lua text; not a Spring integration test.
-      - run: python3 be-web-admin/scripts/check-web-session-rollout.py
+      - run: python3 be-web-qbank/scripts/check-web-session-rollout.py
+      # Static JPA entity <-> SQL DDL schema parity check (no JDK/MariaDB needed).
+      - run: python3 be-web-qbank/scripts/check-orm-mapping.py
       - run: npm ci --no-fund && npm audit --audit-level=high && node tools/check-network-config.mjs && npm run check:syntax && npm run test:login && npm run test:course-import && npm run test:vue-security && npm run test:icon-security && npm run test:session-store-experimental && npm run test:enrollment-security && npm run build
         working-directory: qbank-console-vue3
       # Real browser and built SPA, but mock HTTP and candidate header, not deployed staging/TLS.
@@ -103,9 +105,9 @@ jobs:
           distribution: temurin
           java-version: '21'
       - name: Backend security and authorization tests
-        working-directory: be-web-admin
+        working-directory: be-web-qbank
         run: |
-          if ! bash gradlew test --no-daemon --tests '*AiWorkerClientRedactionTest' --tests '*RequestLimitTest' --tests '*WebClientRolloutTest' --tests '*MobileLoginStatusTest' --tests '*AdminJwtTokenProviderTest' --tests '*ImportTimeBudgetTest' --tests '*QuestionImportServiceTest' --tests '*TopicUpdateTest' --tests 'com.example.be_web_admin.security.*' --tests '*SubjectAssignmentAuthorizationTest' --tests '*AiNodeControllerAuthorizationTest' --tests '*SubjectScopeTest' --tests '*ScopedEndpointsTest' --tests '*TwoFaClientSeparationTest' > "$RUNNER_TEMP/backend-tests.log" 2>&1; then
+          if ! bash gradlew test --no-daemon --tests '*AiWorkerClientRedactionTest' --tests '*RequestLimitTest' --tests '*WebClientRolloutTest' --tests '*MobileLoginStatusTest' --tests '*AdminJwtTokenProviderTest' --tests '*ImportTimeBudgetTest' --tests '*QuestionImportServiceTest' --tests '*TopicUpdateTest' --tests 'com.example.be_web_qbank.security.*' --tests '*SubjectAssignmentAuthorizationTest' --tests '*AiNodeControllerAuthorizationTest' --tests '*SubjectScopeTest' --tests '*ScopedEndpointsTest' --tests '*TwoFaClientSeparationTest' --tests '*QuestionSpecsScopeTest' --tests '*QuestionBankHardeningTest' --tests '*ApiPathConventionTest' --tests '*EnumDbValueTest' --tests '*QBankBeanNamesTest' > "$RUNNER_TEMP/backend-tests.log" 2>&1; then
             python3 ../deploy/tests/annotate_junit_failures.py build/test-results/test
             grep -Ei "could not|failed|status code|failure|what went wrong|repository|requires|error:" "$RUNNER_TEMP/backend-tests.log" | tail -n 12 | while IFS= read -r line; do echo "::error::$line"; done || true
             exit 1
@@ -132,7 +134,7 @@ jobs:
           java-version: '21'
       - name: Run actual session store against disposable Redis
         run: bash gradlew test --no-daemon --tests '*AuthSessionRedisIntegrationTest'
-        working-directory: be-web-admin
+        working-directory: be-web-qbank
         env:
           RUN_REDIS_INTEGRATION: 'true'
           TEST_REDIS_HOST: 127.0.0.1

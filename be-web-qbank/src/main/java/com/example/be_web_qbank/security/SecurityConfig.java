@@ -64,19 +64,34 @@ public class SecurityConfig {
                                 "/web/admin/auth/login",
                                 "/web/admin/auth/login/totp",
                                 "/web/admin/auth/logout",
+                                "/web/admin/auth/login/auto/access-token",
+                                "/web/admin/auth/login/auto/refresh-token",
                                 "/mobile/admin/auth/login",
-                                "/mobile/admin/auth/logout").permitAll()
+                                "/mobile/admin/auth/logout",
+                                "/mobile/admin/auth/login/auto/access-token",
+                                "/mobile/admin/auth/login/auto/refresh-token").permitAll()
                         .requestMatchers(HttpMethod.POST,
                                 "/web/admin/auth/login",
                                 "/web/admin/auth/login/totp",
                                 "/web/admin/auth/logout",
+                                "/web/admin/auth/login/auto/access-token",
+                                "/web/admin/auth/login/auto/refresh-token",
                                 "/mobile/admin/auth/login",
-                                "/mobile/admin/auth/logout").permitAll()
+                                "/mobile/admin/auth/logout",
+                                "/mobile/admin/auth/login/auto/access-token",
+                                "/mobile/admin/auth/login/auto/refresh-token").permitAll()
+                        // Giữ GET để tương thích ngược với client cũ; client mới ưu tiên POST (nhất là refresh xoay token).
                         .requestMatchers(HttpMethod.GET,
                                 "/web/admin/auth/login/auto/access-token",
                                 "/web/admin/auth/login/auto/refresh-token",
                                 "/mobile/admin/auth/login/auto/access-token",
                                 "/mobile/admin/auth/login/auto/refresh-token").permitAll()
+                        // Health/liveness/readiness nội bộ (show-details: never; NGINX chặn /api/actuator ở biên).
+                        .requestMatchers(HttpMethod.GET,
+                                "/actuator/health",
+                                "/actuator/health/liveness",
+                                "/actuator/health/readiness").permitAll()
+                        .requestMatchers("/actuator", "/actuator/**").hasRole("ADMIN")
                         // Assignment administration is never exposed to lecturers.
                         .requestMatchers("/web/admin/subject-assignments", "/web/admin/subject-assignments/**")
                                 .hasRole("ADMIN")

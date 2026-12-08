@@ -30,7 +30,7 @@ public class DashboardController {
     }
 
     @GetMapping("/summary")
-    @Transactional
+    @Transactional(readOnly = true)
     public DashboardSummary summary(@RequestParam(name = "subjectId", required = false) Long subjectId,
                                     Authentication authentication) {
         var access = subjectScope.forActor(WebPrincipal.adminId(authentication));
@@ -43,7 +43,7 @@ public class DashboardController {
     }
 
     @GetMapping("/activity")
-    @Transactional
+    @Transactional(readOnly = true)
     public List<ActivityItem> activity(@RequestParam(name = "limit", required = false) Integer limit,
                                        Authentication authentication) {
         Long adminId = WebPrincipal.adminId(authentication);

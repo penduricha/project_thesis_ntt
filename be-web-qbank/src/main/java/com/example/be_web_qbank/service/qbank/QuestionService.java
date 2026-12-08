@@ -283,7 +283,7 @@ public class QuestionService {
         uiState.pushActivity(adminId, com.example.be_web_qbank.dto.qbank.ActivityItem.of(
                 "QUESTION_CREATED", "Tạo câu hỏi #" + saved.getQuestionId() + " (" + subject.getSubjectCode() + ")",
                 "QUESTION", saved.getQuestionId()));
-        uiState.evictDashboard(subject.getSubjectId());
+        uiState.evictDashboardAfterCommit(subject.getSubjectId());
 
         if (duplicate) {
             log.info("Câu hỏi #{} trùng nội dung với câu đã có trong môn {}", saved.getQuestionId(),
@@ -363,7 +363,7 @@ public class QuestionService {
                     "QUESTION_UPDATED", "Sửa câu hỏi #" + questionId + " (rev " + revNo + ")",
                     "QUESTION", questionId));
         }
-        uiState.evictDashboard(question.getSubjectId());
+        uiState.evictDashboardAfterCommit(question.getSubjectId());
         uiState.deleteDraftAfterCommit(adminId, String.valueOf(questionId));
 
         long pending = suggestions.countByDecisionForQuestion(questionId, SuggestionDecisionD.PENDING);
@@ -389,7 +389,7 @@ public class QuestionService {
 
         uiState.pushActivity(adminId, com.example.be_web_qbank.dto.qbank.ActivityItem.of(
                 "QUESTION_ARCHIVED", "Lưu trữ câu hỏi #" + questionId, "QUESTION", questionId));
-        uiState.evictDashboard(question.getSubjectId());
+        uiState.evictDashboardAfterCommit(question.getSubjectId());
 
         long pending = suggestions.countByDecisionForQuestion(questionId, SuggestionDecisionD.PENDING);
         return toDetail(question, subject, topic, revNo, pending);
@@ -427,7 +427,7 @@ public class QuestionService {
 
         uiState.pushActivity(adminId, com.example.be_web_qbank.dto.qbank.ActivityItem.of(
                 "QUESTION_RESTORED", "Khôi phục câu hỏi #" + questionId, "QUESTION", questionId));
-        uiState.evictDashboard(question.getSubjectId());
+        uiState.evictDashboardAfterCommit(question.getSubjectId());
 
         long pending = suggestions.countByDecisionForQuestion(questionId, SuggestionDecisionD.PENDING);
         return toDetail(question, subject, topic, revNo, pending);

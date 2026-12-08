@@ -110,6 +110,25 @@ public class UiStateStore {
         }
     }
 
+    /**
+     * Xoá cache dashboard SAU KHI transaction CSDL commit để tránh request đọc song song nạp lại
+     * số liệu cũ trước lúc commit (hoặc xoá oan nếu transaction rollback). Nếu gọi ngoài transaction
+     * thì xoá ngay.
+     */
+    public void evictDashboardAfterCommit(Long subjectId) {
+        if (TransactionSynchronizationManager.isSynchronizationActive()
+                && TransactionSynchronizationManager.isActualTransactionActive()) {
+            TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+                @Override
+                public void afterCommit() {
+                    evictDashboard(subjectId);
+                }
+            });
+            return;
+        }
+        evictDashboard(subjectId);
+    }
+
     // ------------------------------------------------------------------ Hoạt động gần đây (list)
 
     public void pushActivity(Long adminId, ActivityItem item) {

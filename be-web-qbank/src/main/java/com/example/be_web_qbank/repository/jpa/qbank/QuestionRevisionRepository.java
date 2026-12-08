@@ -2,7 +2,6 @@ package com.example.be_web_qbank.repository.jpa.qbank;
 
 import com.example.be_web_qbank.model.jpa.qbank.QuestionRevision;
 import org.springframework.data.jpa.repository.JpaRepository;
-import org.springframework.data.rest.core.annotation.RepositoryRestResource;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
@@ -11,7 +10,6 @@ import java.util.Optional;
 import jakarta.persistence.LockModeType;
 import org.springframework.data.jpa.repository.Lock;
 
-@RepositoryRestResource(exported = false)
 public interface QuestionRevisionRepository extends JpaRepository<QuestionRevision, Long> {
 
     Optional<QuestionRevision> findTopByQuestionIdOrderByRevNoDesc(Long questionId);
