@@ -1,0 +1,86 @@
+// MŨI TÊN: MỘT bộ chevron (‹ › ⌃ ⌄ nét mảnh, đầu tròn) cho toàn site, thay mọi hình tam giác ▲ ▼ ◄ ► của lõi Moodle.
+//
+// NGUỒN CỦA TAM GIÁC (đã dò trên DOM thật của mọi trang kiểm thử, cả ba vai trò, và trong mã nguồn theme/plugin tuỳ biến):
+//   1. theme_config (lib/classes/output/theme_config.php): $OUTPUT->larrow()/rarrow()/uarrow()/darrow() mặc định là ◄ ► ▲ ▼.
+//      Theme đổi sang ‹ › ở config.php (cho nút "◄ Add", liên kết forum trước/sau... nơi chỉ chứa được ký tự).
+//   2. Template cứng, không qua theme_config:
+//        - lib/templates/form_autocomplete_input.mustache : <span class="form-autocomplete-downarrow">▼</span> (ô chọn có tìm kiếm)
+//        - calendar/templates/*_navigation|month_mini.mustache : <span class="arrow">◄ / ►</span> (điều hướng lịch tháng/ngày)
+//        - lib/weblib.php (trang sao lưu)                    : <span class="arrow sep">►</span>
+//        - course/format/templates/local/content/section*.mustache : <span class="larrow|rarrow"> (điều hướng chương)
+//
+// CÁCH LÀM: phần tử giữ NGUYÊN trong DOM (JS lõi bắt click lên span của ô chọn; ký tự gốc vẫn là dự phòng nếu CSS không tải),
+// chỉ ẩn ký tự bằng font-size: 0 và vẽ chevron SVG bằng mask. Mask lấy màu từ currentColor nên tự theo màu liên kết,
+// trạng thái hover và chế độ tối, không cần bản SVG riêng cho từng màu. Không đổi HTML, JS hay PHP.
+
+// Đường vẽ trong ô 16x16 (nét 1.75, đầu tròn). Màu trong SVG không quan trọng: mask chỉ dùng độ trong suốt.
+$ntt-chevron-head: "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='%23000' stroke-width='1.75' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='";
+$ntt-chevron-tail: "'/%3E%3C/svg%3E";
+$ntt-chevrons: (
+    down: "M4 6l4 4 4-4",
+    up: "M4 10l4-4 4 4",
+    left: "M10 4L6 8l4 4",
+    right: "M6 4l4 4-4 4"
+);
+
+// Vẽ chevron bằng pseudo-element hoặc phần tử trống. $dir: down | up | left | right.
+@mixin ntt-chevron($dir: down, $size: 1rem) {
+    display: inline-block;
+    flex: none;
+    width: $size;
+    height: $size;
+    background-color: currentcolor;
+    content: "";
+    // stylelint-disable-next-line property-no-vendor-prefix
+    -webkit-mask: url("#{$ntt-chevron-head}#{map-get($ntt-chevrons, $dir)}#{$ntt-chevron-tail}") center / 100% 100% no-repeat;
+    mask: url("#{$ntt-chevron-head}#{map-get($ntt-chevrons, $dir)}#{$ntt-chevron-tail}") center / 100% 100% no-repeat;
+}
+
+// ---- Ô chọn có tìm kiếm (autocomplete) trong MỌI biểu mẫu: ▼ -> chevron xuống ------------------------------------------
+// .form-autocomplete-input là position: relative và chỉ chứa ô nhập + span này, nên top/height 100% canh giữa theo ô nhập.
+.form-autocomplete-downarrow {
+    top: 0;
+    right: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 2.5rem;
+    height: 100%;
+    color: var(--ntt-arrow);
+    font-size: 0;
+
+    &::after {
+        @include ntt-chevron(down);
+    }
+
+    // Biểu tượng đang tải (JS lõi chèn vào span này) vẫn phải đọc được.
+    .loading-icon {
+        font-size: 1rem;
+    }
+}
+
+// ---- Điều hướng lịch (tháng/ngày), điều hướng chương, dấu phân cách trang sao lưu: ◄ ► -> chevron trái/phải -------------
+// Các span này đều là phần trang trí (aria-hidden) đi kèm văn bản nên chỉ cần thay hình.
+.arrow_link .arrow,
+.backup_progress .arrow.sep,
+.larrow,
+.rarrow {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 1rem;
+    height: 1rem;
+    vertical-align: -.2em;
+    font-size: 0;
+
+    &::before {
+        @include ntt-chevron(right);
+    }
+}
+
+.arrow_link.previous .arrow,
+.larrow {
+    &::before {
+        @include ntt-chevron(left);
+    }
+}

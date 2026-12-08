@@ -1,12 +1,15 @@
 // src/GraderDensity.tsx
 import { useEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { jsxDEV } from "react/jsx-dev-runtime";
+var TOOLBAR = "#region-main .tertiary-navigation > .d-flex";
 function GraderDensity() {
   const root = useRef(null);
   const [label, setLabel] = useState("");
   const [enabled, setEnabled] = useState(false);
   const [countLabel, setCountLabel] = useState("");
   const [count, setCount] = useState(0);
+  const [slot, setSlot] = useState(null);
   useEffect(() => {
     const host = root.current?.closest(".ntt-grade-density-host");
     const table = document.querySelector("#user-grades");
@@ -24,19 +27,31 @@ function GraderDensity() {
     table?.classList.toggle("ntt-grade-compact", enabled);
     return () => table?.classList.remove("ntt-grade-compact");
   }, [enabled]);
-  return /* @__PURE__ */ jsxDEV("span", { ref: root, className: "ntt-grade-tools", children: [
+  useEffect(() => {
+    const bar = document.querySelector(TOOLBAR);
+    if (document.body.id !== "page-grade-report-grader-index" || !bar) return;
+    const el = document.createElement("div");
+    el.className = "navitem ntt-grade-tools-slot";
+    bar.append(el);
+    setSlot(el);
+    return () => {
+      el.remove();
+      setSlot(null);
+    };
+  }, []);
+  const tools = /* @__PURE__ */ jsxDEV("span", { className: "ntt-grade-tools", children: [
     countLabel && /* @__PURE__ */ jsxDEV("span", { className: "ntt-grade-count", "aria-live": "polite", children: [
       countLabel,
       ": ",
       /* @__PURE__ */ jsxDEV("strong", { children: count }, void 0, false, {
         fileName: "src/GraderDensity.tsx",
-        lineNumber: 41,
-        columnNumber: 139
+        lineNumber: 66,
+        columnNumber: 95
       }, this)
     ] }, void 0, true, {
       fileName: "src/GraderDensity.tsx",
-      lineNumber: 41,
-      columnNumber: 72
+      lineNumber: 66,
+      columnNumber: 28
     }, this),
     label && /* @__PURE__ */ jsxDEV(
       "button",
@@ -51,14 +66,19 @@ function GraderDensity() {
       false,
       {
         fileName: "src/GraderDensity.tsx",
-        lineNumber: 41,
-        columnNumber: 181
+        lineNumber: 67,
+        columnNumber: 23
       },
       this
     )
   ] }, void 0, true, {
     fileName: "src/GraderDensity.tsx",
-    lineNumber: 41,
+    lineNumber: 65,
+    columnNumber: 9
+  }, this);
+  return /* @__PURE__ */ jsxDEV("span", { ref: root, children: slot ? createPortal(tools, slot) : tools }, void 0, false, {
+    fileName: "src/GraderDensity.tsx",
+    lineNumber: 72,
     columnNumber: 12
   }, this);
 }
@@ -66,8 +86,13 @@ export {
   GraderDensity as default
 };
 /**
- * Presentation-only row-density toggle for the Moodle grader report.
- * The server-rendered table, grading forms, sticky headers and actions stay Moodle-owned.
+ * Presentation-only tools for the Moodle grader report: the visible-student count and the row-density toggle.
+ * The server-rendered table, grading forms, sticky headers, search and filters stay Moodle-owned.
+ *
+ * The controls are rendered into the report toolbar (next to the report switcher, search and name filter) instead of
+ * at the bottom of the page where Moodle's per-page selector sits. React only owns the one slot element it creates and
+ * removes again on unmount; it never moves, clones or re-renders any Moodle node. Without the toolbar it falls back
+ * to rendering in place, exactly as before.
  *
  * @module theme_ntt/GraderDensity
  * @license http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later

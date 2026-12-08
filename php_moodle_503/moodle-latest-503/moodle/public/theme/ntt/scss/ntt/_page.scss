@@ -20,6 +20,13 @@
     }
 }
 
+// Thanh tab phụ KHÔNG có nền riêng ở bất kỳ trang nào: Boost tô --bs-body-bg (xám #f7f7f7) lên .navigation nên mỗi trang hiện
+// một dải xám trên thẻ trắng, trong khi trang khoá học/bảng điểm/quiz đã trong suốt (lệch nhau khi chuyển nav).
+// Một quy tắc chung thay cho các quy tắc riêng từng trang; tab đang chọn vẫn nổi nhờ pill màu nhạt ở bên dưới.
+.secondary-navigation .navigation {
+    background-color: transparent;
+}
+
 // Điều hướng phụ (tab: Course, Settings, Participants, Grades, Activities, More).
 // Cấu trúc HTML thực tế:
 //   <div class="secondary-navigation">

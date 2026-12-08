@@ -118,19 +118,6 @@ body.path-grade-report-grader {
         @include ntt-nav-pill-active();
     }
 
-    #region-main .tertiary-navigation {
-        background: transparent;
-        border: 1px solid var(--ntt-border);
-        border-radius: 10px;
-        padding: .35rem .5rem;
-        margin-bottom: .9rem;
-
-        > .d-flex {
-            flex-wrap: wrap;
-            row-gap: .35rem;
-        }
-    }
-
     // The body cells are not sticky. Leave overridden/AJAX cells and all
     // category, header and average cells untouched so state/sticky remains legible.
     .gradeparent #user-grades tr.userrow td.cell:not(.overridden):not(.ajaxoverridden):not(.category):not(.sticky-column) {
@@ -148,5 +135,112 @@ body.path-grade-report-grader {
         color: var(--ntt-text-muted);
         font-size: .8125rem;
         margin-inline-start: .75rem;
+    }
+}
+
+// Thanh công cụ của các báo cáo điểm (Grader report: chọn báo cáo | tìm học viên | lọc theo tên).
+// Cấu trúc do Moodle dựng (không đổi): .tertiary-navigation > .d-flex > .navitem (+ .navitem-divider). Chỉ sắp lại hình thức:
+//  - Boost kéo hộp ra ngoài lề (width: 100% + 1rem + 30px, margin âm) nên hộp rộng hơn bảng bên dưới mỗi bên 15px;
+//  - mỗi .navitem chừa 25px dưới và 20px phải nên hộp cao thừa, nửa dưới trống, các mục lệch hàng;
+//  - tiêu đề "Grader report" dính sát viền trái, ô tìm kiếm không có biểu tượng, nút "Filter by name" nhỏ hơn ô tìm kiếm.
+// Kết quả: hộp bằng đúng bề ngang bảng, đệm đều 1rem, mọi mục cao 2.5rem và canh giữa theo chiều dọc.
+body.path-grade-report #region-main .tertiary-navigation.container-fluid {
+    width: auto;
+    height: auto;
+    margin: 0 0 1rem;
+    padding: .75rem 1rem;
+    border: 1px solid var(--ntt-border);
+    border-radius: 12px;
+    background: transparent;
+
+    > .d-flex {
+        align-items: center;
+        flex-wrap: wrap;
+        gap: .5rem 1rem;
+    }
+
+    .navitem,
+    .navitem-divider {
+        margin: 0;
+        align-self: center;
+    }
+
+    .navitem-divider {
+        height: 1.75rem;
+        background-color: var(--ntt-border);
+    }
+
+    // Ô tìm kiếm học viên: dãn theo chỗ trống nhưng không quá 26rem; có biểu tượng kính lúp (nền SVG, không thêm HTML).
+    .navitem:has(.user-search) {
+        flex: 1 1 16rem;
+        max-width: 26rem;
+    }
+
+    .user-search,
+    .user-search .simplesearchform,
+    .user-search .searchbar {
+        width: 100%;
+    }
+
+    .user-search input.form-control {
+        height: 2.5rem;
+        padding-left: 2.25rem;
+        border-color: var(--ntt-border-strong);
+        border-radius: $ntt-radius;
+        background-color: var(--ntt-panel-surface);
+        background-image: url("data:image/svg+xml;charset=utf-8,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='%235b6b82' stroke-width='1.6' stroke-linecap='round'%3E%3Ccircle cx='7' cy='7' r='4.6'/%3E%3Cpath d='M10.5 10.5 14 14'/%3E%3C/svg%3E");
+        background-repeat: no-repeat;
+        background-position: .75rem 50%;
+        background-size: 1rem;
+    }
+
+    // "Filter by name": cùng chiều cao 2.5rem với ô tìm kiếm. Moodle gắn tiện ích p-0 (có !important) lên nút nên phải !important mới đệm được.
+    .initials-selector .initialswidget {
+        min-height: 2.5rem;
+        align-items: center;
+        padding-inline: .75rem !important; // stylelint-disable-line declaration-no-important
+        border: 1px solid var(--ntt-border-strong);
+        border-radius: $ntt-radius;
+    }
+
+    // Mục cột thu gọn ẩn (d-none) thì vạch ngăn đứng trước nó không còn gì phía sau: ẩn luôn vạch đó.
+    .navitem-divider:has(+ .navitem.d-none) {
+        display: none;
+    }
+
+    // Khe công cụ do island React GraderDensity thêm vào cuối thanh: số học viên + nút "dòng gọn", dồn về mép phải.
+    .ntt-grade-tools-slot {
+        margin-inline-start: auto;
+
+        .ntt-grade-tools {
+            flex-wrap: nowrap;
+            gap: .75rem;
+            white-space: nowrap;
+        }
+
+        .ntt-grade-count,
+        .ntt-grade-density {
+            margin-inline-start: 0;
+        }
+
+        .ntt-grade-density {
+            min-height: 2.5rem;
+            padding-inline: 1rem;
+        }
+    }
+
+    // Dưới xl (1200px) thanh công cụ thường hẹp (hai drawer đang mở) nên các mục xuống dòng; vạch ngăn sẽ bị bỏ lại cuối dòng.
+    // Các ô đã có viền riêng nên bỏ vạch ngăn ở độ rộng này.
+    @include media-breakpoint-down(xl) {
+        .navitem-divider {
+            display: none;
+        }
+    }
+
+    @include media-breakpoint-down(md) {
+        .navitem:has(.user-search) {
+            flex-basis: 100%;
+            max-width: none;
+        }
     }
 }

@@ -196,3 +196,9 @@
         }
     }
 }
+
+// Lịch tháng mini (khối Calendar): tên thứ là chữ viết tắt 3 ký tự trong cột ~41px, không bao giờ được ngắt dòng
+// ("We / d"). Nếu thiếu chỗ thì tràn nhẹ sang lề ô thay vì rớt chữ.
+.minicalendar.calendartable th > [aria-hidden="true"] {
+    white-space: nowrap;
+}

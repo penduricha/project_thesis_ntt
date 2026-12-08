@@ -19,6 +19,17 @@ body[id^="page-course-view-"] .course-content .activity:not(.dragging) > .activi
     border-color: var(--ntt-border-strong);
     border-radius: 12px;
 }
+// Trang xem MỘT chương (course/section.php, class single-section-page): .section-item là khung ngoài không có tiêu đề, bọc sát các
+// thẻ hoạt động bên trong. Cả hai cùng bo 12px + viền nên các cạnh và góc chồng lên nhau thành viền kép. Chỉ giữ thẻ hoạt động;
+// khung ngoài trong suốt, không viền, không bo. Ở trang khoá học nhiều chương khung chương có tiêu đề riêng nên giữ nguyên.
+body.single-section-page[id^="page-course-view-"] .course-content .course-section:not(.hidden):not(.dragging) > .section-item {
+    background-color: transparent;
+    border: 0;
+    border-radius: 0;
+}
+body.single-section-page[id^="page-course-view-"] .course-content .course-section > .section-item .section-content-inner {
+    border-top: 0;
+}
 body[id^="page-course-view-"] .course-section .availabilityinfo {
     background-color: transparent;
     border-color: var(--ntt-border-strong);
@@ -43,6 +54,14 @@ body[id^="page-course-view-"] .course-section .availabilityinfo {
     border: 1px solid var(--ntt-border-strong);
     border-radius: 12px;
 }
+// Trang xem quiz: danh sách "Your attempts" bên dưới là lưới 2 cột từ md (ul.row-cols-md-2, mỗi thẻ rộng 50% - 8px). Khung mô tả
+// (ví dụ "Part 5 TOEIC") dài suốt bề ngang trông lệch hẳn so với thẻ ngay dưới; cho đúng bằng MỘT thẻ để hai khối thẳng cạnh trái
+// lẫn cạnh phải. Dưới md thẻ chiếm cả hàng nên khung mô tả cũng cả hàng. Lề 15px hai bên do _layout-shell.scss.
+@include media-breakpoint-up(md) {
+    #page-mod-quiz-view .activity-header .activity-details:not(:empty) {
+        max-width: calc(50% - .5rem);
+    }
+}
 .path-mod-quiz .que .info,
 .path-mod-quiz .que .formulation,
 .path-question .que .info,
@@ -64,9 +83,9 @@ body[id^="page-course-view-"] .course-section .availabilityinfo {
 .path-mod-quiz .que.multichoice .answer div.r0:not(.correct):not(.incorrect):has(input:checked),
 .path-mod-quiz .que.multichoice .answer div.r1:not(.correct):not(.incorrect):has(input:checked),
 .path-question .que.multichoice .answer > div:not(.correct):not(.incorrect):has(input:checked) {
+    // Đáp án đã chọn chỉ đổi màu viền (không thêm vạch dày bên trái): viền đủ bốn cạnh, đồng đều với các đáp án khác.
     background-color: transparent;
     border-color: var(--ntt-on-primary-soft);
-    box-shadow: inset 3px 0 0 var(--ntt-on-primary-soft);
 }
 .path-mod-quiz .que.multichoice .answer div.r0:not(.correct):not(.incorrect):hover,
 .path-mod-quiz .que.multichoice .answer div.r1:not(.correct):not(.incorrect):hover {
