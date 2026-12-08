@@ -23,12 +23,9 @@ class CorsConfigurationTest {
         assertEquals(Boolean.TRUE, config.getAllowCredentials());
     }
 
-    @Test void emptyOrInvalidConfigurationDoesNotEnableLocalhost() {
+    @Test void emptyOrInvalidConfigurationFailsFastInsteadOfEnablingLocalhost() {
         for (String origins : new String[] { "", "*", "https://*.example" }) {
-            CorsConfiguration config = cors(origins);
-            assertNotNull(config);
-            assertNull(config.checkOrigin("http://localhost:5173"));
-            assertNull(config.checkOrigin("https://foo.example"));
+            assertThrows(IllegalStateException.class, () -> cors(origins));
         }
     }
 }

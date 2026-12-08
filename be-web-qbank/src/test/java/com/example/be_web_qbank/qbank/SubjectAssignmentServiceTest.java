@@ -52,7 +52,7 @@ class SubjectAssignmentServiceTest {
         when(admins.existsById(7L)).thenReturn(true);
         when(jdbc.queryForList(anyString(), eq(Long.class), eq(7L))).thenReturn(List.of(8L, 9L));
         assertEquals(List.of(8L, 9L), service.assignedSubjectIds(7L));
-        service.revoke(7L, 8L);
+        service.revoke(7L, 8L, 1L);
         verify(jdbc).update(contains("DELETE FROM ntt_subject_lecturers"), eq(7L), eq(8L));
     }
 

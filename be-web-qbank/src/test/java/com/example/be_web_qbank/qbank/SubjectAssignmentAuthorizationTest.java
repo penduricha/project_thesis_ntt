@@ -49,7 +49,7 @@ class SubjectAssignmentAuthorizationTest {
         var auth = authenticate(7, "LECTURER");
         assertThrows(AccessDeniedException.class, () -> controller.list(7L));
         assertThrows(AccessDeniedException.class, () -> controller.assign(7L, 8L, auth));
-        assertThrows(AccessDeniedException.class, () -> controller.revoke(7L, 8L));
+        assertThrows(AccessDeniedException.class, () -> controller.revoke(7L, 8L, auth));
         verifyNoInteractions(service);
     }
 
@@ -57,9 +57,9 @@ class SubjectAssignmentAuthorizationTest {
         var auth = authenticate(1, "ADMIN");
         controller.list(7L);
         controller.assign(7L, 8L, auth);
-        controller.revoke(7L, 8L);
+        controller.revoke(7L, 8L, auth);
         verify(service).assignedSubjectIds(7L);
         verify(service).assign(7L, 8L, 1L);
-        verify(service).revoke(7L, 8L);
+        verify(service).revoke(7L, 8L, 1L);
     }
 }

@@ -19,7 +19,7 @@ class MobileLoginStatusTest {
         when(login.loginMobile(any(), any(), any(), any(), any())).thenReturn(LoginOutcome.locked(37));
         var controller = new AdminControllerMgmtMobile(mock(AdminServiceImpl.class), login,
                 mock(AdminTokenServiceImpl.class), mock(AuthSessionStore.class), mock(SessionLogoutService.class),
-                mock(AdminJwtTokenProvider.class));
+                mock(AdminJwtTokenProvider.class), mock(AuthenticationRateLimiter.class));
         var request = new MockHttpServletRequest();
         request.setRemoteAddr("peer");
         request.addHeader("User-Agent", "test");

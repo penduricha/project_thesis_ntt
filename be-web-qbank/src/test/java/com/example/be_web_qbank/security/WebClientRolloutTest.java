@@ -20,7 +20,8 @@ class WebClientRolloutTest {
     void lockoutReturns429AndRetryAfterWithExistingBody() {
         AdminLoginServiceImpl login = mock(AdminLoginServiceImpl.class);
         var controller = new AdminControllerMgmtWeb(mock(AdminServiceImpl.class), mock(AdminTokenServiceImpl.class),
-                login, mock(AuthSessionStore.class), mock(SessionLogoutService.class));
+                login, mock(AuthSessionStore.class), mock(SessionLogoutService.class),
+                mock(AuthenticationRateLimiter.class));
         var request = mock(AdminLoginDTO.class);
         var http = mock(HttpServletRequest.class);
         when(http.getRemoteAddr()).thenReturn("peer");
@@ -38,7 +39,8 @@ class WebClientRolloutTest {
     void optInGateRejectsLegacyLoginButDoesNotReplaceCredentialChecks() {
         AdminLoginServiceImpl login = mock(AdminLoginServiceImpl.class);
         AdminControllerMgmtWeb controller = new AdminControllerMgmtWeb(mock(AdminServiceImpl.class),
-                mock(AdminTokenServiceImpl.class), login, mock(AuthSessionStore.class), mock(SessionLogoutService.class));
+                mock(AdminTokenServiceImpl.class), login, mock(AuthSessionStore.class), mock(SessionLogoutService.class),
+                mock(AuthenticationRateLimiter.class));
         AdminLoginDTO request = mock(AdminLoginDTO.class);
         HttpServletRequest http = mock(HttpServletRequest.class);
         when(http.getRemoteAddr()).thenReturn("127.0.0.1");
