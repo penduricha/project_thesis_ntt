@@ -75,11 +75,34 @@ CREATE TABLE IF NOT EXISTS ntt_topics
     CONSTRAINT fk_topic_subject FOREIGN KEY (subject_id) REFERENCES ntt_subjects (subject_id),
     CONSTRAINT fk_topic_parent FOREIGN KEY (subject_id, parent_id)
         REFERENCES ntt_topics (subject_id, topic_id),
-    CONSTRAINT chk_topic_not_blank CHECK (TRIM(topic_name) <> ''),
-    CONSTRAINT chk_topic_no_self_parent CHECK (parent_id IS NULL OR parent_id <> topic_id)
+    CONSTRAINT chk_topic_not_blank CHECK (TRIM(topic_name) <> '')
 ) ENGINE = InnoDB
   DEFAULT CHARSET = utf8mb4
   COLLATE = utf8mb4_unicode_ci;
+
+-- chk_topic_no_self_parent (CHECK parent_id <> topic_id) BỊ MARIADB 11.4 TỪ CHỐI:
+--   ERROR 1901 (HY000): Function or expression 'AUTO_INCREMENT' cannot be used in the
+--   CHECK clause of `topic_id`
+-- -> không có CREATE TABLE nào trong file này tạo được bảng nếu giữ nguyên CHECK đó (bằng
+--    chứng: CI job "Migrate empty DB", run 79a1fc616). Đây là lỗi có thật của
+--    2026-11-19-02-business-tables.sql, không phải của công cụ migration: database production
+--    dựng được là nhờ bản MariaDB cũ hơn hoặc nhờ ai đó đã bỏ tay ràng buộc này.
+-- Ràng buộc vẫn còn, chỉ đổi CƠ CHẾ sang trigger (xem trg_topic_no_self_parent bên dưới).
+ALTER TABLE ntt_topics DROP CONSTRAINT IF EXISTS chk_topic_no_self_parent;
+
+-- BEFORE UPDATE là chỗ duy nhất self-parent lọt được: lúc INSERT thì dòng chưa tồn tại nên
+-- fk_topic_parent đã chặn rồi. Trigger thân BEGIN..END, không cần DELIMITER (Flyway tự nhận).
+DROP TRIGGER IF EXISTS trg_topic_no_self_parent;
+CREATE TRIGGER trg_topic_no_self_parent
+    BEFORE UPDATE
+    ON ntt_topics
+    FOR EACH ROW
+BEGIN
+    IF NEW.parent_id IS NOT NULL AND NEW.parent_id = NEW.topic_id THEN
+        SIGNAL SQLSTATE '45000'
+            SET MESSAGE_TEXT = 'ntt_topics: parent_id khong duoc tro chinh topic_id';
+    END IF;
+END;
 -- Lưu ý: chống CHU TRÌNH (A->B->C->A) không làm được bằng CHECK/FK. Kiểm ở TopicService
 -- bằng CTE đệ quy khi đổi parent_id (xem docs/nghiep-vu/02-ke-hoach-mo-rong-csdl.md mục 7).
 

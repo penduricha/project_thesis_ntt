@@ -70,7 +70,19 @@ chỉ ghi "đã sửa X".
   phải so `mysqldump --no-data` của staging với V1 (đã ghi trong `sql/README.md`).
 * Test CI không boot Spring → chưa chứng minh Hibernate `validate` chấp nhận schema, và không
   chạy bằng tài khoản hạn chế quyền.
-* CI local không có JDK/MariaDB: toàn bộ phần trên chỉ đáng tin khi workflow mới chạy xanh.
+* Phát hiện từ chính job CI đầu tiên (run `79a1fc616`): **`ntt_topics` không thể tạo trên
+  MariaDB 11.4** vì `chk_topic_no_self_parent CHECK (parent_id <> topic_id)` tham chiếu cột
+  AUTO_INCREMENT — server trả `ERROR 1901`. Nghĩa là `2026-11-19-02-business-tables.sql` **chưa
+  bao giờ** chạy nguyên văn được trên bản MariaDB mà `deploy/docker-compose.yml` đang dùng;
+  database hiện có tồn tại là nhờ bản cũ hơn hoặc nhờ bỏ tay ràng buộc. Cách xử lý: xóa CHECK
+  (`ALTER TABLE ntt_topics DROP CONSTRAINT IF EXISTS`), thay bằng `trg_topic_no_self_parent`
+  BEFORE UPDATE — ràng buộc vẫn còn, chỉ đổi cơ chế, và còn phủ đúng trường hợp mà CHECK không
+  bao giờ bắt được (lúc INSERT thì dòng chưa tồn tại nên FK đã chặn rồi).
+  `check-migrations.py` thêm rule 10 để CHECK chạm cột AUTO_INCREMENT bị chặn tĩnh.
+* `--comment` không có dấu cách sau `--` **không phải** comment ở MariaDB → lỗi 1064 (đây là lý
+  do V1 fail ở run `cb1addd0a`). Đã sửa thành rule 9 trong `check-migrations.py`; hàm tách câu
+  của script cũng phải theo đúng luật server, nếu không checker mù đúng lớp lỗi này.
+* CI local không có JDK/MariaDB: mọi kết luận về migrate thật chỉ đáng tin khi job xanh.
 
 ---
 

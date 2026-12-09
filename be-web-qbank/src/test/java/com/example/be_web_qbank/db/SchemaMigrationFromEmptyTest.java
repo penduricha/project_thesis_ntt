@@ -159,16 +159,18 @@ class SchemaMigrationFromEmptyTest {
     }
 
     /**
-     * Trigger là lý do phải bỏ DELIMITER $$: Flyway không hiểu lệnh client đó. Nếu thân
-     * BEGIN..END bị cắt sai, migrate sẽ fail trước tới mức này; assert ở đây còn chắc chắn
-     * rằng cả HA trigger thật sự tồn tại và gắn đúng bảng.
+     * Trigger là lý do phải bỏ DELIMITER $$ (Flyway không hiểu lệnh client). Nếu thân
+     * BEGIN..END bị cắt sai thì migrate đã fail trước; assert ở đây còn chắc chắn cả ba
+     * trigger tồn tại và gắn đúng bảng, kể cả trigger thay cho CHECK bị MariaDB từ chối.
      */
     private void assertTriggersSurvivedFlywayParser(Connection c) throws Exception {
         try (PreparedStatement ps = c.prepareStatement(
                 "SELECT TRIGGER_NAME, EVENT_MANIPULATION, ACTION_TABLE "
                         + "FROM information_schema.TRIGGERS "
-                        + "WHERE TRIGGER_SCHEMA = DATABASE() AND TRIGGER_NAME IN (?, ?)");
-             ResultSet rs = execute(ps, "trg_question_bu_stale", "trg_question_au_stale_suggestions")) {
+                        + "WHERE TRIGGER_SCHEMA = DATABASE() "
+                        + "AND TRIGGER_NAME IN (?, ?, ?)");
+             ResultSet rs = execute(ps, "trg_question_bu_stale", "trg_question_au_stale_suggestions",
+                     "trg_topic_no_self_parent")) {
             List<String> found = new ArrayList<>();
             while (rs.next()) {
                 found.add(rs.getString(1) + "=" + rs.getString(2) + "@" + rs.getString(3));
@@ -177,6 +179,19 @@ class SchemaMigrationFromEmptyTest {
                     "thiếu BEFORE UPDATE trigger stale hoá câu hỏi: " + found);
             assertTrue(found.contains("trg_question_au_stale_suggestions=UPDATE@ntt_questions"),
                     "thiếu AFTER UPDATE trigger stale hoá suggestion: " + found);
+            // chk_topic_no_self_parent từng làm CREATE TABLE ntt_topics fail trên MariaDB 11.4
+            // (ERROR 1901: CHECK không được tham chiếu cột AUTO_INCREMENT). Ràng buộc sống lại
+            // ở đây, bằng cơ chế trigger.
+            assertTrue(found.contains("trg_topic_no_self_parent=UPDATE@ntt_topics"),
+                    "thiếu trigger chống topic tự làm cha mình: " + found);
+        }
+        try (PreparedStatement ps = c.prepareStatement(
+                "SELECT COUNT(*) FROM information_schema.CHECK_CONSTRAINTS "
+                        + "WHERE CONSTRAINT_SCHEMA = DATABASE() AND CONSTRAINT_NAME = ?");
+             ResultSet rs = execute(ps, "chk_topic_no_self_parent")) {
+            assertTrue(rs.next());
+            assertEquals(0, rs.getInt(1),
+                    "chk_topic_no_self_parent phải KHÔNG còn (MariaDB không cho CREATE được nó)");
         }
     }
 

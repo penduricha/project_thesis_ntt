@@ -17,7 +17,9 @@ chuỗi mà đọc code không thấy, và giữ nguyên tắc "một nguồn s�
   6. Mỗi bảng có @Table trong Java phải được CREATE đâu đó trong db/migration.
   7. Thứ tự FK: bảng cha phải được tạo trước bảng con (cùng file hoặc file trước).
   8. sql/ không còn chứa CREATE/ALTER TABLE — schema chỉ sống trong db/migration.
-  9. Mọi '--' phải là comment hợp lệ của server: theo sau là khoảng trắng hoặc hết dòng.
+  9. CHECK không được tham chiếu cột AUTO_INCREMENT của chính bảng — MariaDB reject bằng
+     ERROR 1901, nghĩa là CREATE TABLE không chạy nổi (đã xảy ra với ntt_topics).
+ 10. Mọi '--' phải là comment hợp lệ của server: theo sau là khoảng trắng hoặc hết dòng.
      `--comment` (không có dấu cách) KHÔNG phải comment ở MariaDB -> lỗi 1064 lúc migrate.
      Đây là lỗi thật đã xảy ra với V1 (ngày 2026-12-07, CI job db-migration bắt được).
 
@@ -112,6 +114,28 @@ def split_statements(text: str) -> list[str]:
     return [s.strip() for s in statements if s.strip()]
 
 
+def ai_check_conflicts(statement: str) -> list[str]:
+    """CHECK tham chiếu cột AUTO_INCREMENT của chính bảng -> MariaDB reject (ERROR 1901).
+
+    Đây là lỗi thật của 2026-11-19-02-business-tables.sql: chk_topic_no_self_parent so
+    parent_id <> topic_id khiến V3 không tạo được ntt_topics trên MariaDB 11.4. Đọc DDL
+    bằng mắt không thấy được, phải kiểm tự động.
+    """
+    auto_inc = set(re.findall(r"(?im)^\s*`?(\w+)`?\s+\w+[^,\n]*AUTO_INCREMENT", statement))
+    if not auto_inc:
+        return []
+    hits = []
+    # Kết thúc một ràng buộc CHECK = dấu phẩy hoặc xuống dòng (không dùng "head": câu lệnh đã
+    # bị ép thành một dòng thì không còn ^ đầu dòng để nhận diện cột AUTO_INCREMENT).
+    for match in re.finditer(r"(?i)CONSTRAINT\s+(\w+)\s+CHECK\s*\((.*?)\)\s*(?:,|\n)",
+                             statement, re.S):
+        used = set(re.findall(r"`?(\w+)`?", match.group(2)))
+        overlap = used & auto_inc
+        if overlap:
+            hits.append(f"{match.group(1)} tham chiếu cột AUTO_INCREMENT {sorted(overlap)}")
+    return hits
+
+
 def bad_comment_lines(raw: str) -> list[int]:
     """Số dòng có '--' không phải comment hợp lệ (server cần khoảng trắng sau '--')."""
     bad = []
@@ -186,6 +210,9 @@ def main() -> int:
             if name:
                 if not re.match(r"^CREATE\s+TABLE\s+IF\s+NOT\s+EXISTS\b", head, re.I):
                     errors.append(f"{path.name}: CREATE TABLE {name} thiếu IF NOT EXISTS")
+                for conflict in ai_check_conflicts(statement):
+                    errors.append(f"{path.name}: {name}: MariaDB ERROR 1901 — CHECK {conflict}. "
+                                  f"Đổi ràng buộc sang BEFORE UPDATE trigger.")
                 if name in created:
                     errors.append(f"{name}: được CREATE ở 2 nơi "
                                   f"({files[created[name]].name} và {path.name})")
