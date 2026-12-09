@@ -104,6 +104,10 @@ jobs:
                       if l.startswith(("[schema]", "[trigger]", "[flyway]"))]
           for line in evidence:
               print(line)
+          # Log thô nằm ở blob storage không tải được từ môi trường dev; annotation thì đọc
+          # được qua API, nên biến đúng dòng bằng chứng thành warning để tái lập được kết quả.
+          if evidence:
+              print("::warning::bằng chứng schema: " + "%0A".join(evidence[:8])[:3000])
           if not evidence:
               print("::warning::không lấy được system-out từ JUnit XML — xem log test để đọc"
                     " danh sách bảng/trigger")
