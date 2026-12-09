@@ -65,7 +65,7 @@ public class MobileDevice implements Serializable {
     @Column(length = 45, name = "last_ip")
     private String lastIp;
 
-    // Ghi từ Redis (MobileSession) xuống theo lô, không ghi mỗi request.
+    // Ghi từ Redis (SessionLoginMobile qua AuthSessionStore) xuống theo lô, không ghi mỗi request.
     @Column(columnDefinition = "datetime(6)", name = "last_seen_at")
     private Instant lastSeenAt;
 

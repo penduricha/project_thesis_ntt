@@ -31,7 +31,7 @@ import java.util.List;
 @RequestMapping("/web/admin/ai")
 // Cùng nhóm quyền với ngân hàng câu hỏi: kiểm định AI và duyệt đề xuất là việc chuyên môn của
 // giảng viên, không phải quản trị hệ thống.
-@PreAuthorize(WebRoles.STAFF)
+@PreAuthorize(WebRoles.ADMIN)
 public class AiJobController {
 
     private final AiCheckService aiCheckService;

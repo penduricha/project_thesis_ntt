@@ -9,6 +9,7 @@ import jakarta.persistence.FetchType;
 import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
+import jakarta.persistence.Index;
 import jakarta.persistence.JoinColumn;
 import jakarta.persistence.ManyToOne;
 import jakarta.persistence.Table;
@@ -26,7 +27,10 @@ import java.io.Serializable;
  * FK ghép (question_id, question_revision_id) bắt buộc revision thuộc đúng câu hỏi.</p>
  */
 @Entity
-@Table(name = "ntt_moodle_exchange_items")
+@Table(name = "ntt_moodle_exchange_items",
+        indexes = {
+        @Index(name = "ix_exchange_item_question", columnList = "question_id")
+        })
 @Getter
 @Setter
 @NoArgsConstructor

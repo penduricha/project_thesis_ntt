@@ -24,6 +24,17 @@ app:
     # DO NOT enable until the transactional frontend migration and coordinated
     # backend rollout are complete; legacy WEB clients will be forced to upgrade.
     transactional-web-required: ${APP_AUTH_TRANSACTIONAL_WEB_REQUIRED:false}
+  mobile:
+    signature:
+      # HMAC-SHA256 cho các request mutating trên /api/mobile/** (xem MobileRequestSignatureFilter).
+      # Mặc định false vì app bản cũ chưa ký. Bật = chặn mọi client chưa ký => phải phát hành app mới TRƯỚC.
+      enabled: ${MOBILE_SIGNATURE_ENABLED:false}
+      # Khoá chia sẻ app<->server: openssl rand -hex 32. Bắt buộc >= 32 ký tự khi enabled=true.
+      # Side client phải nhúng cùng giá trị qua --dart-define=MOBILE_SIGNING_SECRET=... (KHÔNG để trong .env asset).
+      secret: ${MOBILE_SIGNING_SECRET:}
+      skew-seconds: ${MOBILE_SIGNATURE_SKEW_SECONDS:120}
+      max-body-bytes: ${MOBILE_SIGNATURE_MAX_BODY_BYTES:1048576}
+      servlet-prefix: ${MOBILE_SIGNATURE_SERVLET_PREFIX:/mobile/}
   jwt:
     # BẮT BUỘC phải set JWT_SECRET trong môi trường. Không có giá trị mặc định rỗng.
     secret: ${JWT_SECRET}
@@ -107,9 +118,11 @@ spring:
   jpa:
     open-in-view: false
     hibernate:
-      # CSDL có sẵn và do bạn quản lý bằng script SQL: khi production đã chạy đủ script SQL, đặt JPA_DDL_AUTO=validate trong .env.
-      # Giữ mặc định "update" để tương thích dev local chưa chạy hết script ALTER/chat mới.
-      ddl-auto: ${JPA_DDL_AUTO:update}
+      # Schema do bạn quản lý bằng script SQL trong sql/ (thứ tự chạy: xem sql/README.md).
+      # Mặc định là "validate" để khớp be-server-ai và để Hibernate KHÔNG TỰ ALTER schema production:
+      # "update" âm thầm tạo/đổi cột theo entity -> lệch so với script SQL, lệch so với môi trường khác,
+      # và index chỉ nằm trong DDL (xem BE-13). Dev local chưa chạy hết ALTER thì đặt JPA_DDL_AUTO=update trong .env.
+      ddl-auto: ${JPA_DDL_AUTO:validate}
     # Tắt show-sql: trùng với org.hibernate.SQL và in ra console không qua logger.
     show-sql: false
     properties:

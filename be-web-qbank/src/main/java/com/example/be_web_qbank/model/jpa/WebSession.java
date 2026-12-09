@@ -13,7 +13,8 @@ import java.util.Objects;
 
 /**
  * Lịch sử / danh sách phiên đăng nhập Web (lưu lâu dài để hiển thị).
- * Trạng thái đang hoạt động nhanh nằm ở Redis: model.redis.ActiveWebSession (cùng sessionId = sid).
+ * Trạng thái "đang hoạt động" nằm ở Redis qua security.AuthSessionStore
+ * (key auth:session:{adminId}:{sessionId}, giá trị mang đúng sid của bản ghi này).
  */
 @Entity
 @Setter

@@ -8,6 +8,7 @@ import jakarta.persistence.Column;
 import jakarta.persistence.Convert;
 import jakarta.persistence.Entity;
 import jakarta.persistence.Id;
+import jakarta.persistence.Index;
 import jakarta.persistence.Table;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
@@ -29,7 +30,12 @@ import java.time.Instant;
  * <p>taskId do Server 1 sinh (UUID 36 ký tự) nên không dùng @GeneratedValue.</p>
  */
 @Entity
-@Table(name = "ntt_ai_tasks")
+@Table(name = "ntt_ai_tasks",
+        indexes = {
+        @Index(name = "ix_task_status_created", columnList = "status, created_at"),
+        @Index(name = "ix_task_question", columnList = "question_id, created_at"),
+        @Index(name = "ix_task_eval_run", columnList = "eval_run_id")
+        })
 @Getter
 @Setter
 @NoArgsConstructor

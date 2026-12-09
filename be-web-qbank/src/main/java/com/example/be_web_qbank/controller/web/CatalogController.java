@@ -96,7 +96,7 @@ public class CatalogController {
 
     /** Danh mục nhãn lỗi chỉ-đọc: ADMIN và LECTURER đều cần khi duyệt đề xuất AI (SecurityConfig vẫn giữ rào chắn tạm cho tới khi hoàn tất audit). */
     @GetMapping("/issue-types")
-    @PreAuthorize(WebRoles.STAFF)
+    @PreAuthorize(WebRoles.ADMIN)
     @Transactional(readOnly = true)
     public List<IssueTypeView> issueTypes() {
         return catalogService.issueTypes();
