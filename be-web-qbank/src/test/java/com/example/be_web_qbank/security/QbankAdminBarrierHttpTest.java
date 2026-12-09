@@ -104,8 +104,10 @@ class QbankAdminBarrierHttpTest {
         mvc.perform(options("/web/admin/questions/42")).andExpect(status().isUnauthorized());
         mvc.perform(options("/web/admin/dashboard/summary")).andExpect(status().isUnauthorized());
         mvc.perform(options("/web/admin/subject-assignments/42")).andExpect(status().isUnauthorized());
-        // Đường dẫn auth vẫn được phép OPTIONS (preflight của login/logout phải chạy được).
-        mvc.perform(options("/web/admin/auth/login")).andExpect(status().isNotFound());
+        // Đường dẫn auth vẫn được phép OPTIONS (preflight của login/logout phải chạy được):
+        // GuardController có map /web/admin/auth/login nên 200 = hàng rào đã cho đi qua,
+        // trong khi cùng request trên /web/admin/questions/42 ở trên là 401.
+        mvc.perform(options("/web/admin/auth/login")).andExpect(status().isOk());
     }
 
     @Test @WithMockUser(roles = "LECTURER")

@@ -49,13 +49,22 @@ public class ChatProperties {
                 bad.add(value);
                 continue;
             }
-            // Shape chỉ buộc cổng là tối đa 5 chữ số -> parse an toàn; phạm vi vẫn phải kiểm.
-            int colon = v.lastIndexOf(':');
-            String port = colon < 0 ? "" : v.substring(colon + 1);
-            if (!port.isEmpty() && port.charAt(0) != '*') {
-                int parsed = Integer.parseInt(port);
-                if (parsed == 0 || parsed > 65535) {
-                    bad.add(value);
+            // Chỉ được cắt cổng ở authority (host[:cổng]); lastIndexOf(':') sẽ ăn luôn dấu ':'
+            // của scheme ("https://host" -> "//host") khi origin không có cổng.
+            String authority = v.replaceFirst("^https?://", "");
+            int slash = authority.indexOf('/');
+            if (slash >= 0) {
+                authority = authority.substring(0, slash);
+            }
+            int colon = authority.lastIndexOf(':');
+            // Shape regex đã chặn ':' trùng và buộc cổng là tối đa 5 chữ số -> parse an toàn.
+            if (colon >= 0) {
+                String port = authority.substring(colon + 1);
+                if (!port.isEmpty() && port.charAt(0) != '*') {
+                    int parsed = Integer.parseInt(port);
+                    if (parsed == 0 || parsed > 65535) {
+                        bad.add(value);
+                    }
                 }
             }
         }
