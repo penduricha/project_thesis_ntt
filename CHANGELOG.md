@@ -40,7 +40,40 @@ code của PR này. Nguyên nhân thật, tìm được nhờ cho test **in số
   timeout + 3 lần thử, và lỗi in kèm text `.loginerrormessage` + URL thật.
 * `test-moodle-real-profile.mjs` trước đó còn đỏ vì thiếu CSRF token — đã sửa ở commit khác.
 
-**Trạng thái:** các sửa đổi trên chưa được xác nhận bằng Chrome/Docker thật (sandbox không có);
+**Trạng thái sau 9 vòng CI (mỗi vòng đọc annotation, không đoán):**
+
+Đã hết đỏ ở đúng chỗ từng chết:
+* fixture `drawers` (test-moodle-responsive-drawers.mjs) **PASS** — sau khi sửa `_layout-shell.scss`
+  và thay luật lề drawer bằng số đo CI (`L0R0 x=48 w=1184 | L1R0 x=333 w=899`).
+* fixture `filter-drawer-style` **PASS** — sau khi nạp `_arrows.scss` và đổi assert
+  `background-image` -> `mask-image` (chevron vẽ bằng SVG mask từ e09952d67).
+* fixture `profile-react`, `profile-react-dev` **PASS** — sau khi thêm `MEDIA_STUBS`
+  (`_profile.scss` dùng `@include media-breakpoint-up(md)` từ cc095c63).
+* `moodle-smoke`: login + profile/dashboard **PASS** (`PASS: real Moodle profile and dashboard
+  surfaces, React navigation, original edit link, mobile and dark styles`) — hết flake nhờ
+  `deploy/tests/moodle_login.mjs`, hết assert lỗi thời về border-top.
+
+Còn đỏ, và đây là bức tranh thật:
+* `browser-fixtures` hiện chết ở `grader-react`: `_grader.scss` cần `ntt-nav-pill-active()`
+  (đã nạp `_mixins.scss`) rồi cần biến Bootstrap (`$primary` qua `_tokens.scss:194`).
+  Không có trong repo: Moodle build SCSS thật bằng Bootstrap + `theme/boost/scss/preset/*`
+  (repo chỉ chứa CSS đã biên dịch). Tức là mọi fixture đang **giả lập một phần Bootstrap** bằng
+  cách khai tay vài biến — theme refactor bao nhiêu lần thì vỡ bấy nhiêu. Sửa tận gốc = cho fixture
+  build qua pipeline thật (dùng `theme/boost/scss/preset/default.scss` từ bản Moodle đầy đủ, hoặc
+  PHP `theme_config::css_content()`), không phải khai thêm biến. Việc đó chưa làm trong PR này.
+* `moodle-smoke` còn đỏ ở `test-moodle-real-calendar.mjs`: `CalendarQuickView` mount
+  (`data-react-mounted=1`) nhưng Playwright coi là ẩn; diagnostic mới in `blockers: []` — nghĩa là
+  không tổ tiên nào `display:none/visibility:hidden/opacity:0`, khả năng cao phần tử có box 0x0.
+  Đã thêm `rect/children/innerHTMLLength` vào message để vòng tới kết luận được: island render rỗng
+  hay bị ép về 0px. Chưa có kết luận.
+* Các fixture `real-*` còn lại (quiz-grade, grader-files, grade-save, chat, drawer) vẫn dùng khối
+  login cũ (`waitForNavigation`) — chưa chuyển sang `loginInto` vì mỗi file một hình, sửa hàng loạt
+  bằng regex không an toàn.
+
+Ghi chú thiết kế (chưa sửa, cần chủ dự án quyết): mở riêng drawer trái ở desktop không làm nội dung
+mất chỗ theo CSS hiện tại của tổ hợp class — Boost 5.3 chỉ chừa lề trái ở rule
+`#page.drawers.show-drawer-left.show-drawer-right`.
+
 mỗi vòng sửa đều đọc annotation của CI để tìm nguyên nhân, không đoán.
 
 ### Bảo mật theo issues #19–#28 (`be-web-qbank`)
