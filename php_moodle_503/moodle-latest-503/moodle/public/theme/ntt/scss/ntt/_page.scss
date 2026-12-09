@@ -68,6 +68,14 @@
     }
 }
 
+// Trang dạng tablist (vd. admin/search.php): Bootstrap tab.js chỉ bật class ".active", và core
+// Boost tô nền xám --mds-bg-nav-pill-selected bằng selector 0,5,0 → pill active lệch màu so với
+// mọi trang khác (dùng --selected). Khớp lại specificity để dùng CHUNG một mixin active.
+// Chấm 4px (::before) của core được giữ lại — đó chính là chấm "• Server" của pill chuẩn.
+.secondary-navigation .navigation.secondarynav-tabbar .mds-nav-pill.active {
+    @include ntt-nav-pill-active();
+}
+
 // Nút trợ giúp ở chân trang (popover).
 .btn-footer-popover {
     --#{$prefix}btn-hover-bg: var(--ntt-primary-hover);
