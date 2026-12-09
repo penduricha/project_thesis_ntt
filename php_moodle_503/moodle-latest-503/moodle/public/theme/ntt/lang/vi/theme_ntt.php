@@ -45,3 +45,11 @@ $string['grader_density'] = 'Thu gọn hàng';
 $string['privatefiles_expand'] = 'Mở rộng danh sách tệp';
 
 $string['grader_visible_students'] = 'Học viên trên trang này';
+$string['qbank_view'] = 'Kiểu hiển thị danh sách câu hỏi';
+$string['qbank_view_cards'] = 'Thẻ';
+$string['qbank_view_table'] = 'Bảng';
+$string['qbank_details'] = 'Chi tiết';
+$string['qbank_expand_all'] = 'Mở tất cả';
+$string['qbank_collapse_all'] = 'Thu gọn tất cả';
+$string['qbank_count'] = 'Câu hỏi trên trang này';
+$string['qbank_sort_by'] = 'Sắp xếp theo';

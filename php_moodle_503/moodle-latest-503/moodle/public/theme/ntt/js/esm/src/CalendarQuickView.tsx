@@ -1,6 +1,7 @@
 // Optional overview only: Moodle retains ownership of its calendar, data and actions.
 // React DayPicker (MIT), date-fns (MIT). No network calls or event mutations.
 import {useEffect, useRef, useState} from 'react';
+import {createPortal} from 'react-dom';
 import {DayPicker} from 'react-day-picker';
 import {enUS, vi} from 'date-fns/locale';
 
@@ -33,16 +34,43 @@ function readMonth(root: HTMLElement): Month | null {
         today: today ? Number(today.dataset.day) : undefined};
 }
 
+const ROOT = '[data-template="core_calendar/month_detailed"]';
+const PANEL_ID = 'ntt-calendar-quick-panel';
+
 export default function CalendarQuickView() {
     const anchor = useRef<HTMLDivElement>(null);
+    const slotEl = useRef<HTMLElement | null>(null);
     const [month, setMonth] = useState<Month | null>(null);
     const [open, setOpen] = useState(false);
+    // Ô chứa nút nằm TRONG dải điều khiển của Moodle (cùng hàng với Month, All courses, New event) để thẳng hàng, cùng chiều cao.
+    // Nút được vẽ bằng portal; bảng chọn ngày vẫn nằm ở đây (dưới dải điều khiển). Không tìm thấy dải điều khiển thì nút ở lại chỗ cũ.
+    const [slot, setSlot] = useState<HTMLElement | null>(null);
     useEffect(() => {
-        const root = anchor.current?.closest<HTMLElement>('[data-template="core_calendar/month_detailed"]');
+        const root = anchor.current?.closest<HTMLElement>(ROOT);
+        const header = root?.querySelector<HTMLElement>(':scope > .header.d-flex');
+        if (!header) return;
+        const el = document.createElement('div');
+        el.className = 'ntt-calendar-quick-slot';
+        // Đứng ngay trước nút "New event" (nút chính); không có thì cuối dải.
+        const place = () => {
+            if (el.parentElement !== header) header.insertBefore(el, header.querySelector(':scope > .btn-primary'));
+        };
+        place();
+        slotEl.current = el;
+        setSlot(el);
+        const keep = new MutationObserver(place);
+        keep.observe(header, {childList: true});
+        return () => { keep.disconnect(); el.remove(); slotEl.current = null; };
+    }, []);
+    useEffect(() => {
+        const root = anchor.current?.closest<HTMLElement>(ROOT);
         if (!root || document.body.id !== 'page-calendar-view') return;
         const update = () => setMonth(readMonth(root));
+        // Bỏ qua thay đổi do chính island gây ra (chèn ô vào dải điều khiển, vẽ nút trong ô, mở bảng chọn ngày).
+        const own = (r: MutationRecord) => Boolean(anchor.current?.contains(r.target) || slotEl.current?.contains(r.target) ||
+            (r.type === 'childList' && [...r.addedNodes, ...r.removedNodes].every(n => n === slotEl.current)));
         const observer = new MutationObserver(records => {
-            if (records.some(r => !(anchor.current?.contains(r.target)))) update();
+            if (records.some(r => !own(r))) update();
         });
         observer.observe(root, {childList: true, subtree: true, attributes: true, attributeFilter: ['class', 'data-month', 'data-year', 'data-event-filtered']});
         update();
@@ -67,9 +95,11 @@ export default function CalendarQuickView() {
         target.scrollIntoView({block: 'center', behavior: window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth'});
         target.focus({preventScroll: true});
     };
+    const toggleButton = <button className="btn btn-outline-primary" type="button" aria-expanded={open}
+        aria-controls={open ? PANEL_ID : undefined} aria-label={toggle} onClick={() => setOpen(!open)}>{title}</button>;
     return <div ref={anchor} className="ntt-calendar-quick">
-        <button className="btn btn-outline-primary" type="button" aria-expanded={open} aria-label={toggle} onClick={() => setOpen(!open)}>{title}</button>
-        {open && <div className="ntt-calendar-quick-panel">
+        {slot ? createPortal(toggleButton, slot) : toggleButton}
+        {open && <div className="ntt-calendar-quick-panel" id={PANEL_ID}>
             <p>{hint}</p>
             <DayPicker month={new Date(month.year, month.month - 1, 1)} today={today} disableNavigation locale={locale}
                 weekStartsOn={month.weekStartsOn} onDayClick={choose}

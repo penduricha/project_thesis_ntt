@@ -73,14 +73,15 @@ $ntt-chevrons: (
     vertical-align: -.2em;
     font-size: 0;
 
+    // 100%: chevron theo kích thước của span cha, nên chỉ cần đổi width/height của span (xem lịch mini ở _calendar-course.scss).
     &::before {
-        @include ntt-chevron(right);
+        @include ntt-chevron(right, 100%);
     }
 }
 
 .arrow_link.previous .arrow,
 .larrow {
     &::before {
-        @include ntt-chevron(left);
+        @include ntt-chevron(left, 100%);
     }
 }

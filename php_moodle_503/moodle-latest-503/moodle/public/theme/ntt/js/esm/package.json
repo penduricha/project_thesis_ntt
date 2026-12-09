@@ -2,8 +2,9 @@
   "private": true,
   "description": "Reproducible build dependencies for the NTT React calendar island",
   "scripts": {
-    "build:calendar": "esbuild src/CalendarQuickView.tsx --bundle --minify --format=esm --jsx=automatic --external:react --external:react/* --outfile=build/CalendarQuickView.js && esbuild src/CalendarQuickView.tsx --bundle --format=esm --jsx=automatic --jsx-dev --external:react --external:react/* --sourcemap --outfile=build/CalendarQuickView.dev.js",
-    "build:grader-density": "esbuild src/GraderDensity.tsx --bundle --minify --format=esm --jsx=automatic --external:react --external:react/* --external:react-dom --external:react-dom/* --outfile=build/GraderDensity.js && esbuild src/GraderDensity.tsx --bundle --format=esm --jsx=automatic --jsx-dev --external:react --external:react/* --external:react-dom --external:react-dom/* --sourcemap --outfile=build/GraderDensity.dev.js"
+    "build:calendar": "esbuild src/CalendarQuickView.tsx --bundle --minify --format=esm --jsx=automatic --external:react --external:react/* --external:react-dom --external:react-dom/* --outfile=build/CalendarQuickView.js && esbuild src/CalendarQuickView.tsx --bundle --format=esm --jsx=automatic --jsx-dev --external:react --external:react/* --external:react-dom --external:react-dom/* --sourcemap --outfile=build/CalendarQuickView.dev.js",
+    "build:grader-density": "esbuild src/GraderDensity.tsx --bundle --minify --format=esm --jsx=automatic --external:react --external:react/* --external:react-dom --external:react-dom/* --outfile=build/GraderDensity.js && esbuild src/GraderDensity.tsx --bundle --format=esm --jsx=automatic --jsx-dev --external:react --external:react/* --external:react-dom --external:react-dom/* --sourcemap --outfile=build/GraderDensity.dev.js",
+    "build:qbank-cards": "esbuild src/QuestionBankCards.tsx --bundle --minify --format=esm --jsx=automatic --external:react --external:react/* --external:react-dom --external:react-dom/* --outfile=build/QuestionBankCards.js && esbuild src/QuestionBankCards.tsx --bundle --format=esm --jsx=automatic --jsx-dev --external:react --external:react/* --external:react-dom --external:react-dom/* --sourcemap --outfile=build/QuestionBankCards.dev.js"
   },
   "dependencies": {
     "date-fns": "4.1.0",

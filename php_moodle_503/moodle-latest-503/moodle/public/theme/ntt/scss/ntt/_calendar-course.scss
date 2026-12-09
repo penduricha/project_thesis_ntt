@@ -24,8 +24,140 @@ body:not(.editing)[id^="page-course-view-"] {
     }
 }
 
+// ---- Trang Calendar: dải điều khiển MỘT hàng, mọi ô cao 2.5rem, cạnh trái thẳng với tiêu đề và lưới tháng ----------------------------
+// Trước đây: nút "Month" cao 38px, ô chọn khoá học và "New event" cao 40px, "Month overview" (React) 38px nằm riêng một hàng bên dưới;
+// khung .header lại có p-1 (4px) và từng ô có ms-1/me-2/mb-2 nên cạnh trái lệch 4px so với tiêu đề. Các tiện ích Bootstrap đó đều
+// !important nên phải !important mới gỡ được. Nút "Month overview" do React island chuyển vào đúng hàng này (portal, xem CalendarQuickView.tsx).
+#page-calendar-view #region-main .header.d-flex {
+    align-items: center;
+    gap: .5rem;
+    margin-bottom: .75rem;
+    padding: 0 !important; // stylelint-disable-line declaration-no-important
+
+    > div,
+    .btn,
+    > select,
+    > .ntt-calendar-quick-slot {
+        margin: 0 !important; // stylelint-disable-line declaration-no-important
+    }
+
+    // Ô chọn khoá học đẩy phần còn lại (Month overview, New event) sang phải: thay cho me-auto đã bị gỡ ở trên.
+    > select {
+        margin-inline-end: auto !important; // stylelint-disable-line declaration-no-important
+    }
+
+    > div {
+        display: flex;
+        align-items: center;
+    }
+
+    .btn,
+    .form-select {
+        height: 2.5rem;
+        min-height: 2.5rem;
+        padding-block: 0;
+        font-size: .875rem;
+        line-height: 1.5;
+        white-space: nowrap;
+    }
+
+    .btn {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+    }
+
+    .ntt-calendar-quick-slot {
+        display: flex;
+        align-items: center;
+    }
+
+    // Island không đọc được tháng (lịch không phải Gregorian...) thì ô rỗng: không chiếm chỗ, không thêm khoảng cách gap.
+    .ntt-calendar-quick-slot:empty {
+        display: none;
+    }
+
+    @include media-breakpoint-down(sm) {
+        // Màn hình hẹp: ô chọn chiếm cả hàng nên không còn khoảng trống cần đẩy.
+        > select {
+            margin-inline-end: 0 !important; // stylelint-disable-line declaration-no-important
+        }
+    }
+}
+
+// Hàng điều hướng tháng (‹ November | December 2026 | January ›), lưới tháng và chân trang: Boost đặt width 98% + margin auto nên mỗi
+// khối lùi vào ~13px so với tiêu đề và dải điều khiển. Cho cùng một cạnh trái/phải; giữ khoảng cách dọc 10px.
+#page-calendar-view .maincalendar {
+    .controls,
+    .calendarmonth,
+    .bottom {
+        width: 100%;
+        margin-inline: 0;
+    }
+}
+
+// Hàng điều hướng tháng/ngày: Boost xếp ‹ tháng trước | tiêu đề | tháng sau › bằng float 25% / 50% / 25% (khối cao 0, chữ lệch 1-2px, chevron
+// bị co còn 7px khi hẹp). Dùng flex: cả ba phần tử canh giữa dọc cùng một trục, chevron cố định 1.25rem, tiêu đề chiếm phần còn lại.
+#page-calendar-view #region-main .maincalendar .calendar-controls {
+    align-items: center;
+    display: flex;
+    gap: .5rem;
+    justify-content: space-between;
+
+    .previous,
+    .next {
+        align-items: center;
+        display: flex;
+        flex: 0 1 auto;
+        float: none;
+        min-width: 0;
+        width: auto;
+    }
+
+    .previous {
+        justify-content: flex-start;
+    }
+
+    .next {
+        justify-content: flex-end;
+    }
+
+    .current {
+        flex: 1 1 auto;
+        float: none;
+        line-height: 1.5rem;
+        margin: 0;
+        text-align: center;
+        width: auto;
+    }
+
+    .arrow {
+        flex: 0 0 1.25rem;
+        height: 1.25rem;
+        width: 1.25rem;
+    }
+
+    // Từ md trở lên đủ rộng: hai bên bằng nhau để tiêu đề tháng nằm chính giữa lưới (dưới md ưu tiên không tràn ngang).
+    @include media-breakpoint-up(md) {
+        .previous,
+        .next {
+            flex: 1 1 0;
+        }
+
+        .current {
+            flex: 0 0 auto;
+        }
+    }
+}
+
+// Nút "Month overview" khi vẫn nằm trong khối island (không tìm thấy dải điều khiển) hoặc khi mở bảng chọn ngày.
+// Đóng thì khối rỗng, không chiếm chỗ.
+#page-calendar-view .ntt-calendar-island:has(> .ntt-calendar-quick:empty) {
+    display: none;
+}
+
 #page-calendar-view .ntt-calendar-quick {
-    margin: .5rem 0;
+    margin: 0 0 .75rem;
 
     .ntt-calendar-quick-panel {
         background: var(--ntt-panel-surface);
@@ -91,5 +223,78 @@ body:not(.editing)[id^="page-course-view-"] {
         left: calc(50% - 2px);
         position: absolute;
         width: 4px;
+    }
+}
+
+// ---- Điều hướng lịch (mini ở drawer, tháng/ngày ở trang chính): bỏ HOÀN TOÀN gạch chân khi rê chuột -----------------------------
+// Moodle/Bootstrap gạch chân mọi liên kết khi hover, và _no-active.scss còn cố ý giữ gạch chân cho .arrow_link sau khi click chuột.
+// Ở đây phản hồi hover chỉ là đổi màu (token --ntt-primary-hover). !important vì phải thắng cả hai quy tắc trên ở mọi trạng thái.
+.calendar-controls a,
+a.arrow_link {
+    &,
+    &:hover,
+    &:focus,
+    &:focus-visible,
+    &:active,
+    & .arrow_text {
+        text-decoration: none !important; // stylelint-disable-line declaration-no-important
+    }
+
+    &:hover {
+        color: var(--ntt-primary-hover);
+    }
+}
+
+// ---- Lịch trong khối Calendar (drawer phải) và lịch mini: mũi tên lớn hơn, tiêu đề tháng không rớt dòng -----------------------------------------
+// Boost chia caption thành 25% | 50% | 25% bằng float, nên "December 2026" chỉ còn ~130px và rớt thành hai dòng. Mũi tên cố định
+// 2rem mỗi bên, tiêu đề lấy phần còn lại và canh giữa theo chiều dọc với mũi tên.
+.block_calendar_month .calendar-controls,
+.minicalendar.calendartable .calendar-controls {
+    .previous,
+    .next {
+        width: 2rem;
+    }
+
+    .current {
+        width: calc(100% - 4rem);
+        line-height: 2rem;
+    }
+
+    .arrow_link {
+        display: flex;
+        align-items: center;
+        height: 2rem;
+    }
+
+    .previous {
+        justify-content: flex-start;
+    }
+
+    .next {
+        justify-content: flex-end;
+    }
+
+    // Chevron 1.5rem (mặc định 1rem ở _arrows.scss); chevron tự co theo span.
+    .arrow {
+        width: 1.5rem;
+        height: 1.5rem;
+        vertical-align: middle;
+    }
+}
+
+// Từ md trở lên Boost dùng một selector rất nặng cho khối Calendar ở vùng block ngoài nội dung
+// ([data-blockregion]:not([data-blockregion="content"]) .block.block_calendar_month ... .current / .previous / .next, độ ưu tiên 0-7-0):
+// tiêu đề 40%, mỗi mũi tên 30%. Phải lặp lại đúng chuỗi đó, thêm .calendar-controls (0-8-0) mới thắng được mà không cần !important.
+@include media-breakpoint-up(md) {
+    [data-blockregion]:not([data-blockregion="content"]) .block.block_calendar_month .maincalendar .calendarwrapper .calendar-controls {
+        .previous,
+        .next {
+            width: 2rem;
+        }
+
+        .current {
+            width: calc(100% - 4rem);
+            line-height: 2rem;
+        }
     }
 }

@@ -32,11 +32,13 @@ Moodle biên dịch lại SCSS, không cần xoá cache. Nhớ tắt khi chạy 
 | `scss/ntt/_drawers.scss` | Thanh bên trái (chỉ mục khoá học) và phải (block). |
 | `scss/ntt/_layout-shell.scss` | Khung trang: MỘT bố cục drawer cho mọi trang (phẳng, cao 100%, không bo góc, dính mép), tiêu đề thẳng hàng nội dung. Trả bố cục "thẻ nổi" `limitedwidth` của Moodle 5.3 về bố cục cổ điển; không đổi HTML/JS/PHP. |
 | `scss/ntt/_buttons.scss`, `_cards.scss`, `_forms.scss`, `_tables.scss`, `_feedback.scss`, `_page.scss` | Thành phần dùng chung. |
+| `scss/ntt/_mixins.scss` (`ntt-nav-pill-base/active`) + `_page.scss` | MỘT kiểu pill cho mọi thanh nav phụ (kể cả Report builder và trang tablist như admin/search.php, nơi core chỉ bật `.active`). Không được viết CSS nav riêng cho từng trang; đổi màu pill ở đúng mixin `ntt-nav-pill-active`. |
 | `scss/ntt/_question.scss` | Ngân hàng câu hỏi: bảng danh sách, xem trước câu trắc nghiệm (đáp án đúng/sai). |
 | `scss/ntt/_quiz.scss` | Trang làm bài quiz + xem lại: thanh điều hướng câu hỏi (5 trạng thái), đồng hồ đếm ngược, đáp án, đánh dấu đúng/sai, thanh nút cuối trang. |
 | `scss/ntt/_surfaces.scss` | Khung trong suốt và border có phạm vi cho quiz, preview câu hỏi và khóa học; giữ trạng thái nghiệp vụ, focus và kéo thả. |
 | `scss/ntt/_arrows.scss` + `$THEME->larrow/rarrow/uarrow/darrow` trong `config.php` | MỘT bộ mũi tên chevron cho toàn site, thay mọi tam giác ▲ ▼ ◄ ► của lõi Moodle (ô chọn có tìm kiếm, điều hướng lịch, trang sao lưu, điều hướng chương; nút "◄ Add"/liên kết forum nhờ ký tự ‹ › trong `config.php`). Dùng mixin `ntt-chevron($dir, $size)` (SVG mask, theo `currentColor`, đúng cả chế độ tối). HTML/JS/PHP lõi giữ nguyên, ký tự gốc vẫn còn trong DOM làm dự phòng. Muốn thêm nơi mới: `@include ntt-chevron(down)` vào `::after`. |
 | `scss/ntt/_grader.scss` + `js/esm/src/GraderDensity.tsx` | Báo cáo Grader: thanh công cụ (tiêu đề, ô tìm kiếm, "Filter by name") là MỘT khung viền mảnh, cùng chiều cao 2.5rem, tự xuống dòng khi hẹp. React island `GraderDensity` dùng portal đưa số học viên + nút "Compact rows" vào cuối thanh công cụ; không có React thì cụm này nằm ở vị trí cũ, mọi thứ vẫn dùng được. Build: `npm run build:grader-density` trong `js/esm`. |
+| `scss/ntt/_question.scss` (mục "Danh sách câu hỏi dạng Card") + `js/esm/src/QuestionBankCards.tsx` + `templates/qbank_viewquestiontext/question_text_format.mustache` | Trang Ngân hàng câu hỏi (`/question/edit.php`): bảng 14 cột bị JS resize cột của Moodle kéo rộng ~1850px làm tràn trang. Giữ NGUYÊN `<table>` của Moodle (chọn nhiều, đổi Status, menu Edit, sắp xếp, lọc, phân trang) và CSS biến mỗi `<tr>` thành Card: hàng 1 chọn/loại/tên/Status/Edit; hàng 2 chip có nhãn (Version, Created by, Last used, Usage, Comments); hàng 3 "Chi tiết" (Needs checking, Facility index, Discriminative efficiency, Modified by, cột lạ do plugin thêm) bấm nút hoặc bấm nền Card để mở. React island `QuestionBankCards` (gắn vào template override của ô chọn "Show question text") thêm nút Thẻ | Bảng (nhớ bằng localStorage), Mở/Thu gọn tất cả, nút Chi tiết từng dòng (portal) và ghi `data-ntt-label` lên `<td>` từ tiêu đề cột. Không có JS: Card vẫn hiện đủ, chi tiết luôn mở. Chế độ Bảng: bảng cuộn ngang TRONG khung, không làm tràn trang. Build: `npm run build:qbank-cards` trong `js/esm`. |
 | `scss/ntt/_login.scss` | Trang đăng nhập: thẻ ở giữa trang, ô nhập, nút, thông báo lỗi. |
 | `templates/core/login_layout.mustache` | Ghi đè khung trang đăng nhập: bỏ nửa trái (ảnh nền, khung "Welcome to Moodle", số liệu), chỉ còn một thẻ biểu mẫu. Chỉ là HTML, biểu mẫu `core/loginform` giữ nguyên. |
 | `fonts/be-vietnam-pro/` | Phông (giấy phép OFL 1.1, xem `OFL.txt` và `thirdpartylibs.xml`). |
@@ -153,6 +155,8 @@ chấm đánh dấu ngày đang có sự kiện Moodle, chọn ngày sẽ cuộn
 kéo thả hay phân quyền của Moodle. Chuyển tháng qua điều hướng Moodle sẽ cập nhật tổng quan.
 Nếu module không tải, hoặc lịch Moodle không khớp cấu trúc ngày Gregorian, chỉ hiện lịch gốc.
 Lịch tổng quan hiện dịch tiếng Anh và tiếng Việt; ngôn ngữ khác dùng tiếng Anh.
+
+Nút "Month overview" được React **portal** vào dải điều khiển của trang (cùng hàng với ô Month / All courses / New event; CSS ở `_calendar-course.scss` canh cùng chiều cao 40px, thẳng hàng với tiêu đề và lưới). Không tìm thấy dải điều khiển thì nút vẫn hiển thị tại chỗ cũ.
 
 Mã nguồn nằm tại `js/esm/src/CalendarQuickView.tsx`. Build tái lập: từ `js/esm/` chạy
 `npm ci && npm run build:calendar`; React/runtime dùng ESM của Moodle, DayPicker và date-fns được

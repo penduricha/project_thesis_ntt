@@ -6,6 +6,7 @@ var __export = (target, all) => {
 
 // src/CalendarQuickView.tsx
 import { useEffect as useEffect2, useRef as useRef3, useState as useState3 } from "react";
+import { createPortal } from "react-dom";
 
 // node_modules/@date-fns/tz/constants/index.js
 var constructFromSymbol = Symbol.for("constructDateFrom");
@@ -4756,16 +4757,41 @@ function readMonth(root) {
     today: today ? Number(today.dataset.day) : void 0
   };
 }
+var ROOT = '[data-template="core_calendar/month_detailed"]';
+var PANEL_ID = "ntt-calendar-quick-panel";
 function CalendarQuickView() {
   const anchor = useRef3(null);
+  const slotEl = useRef3(null);
   const [month, setMonth2] = useState3(null);
   const [open, setOpen] = useState3(false);
+  const [slot, setSlot] = useState3(null);
   useEffect2(() => {
-    const root = anchor.current?.closest('[data-template="core_calendar/month_detailed"]');
+    const root = anchor.current?.closest(ROOT);
+    const header = root?.querySelector(":scope > .header.d-flex");
+    if (!header) return;
+    const el = document.createElement("div");
+    el.className = "ntt-calendar-quick-slot";
+    const place = () => {
+      if (el.parentElement !== header) header.insertBefore(el, header.querySelector(":scope > .btn-primary"));
+    };
+    place();
+    slotEl.current = el;
+    setSlot(el);
+    const keep = new MutationObserver(place);
+    keep.observe(header, { childList: true });
+    return () => {
+      keep.disconnect();
+      el.remove();
+      slotEl.current = null;
+    };
+  }, []);
+  useEffect2(() => {
+    const root = anchor.current?.closest(ROOT);
     if (!root || document.body.id !== "page-calendar-view") return;
     const update = () => setMonth2(readMonth(root));
+    const own = (r) => Boolean(anchor.current?.contains(r.target) || slotEl.current?.contains(r.target) || r.type === "childList" && [...r.addedNodes, ...r.removedNodes].every((n) => n === slotEl.current));
     const observer = new MutationObserver((records) => {
-      if (records.some((r) => !anchor.current?.contains(r.target))) update();
+      if (records.some((r) => !own(r))) update();
     });
     observer.observe(root, { childList: true, subtree: true, attributes: true, attributeFilter: ["class", "data-month", "data-year", "data-event-filtered"] });
     update();
@@ -4773,7 +4799,7 @@ function CalendarQuickView() {
   }, []);
   if (!month) return /* @__PURE__ */ jsxDEV("div", { ref: anchor }, void 0, false, {
     fileName: "src/CalendarQuickView.tsx",
-    lineNumber: 51,
+    lineNumber: 79,
     columnNumber: 24
   }, this);
   const island = anchor.current?.closest(".ntt-calendar-island");
@@ -4793,16 +4819,32 @@ function CalendarQuickView() {
     target.scrollIntoView({ block: "center", behavior: window.matchMedia?.("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
     target.focus({ preventScroll: true });
   };
-  return /* @__PURE__ */ jsxDEV("div", { ref: anchor, className: "ntt-calendar-quick", children: [
-    /* @__PURE__ */ jsxDEV("button", { className: "btn btn-outline-primary", type: "button", "aria-expanded": open, "aria-label": toggle, onClick: () => setOpen(!open), children: title }, void 0, false, {
+  const toggleButton = /* @__PURE__ */ jsxDEV(
+    "button",
+    {
+      className: "btn btn-outline-primary",
+      type: "button",
+      "aria-expanded": open,
+      "aria-controls": open ? PANEL_ID : void 0,
+      "aria-label": toggle,
+      onClick: () => setOpen(!open),
+      children: title
+    },
+    void 0,
+    false,
+    {
       fileName: "src/CalendarQuickView.tsx",
-      lineNumber: 71,
-      columnNumber: 9
-    }, this),
-    open && /* @__PURE__ */ jsxDEV("div", { className: "ntt-calendar-quick-panel", children: [
+      lineNumber: 98,
+      columnNumber: 26
+    },
+    this
+  );
+  return /* @__PURE__ */ jsxDEV("div", { ref: anchor, className: "ntt-calendar-quick", children: [
+    slot ? createPortal(toggleButton, slot) : toggleButton,
+    open && /* @__PURE__ */ jsxDEV("div", { className: "ntt-calendar-quick-panel", id: PANEL_ID, children: [
       /* @__PURE__ */ jsxDEV("p", { children: hint }, void 0, false, {
         fileName: "src/CalendarQuickView.tsx",
-        lineNumber: 73,
+        lineNumber: 103,
         columnNumber: 13
       }, this),
       /* @__PURE__ */ jsxDEV(
@@ -4821,19 +4863,19 @@ function CalendarQuickView() {
         false,
         {
           fileName: "src/CalendarQuickView.tsx",
-          lineNumber: 74,
+          lineNumber: 104,
           columnNumber: 13
         },
         this
       )
     ] }, void 0, true, {
       fileName: "src/CalendarQuickView.tsx",
-      lineNumber: 72,
+      lineNumber: 102,
       columnNumber: 18
     }, this)
   ] }, void 0, true, {
     fileName: "src/CalendarQuickView.tsx",
-    lineNumber: 70,
+    lineNumber: 100,
     columnNumber: 12
   }, this);
 }
