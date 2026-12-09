@@ -101,13 +101,16 @@ jobs:
           # không đủ tư cách làm job đỏ. Điều kiện ĐỎ duy nhất là test bị skip.
           out = "".join(e.text or "" for e in root.iter("system-out"))
           evidence = [l for l in out.splitlines()
-                      if l.startswith(("[schema]", "[trigger]", "[flyway]"))]
+                      if l.startswith(("[schema]", "[trigger]", "[flyway]", "[fulltext]"))]
+          # [fulltext] là số liệu LIKE vs MATCH (BE-15) -> ưu tiên giữ trong annotation.
+          keep = [l for l in evidence if l.startswith(("[fulltext]", "[schema]", "[trigger]"))] + \
+                 [l for l in evidence if l.startswith("[flyway]")][-3:]
           for line in evidence:
               print(line)
           # Log thô nằm ở blob storage không tải được từ môi trường dev; annotation thì đọc
           # được qua API, nên biến đúng dòng bằng chứng thành warning để tái lập được kết quả.
           if evidence:
-              esc = "".join(evidence[:8])[:3000].replace("%", "%25").replace("\r", "%0D").replace("\n", "%0A")
+              esc = "\n".join(keep)[:3000].replace("%", "%25").replace("\r", "%0D").replace("\n", "%0A")
               print("::warning::bằng chứng schema: " + esc)
           if not evidence:
               print("::warning::không lấy được system-out từ JUnit XML — xem log test để đọc"
