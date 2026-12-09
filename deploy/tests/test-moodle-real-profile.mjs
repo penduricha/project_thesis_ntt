@@ -7,14 +7,32 @@ const browser = await chromium.launch({headless: true, executablePath: process.e
 try {
     const page = await browser.newPage({viewport: {width: 1440, height: 900}});
     const profileURL = 'http://moodle.local:8001/user/profile.php';
-    await page.goto(profileURL);
-    for (let attempt = 0; attempt < 2 && page.url().includes('/login/'); attempt++) {
+    const onLoginPage = () => page.url().includes('/login/');
+    // Moodle báo lỗi đăng nhập ngay trên form; lấy nó để annotation tự giải thích được
+    // "sai tài khoản" khác "trang chưa kịp chuyển" thay vì chỉ nói "could not log in".
+    const loginError = async () => (await page.locator('.loginerrormessage, #login_form .alert, .alert-danger')
+        .allInnerTexts().catch(() => [])).join(' | ').replace(/\s+/g, ' ').trim().slice(0, 200);
+    let loggedIn = false;
+    let lastFailure = 'chưa thử lần nào';
+    for (let attempt = 1; attempt <= 3 && !loggedIn; attempt++) {
+        await page.goto(profileURL, {waitUntil: 'domcontentloaded'});
+        if (!onLoginPage()) { loggedIn = true; break; }
         await page.locator('input[name=username]').fill('admin');
         await page.locator('input[name=password]').fill('Ci-only-Admin123!');
-        await Promise.all([page.waitForNavigation({waitUntil: 'domcontentloaded'}), page.locator('#loginbtn').click()]);
-        if (page.url().includes('/login/') && attempt === 0) await page.goto(profileURL);
+        // Form login POST về chính /login/index.php nên `waitForNavigation()` của bản cũ
+        // tranh chấp với sự kiện load và thỉnh thoảng không thấy navigation nào -> job đỏ
+        // ngẫu nhiên (moodle-smoke chỉ xanh 2/45 lần chạy gần nhất). Đợi điều kiện thật:
+        // URL không còn ở /login/, có timeout, và thử lại tối đa 3 lần.
+        await Promise.all([
+            page.waitForLoadState('networkidle', {timeout: 15000}).catch(() => {}),
+            page.locator('#loginbtn').click(),
+        ]);
+        await page.waitForFunction(() => !window.location.href.includes('/login/'), null,
+            {timeout: 10000}).catch(() => {});
+        loggedIn = !onLoginPage();
+        if (!loggedIn) lastFailure = `lần ${attempt}: ${await loginError()} | url=${page.url()}`;
     }
-    if (page.url().includes('/login/')) throw new Error('Disposable admin could not log in to test profile');
+    if (!loggedIn) throw new Error(`Disposable admin could not log in to test profile — ${lastFailure}`);
     await page.goto(profileURL);
     await page.locator('.userprofile .profile_tree > section.node_category').first().waitFor();
     const host = page.locator('[data-react-component="@moodle/lms/theme_ntt/ProfileNavigation"]');

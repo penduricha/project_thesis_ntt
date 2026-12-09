@@ -8,10 +8,35 @@ const sass = require(process.env.SASS_MODULE);
 const {chromium} = await import(process.env.PLAYWRIGHT_MODULE);
 const base = 'php_moodle_503/moodle-latest-503/moodle/public/theme';
 const boost = await readFile(`${base}/boost/style/moodle.css`, 'utf8');
+// HÌNH HỌC DRAWER NẰM Ở _layout-shell.scss (từ commit e09952d67), không còn trong _drawers.scss.
+// Trước đây fixture chỉ nạp _drawers.scss nên kiểm một bộ CSS mà theme thật không còn phát ra:
+// không có left/right của drawer, không có lề trang -> mọi con số đo được đều vô nghĩa.
 const scss = await readFile(`${base}/ntt/scss/ntt/_drawers.scss`, 'utf8');
-const css = sass.compileString(`$prefix: bs-; $ntt-radius: 8px; $drawer-right-width: 315px;
+const shellScss = await readFile(`${base}/ntt/scss/ntt/_layout-shell.scss`, 'utf8');
+const preScss = await readFile(`${base}/ntt/scss/pre.scss`, 'utf8');
+// Đọc biến từ pre.scss thay vì viết lại số trong test: theme đổi 315 -> 345 thì fixture phải đổi theo.
+const scssVar = (name, fallback = null) => {
+    const match = new RegExp(`\\$${name}:\\s*([^;]+)!default`).exec(preScss);
+    if (!match) {
+        if (fallback === null) throw new Error(`pre.scss không khai báo $${name}`);
+        return fallback;
+    }
+    return match[1].trim();
+};
+const DRAWER_RIGHT = scssVar('drawer-right-width');
+const NAVBAR_HEIGHT = scssVar('navbar-height');
+// $drawer-left-width KHÔNG có trong pre.scss: bản compiled của Boost (theme/boost/style/moodle.css)
+// dùng 285px (`.show-drawer-left ... margin-left: 285px`), nên fixture lấy đúng giá trị đó.
+const DRAWER_LEFT = scssVar('drawer-left-width', '285px');
+const px = (value) => parseFloat(value);
+const css = sass.compileString(`$prefix: bs-; $ntt-radius: 8px; $navbar-height: ${NAVBAR_HEIGHT};
+$drawer-left-width: ${DRAWER_LEFT}; $drawer-right-width: ${DRAWER_RIGHT}; $zindex-sticky: 1020;
 @mixin media-breakpoint-down($name) { @media (max-width: 991.98px) { @content; } }
-${scss}`).css;
+// _layout-shell.scss bọc toàn bộ hình học trong media-breakpoint-up(lg): thiếu mixin này là sass lỗi.
+@mixin media-breakpoint-up($name) { @media (min-width: 992px) { @content; } }
+@mixin transition($value...) { transition: $value; }
+${scss}
+${shellScss}`).css;
 const browser = await chromium.launch({headless: true, executablePath: process.env.CHROMIUM_PATH, args: ['--no-sandbox']});
 const fixture = (left, right, layout, dark) => `<!doctype html><html ${dark ? 'data-bs-theme="dark"' : ''}><head>
 <style>${boost}</style><style>:root {--ntt-surface:#fff;--ntt-border:#ddd;--ntt-primary:#047;--ntt-panel-surface:var(--bs-white);}
@@ -38,7 +63,13 @@ try {
                     `left drawer at edge and not covering main ${width}`);
                 if (right) assert(Math.abs(rightBox.x + rightBox.width - width) < 1 && main.x + main.width <= rightBox.x,
                     `right drawer at edge and not covering main ${width}`);
-                assert(main.width >= width - (left ? 285 : 0) - (right ? 315 : 0) - 70, `wide main at ${width}`);
+                const minMain = width - (left ? px(DRAWER_LEFT) : 0) - (right ? px(DRAWER_RIGHT) : 0) - 70;
+                // Số liệu thật trong message: khi đỏ, annotation của CI phải nói được
+                // "main bao nhiêu, cần bao nhiêu" mà không phải tải log về máy.
+                assert(main.width >= minMain,
+                    `wide main at ${width} (left=${left ? 'open' : 'closed'} right=${right ? 'open' : 'closed'}): `
+                    + `main.width=${Math.round(main.width)} cần >= ${Math.round(minMain)} `
+                    + `(drawer ${DRAWER_LEFT}/${DRAWER_RIGHT}, slack 70px cho padding+scrollbar)`);
                 if (!left) await page.locator('#open-left').click();
                 if (!right) await page.locator('#open-right').click();
                 await page.locator('#main-action').click();
