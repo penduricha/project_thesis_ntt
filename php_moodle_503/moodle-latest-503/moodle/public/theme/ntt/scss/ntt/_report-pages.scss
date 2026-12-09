@@ -10,54 +10,11 @@ body.path-grade-report-grader #page-header.header-maxwidth {
 // Report builder list: scope to its index; editor surfaces and status messages
 // retain Moodle's contrast and interaction states.
 body#page-admin-reportbuilder-index {
-    // The body is the bottom-most canvas and cannot itself be transparent:
-    // use the theme's light/dark panel colour instead of Boost's grey.
-    background-color: var(--ntt-panel-surface);
-
-    #region-main,
-    .secondary-navigation .navigation {
+    // KHÔNG đặt nền cho body/thanh tab ở đây: nền canvas và thanh tab (pill) là quy tắc chung của toàn site (_base.scss, _page.scss,
+    // mixin ntt-nav-pill-* ở _mixins.scss). Trước đây trang này tự vẽ thanh tab riêng (khung viền + gạch dưới) và đặt body trắng nên
+    // nhìn khác mọi trang khác và có một dải trắng dưới phần canvas xanh nhạt.
+    #region-main {
         background-color: transparent;
-    }
-
-    // Match Boost's 15px main-content inset only at the breakpoint where it
-    // actually applies. The React Nav is measured by Moodle, so do not wrap,
-    // move or imperatively resize it.
-    @media (min-width: 768px) {
-        .secondary-navigation {
-            padding-inline: 15px;
-        }
-    }
-
-    .secondary-navigation .navigation {
-        border: 1px solid var(--ntt-border);
-        border-radius: 10px;
-    }
-
-    .secondary-navigation .navigation.secondarynav-tabbar .mds-nav-pill,
-    .secondary-navigation .navigation.secondarynav-tabbar .mds-nav-pill:visited,
-    .secondary-navigation .navigation.secondarynav-tabbar .mds-nav-pill:hover:not([aria-disabled="true"]),
-    .secondary-navigation .navigation .nav-link.active {
-        background-color: transparent;
-        border-radius: 0;
-    }
-
-    .secondary-navigation .navigation.secondarynav-tabbar .mds-nav-pill.active,
-    .secondary-navigation .navigation.secondarynav-tabbar .mds-nav-pill--selected,
-    .secondary-navigation .navigation.secondarynav-tabbar .mds-nav-pill--selected:visited,
-    .secondary-navigation .navigation .nav-link.active {
-        background-color: transparent;
-        border-bottom: 2px solid var(--ntt-on-primary-soft);
-        border-radius: 0;
-        font-weight: 600;
-    }
-
-    .secondary-navigation .navigation.secondarynav-tabbar .mds-nav-pill.active .mds-nav-pill__label,
-    .secondary-navigation .navigation.secondarynav-tabbar .mds-nav-pill--selected .mds-nav-pill__label {
-        font-weight: 600;
-    }
-
-    .secondary-navigation .navigation.secondarynav-tabbar .mds-nav-pill__indicator {
-        display: none;
     }
 
     // Search is editable. Keep focus and disabled styles, and do not override
