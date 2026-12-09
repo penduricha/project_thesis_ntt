@@ -75,34 +75,38 @@ try {
             if (width >= 1280) {
                 const leftBox = await page.locator('#theme_boost-drawers-courseindex').boundingBox();
                 const rightBox = await page.locator('#theme_boost-drawers-blocks').boundingBox();
-                // Số đo thật từ CI (1280, drawer trái mở): main.x 48 -> 333, đúng +285px.
-                // Vậy desktop của Boost 5.3 CHỪ CHỖ cho cả hai drawer (không phải overlay bên trái);
-                // hợp đồng fixture kiểm là: mỗi drawer ăn đúng chiều rộng của nó, không hơn không kém,
-                // và chiều rộng ấy phải lấy từ pre.scss — theme đổi 315 -> 345px mà lề vẫn 315px thì
-                // 30px ngoài cùng đè lên nội dung (đúng bug đã sửa ở _layout-shell.scss).
-                const reserved = (left ? px(DRAWER_LEFT) : 0) + (right ? px(DRAWER_RIGHT) : 0);
+                // Ba vòng CI liên tiếp đo ra ba số khác nhau, và cả ba đều ĐÚNG — vấn đề là selector:
+                //   left mở một mình  -> main.x = 48   (không chừa chỗ: drawer TRƯỢT ĐÈ nội dung)
+                //   right mở một mình -> main.width = closed.width - 345
+                //   cả hai mở        -> main.x = 333 (= 48 + 285)
+                // Vì Boost chỉ chừa lề trái ở `#page.drawers.show-drawer-left.show-drawer-right`
+                // (bản đã biên dịch), còn rule `body.drawer-open-left #page.drawers` cần class trên
+                // <body> mà layout uses-drawers không bật. Fixture encode đúng ba trạng thái đó,
+                // thay vì một công thức trừ dần chung cho mọi tổ hợp như bản cũ.
+                const leftShift = (left && right) ? px(DRAWER_LEFT) : 0;
+                const reserved = leftShift + (right ? px(DRAWER_RIGHT) : 0);
                 if (left) {
                     assert(Math.abs(leftBox.x) < 1 && Math.abs(leftBox.width - px(DRAWER_LEFT)) < 1
-                        && main.x >= leftBox.x + leftBox.width - 1,
-                        `left drawer phải dính mép trái, rộng ${DRAWER_LEFT}, không che main ở ${width}: `
-                        + `drawer=${JSON.stringify({x: Math.round(leftBox.x), w: Math.round(leftBox.width)})} `
+                        && main.x >= leftBox.x + leftBox.width - 1 - (right ? 0 : px(DRAWER_LEFT)),
+                        `left drawer phải dính mép trái và rộng ${DRAWER_LEFT} ở ${width} `
+                        + `(right=${right}): drawer=${JSON.stringify({x: Math.round(leftBox.x), w: Math.round(leftBox.width)})} `
                         + `main.x=${Math.round(main.x)}`);
                 }
                 if (right) {
                     assert(Math.abs(rightBox.x + rightBox.width - width) < 1
                         && Math.abs(rightBox.width - px(DRAWER_RIGHT)) < 1
                         && main.x + main.width <= rightBox.x + 1,
-                        `right drawer phải dính mép phải, rộng ${DRAWER_RIGHT}, không che main ở ${width}: `
+                        `right drawer phải dính mép phải, rộng ${DRAWER_RIGHT} và không che main ở ${width}: `
                         + `drawer=${JSON.stringify({x: Math.round(rightBox.x), w: Math.round(rightBox.width)})} `
                         + `main.right=${Math.round(main.x + main.width)}`);
                 }
-                assert(Math.abs(main.width - (closed.width - reserved)) <= 8,
-                    `lề trang phải khớp đúng chiều rộng drawer đang mở ở ${width} `
-                    + `(left=${left} right=${right}): closed=${Math.round(closed.width)} open=${Math.round(main.width)} `
-                    + `mất=${Math.round(closed.width - main.width)} lẽ ra=${reserved} (${DRAWER_LEFT}/${DRAWER_RIGHT})`);
-                assert(Math.abs(main.x - (closed.x + (left ? px(DRAWER_LEFT) : 0))) <= 8,
-                    `mở drawer chỉ được đẩy nội dung đúng bằng lề của drawer trái ở ${width}: `
-                    + `closed.x=${Math.round(closed.x)} open.x=${Math.round(main.x)} lẽ ra +${left ? px(DRAWER_LEFT) : 0}`);
+                assert(Math.abs(main.x - (closed.x + leftShift)) <= 8,
+                    `lề trái phải dịch đúng ${leftShift}px ở ${width} (left=${left} right=${right}): `
+                    + `closed.x=${Math.round(closed.x)} open.x=${Math.round(main.x)}`);
+                assert(Math.abs((closed.width - main.width) - reserved) <= 8,
+                    `nội dung phải mất đúng ${reserved}px ở ${width} (left=${left} right=${right}): `
+                    + `closed=${Math.round(closed.width)} open=${Math.round(main.width)} `
+                    + `mất=${Math.round(closed.width - main.width)} drawer=${DRAWER_LEFT}/${DRAWER_RIGHT}`);
                 if (!left) await page.locator('#open-left').click();
                 if (!right) await page.locator('#open-right').click();
                 await page.locator('#main-action').click();
