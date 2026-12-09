@@ -90,6 +90,14 @@ chỉ ghi "đã sửa X".
   ai biết. `check-migrations.py` giờ chặn tĩnh: FK mang COMMENT (rule 9), CHECK chạm cột
   AUTO_INCREMENT (rule 10), `--` thiếu dấu cách (rule 11), INSERT không idempotent (rule 12).
   Mỗi rule đều được kiểm bằng cách nạp lại chính lỗi cũ rồi gỡ ra.
+* Đồng bộ với `feature/apply-ui-project-thesis` mới nhất (`8b4fb7a51` — danh sách câu hỏi
+  dạng Card trong `theme_ntt`) rồi thêm `V13__qbank_search_fulltext.sql` (BE-15): FULLTEXT
+  `ft_q_title_stem (title, stem)` khớp đúng cặp cột `QuestionSpecs` đang LIKE, tách khỏi
+  `ft_q_text` (stem + 4 phương án) để không đổi ngữ nghĩa tìm kiếm âm thầm.
+  `SchemaMigrationFromEmptyTest` nay assert 13 migration, index FULLTEXT tồn tại, và **in số liệu
+  so sánh LIKE vs MATCH** (`AI`, `database`, `trac nghiem`) + `@@innodb_ft_min_token_size` từ
+  MariaDB 11.4 thật — phần in này không assert gì, vì chuyển câu hỏi sang `MATCH` chạm hợp đồng
+  API Vue3 và cần duyệt có chủ đích (xem `sql/README.md`, mục "Tìm kiếm câu hỏi và FULLTEXT").
 * CI local không có JDK/MariaDB: mọi kết luận về migrate thật chỉ đáng tin khi job xanh.
 
 ---

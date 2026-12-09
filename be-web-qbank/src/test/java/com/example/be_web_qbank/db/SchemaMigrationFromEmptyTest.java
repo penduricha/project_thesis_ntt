@@ -9,6 +9,7 @@ import org.flywaydb.core.api.output.MigrateResult;
 
 import java.sql.Connection;
 import java.sql.DriverManager;
+import java.sql.Statement;
 import java.sql.PreparedStatement;
 import java.sql.ResultSet;
 import java.util.ArrayList;
@@ -58,8 +59,8 @@ class SchemaMigrationFromEmptyTest {
             "ntt_subject_lecturers", "ntt_totp_confirm_receipts",
             "ntt_totp_recovery_sets", "ntt_totp_recovery_codes");
 
-    /** Số migration trong chuỗi V1..V12 — đổi khi thêm file mới, có chủ đích. */
-    private static final int EXPECTED_MIGRATIONS = 12;
+    /** Số migration trong chuỗi V1..V13 — đổi khi thêm file mới, có chủ đích. */
+    private static final int EXPECTED_MIGRATIONS = 13;
 
     private static String jdbcUrl;
     private static String username;
@@ -121,6 +122,7 @@ class SchemaMigrationFromEmptyTest {
             assertTriggersSurvivedFlywayParser(c);
             assertBusinessDriftPoints(c);
             assertHistoryRows(c);
+            measureFulltextVersusLike();   // chỉ in số liệu, không assert ngữ nghĩa
             printSchemaEvidence(c);
         }
     }
@@ -214,6 +216,8 @@ class SchemaMigrationFromEmptyTest {
                 "ntt_ai_tasks.claim_token thiếu -> worker không fence được task (V11)");
         assertTrue(indexExists(c, "ntt_questions", "ix_q_scope"),
                 "thiếu ix_q_scope: danh sách câu hỏi sẽ quét toàn bảng (BE-13)");
+        assertTrue(fulltextIndexExists(c, "ntt_questions", "ft_q_title_stem"),
+                "V13 phải tạo FULLTEXT index ft_q_title_stem (title, stem)");
         String taskStatus = columnType(c, "ntt_ai_tasks", "status");
         assertNotNull(taskStatus, "ntt_ai_tasks.status không tồn tại");
         assertTrue(taskStatus.contains("'running'"),
@@ -250,7 +254,7 @@ class SchemaMigrationFromEmptyTest {
                 "SELECT version FROM flyway_schema_history ORDER BY installed_rank DESC LIMIT 1");
              ResultSet rs = ps.executeQuery()) {
             assertTrue(rs.next());
-            assertEquals("12", rs.getString(1), "migration cuối của chuỗi phải là V12");
+            assertEquals("13", rs.getString(1), "migration cuối của chuỗi phải là V13");
         }
         try (PreparedStatement ps = c.prepareStatement(
                 "SELECT COUNT(*) FROM flyway_schema_history WHERE success = 0");
@@ -293,6 +297,93 @@ class SchemaMigrationFromEmptyTest {
             while (rs.next()) {
                 System.out.println("[flyway] V" + rs.getString(1) + " " + rs.getString(2));
             }
+        }
+    }
+
+    /**
+     * Số liệu thật cho đồ án về đánh đổi LIKE vs MATCH (BE-15), chạy trên đúng MariaDB 11.4.
+     * KHÔNG assert kết quả: đổi câu hỏi tìm kiếm sang MATCH là quyết định hợp đồng API, cần chủ
+     * dự án duyệt — ở đây chỉ lấy bằng chứng định lượng. Mọi lỗi ở đây in ra cảnh báo chứ không
+     * làm đỏ job (nó không phải một ràng buộc schema).
+     */
+    private void measureFulltextVersusLike() {
+        try (Connection conn = connect()) {
+            conn.setAutoCommit(true);
+            try (Statement st = conn.createStatement()) {
+                st.executeUpdate("INSERT INTO ntt_subjects (subject_code, subject_name)"
+                        + " VALUES ('ITE_CI01', 'Mon kiem thu tim kiem')");
+                long subjectId;
+                try (ResultSet gen = st.executeQuery("SELECT LAST_INSERT_ID()")) {
+                    gen.next();
+                    subjectId = gen.getLong(1);
+                }
+                String hash64 = "0".repeat(64);
+                String[] stems = {
+                        "Machine learning la gi trong he thong quan tri hoc van?",
+                        "AI la gi trong CSDL quan he?",
+                        "Trac nghiem ve database index va fulltext tim kiem"};
+                for (int i = 0; i < stems.length; i++) {
+                    st.executeUpdate("INSERT INTO ntt_questions (subject_id, title, stem, option_a,"
+                            + " option_b, option_c, option_d, correct_label, content_hash)"
+                            + " VALUES (" + subjectId + ", 'Cau hoi " + (i + 1) + "', '" + stems[i]
+                            + "', 'A1', 'A2', 'A3', 'A4', 'A', '" + hash64 + "')");
+                }
+                printCompare(st, "LIKE '%AI%'",
+                        "SELECT COUNT(*) FROM ntt_questions WHERE LCASE(stem) LIKE '%ai%'",
+                        "MATCH(title,stem) AGAINST('AI')",
+                        "SELECT COUNT(*) FROM ntt_questions"
+                                + " WHERE MATCH(title, stem) AGAINST('AI' IN NATURAL LANGUAGE MODE)");
+                printCompare(st, "LIKE '%database%'",
+                        "SELECT COUNT(*) FROM ntt_questions WHERE LCASE(stem) LIKE '%database%'",
+                        "MATCH(title,stem) AGAINST('database')",
+                        "SELECT COUNT(*) FROM ntt_questions WHERE MATCH(title, stem)"
+                                + " AGAINST('database' IN NATURAL LANGUAGE MODE)");
+                printCompare(st, "LIKE '%trac nghiem%'",
+                        "SELECT COUNT(*) FROM ntt_questions WHERE LCASE(stem) LIKE '%trac nghiem%'",
+                        "MATCH(title,stem) AGAINST('trac nghiem')",
+                        "SELECT COUNT(*) FROM ntt_questions WHERE MATCH(title, stem)"
+                                + " AGAINST('trac nghiem' IN NATURAL LANGUAGE MODE)");
+            } finally {
+                try (Statement st = conn.createStatement()) {
+                    st.executeUpdate("DELETE FROM ntt_questions WHERE subject_id IN"
+                            + " (SELECT subject_id FROM ntt_subjects WHERE subject_code = 'ITE_CI01')");
+                    st.executeUpdate("DELETE FROM ntt_subjects WHERE subject_code = 'ITE_CI01'");
+                }
+            }
+            try (Statement st = conn.createStatement();
+                 ResultSet rs = st.executeQuery("SELECT COUNT(*) FROM ntt_questions")) {
+                rs.next();
+                assertEquals(0, rs.getInt(1), "dọn dữ liệu đo đạc phải sạch");
+            }
+            try (Statement st = conn.createStatement();
+                 ResultSet rs = st.executeQuery("SELECT @@innodb_ft_min_token_size")) {
+                if (rs.next()) {
+                    System.out.println("[fulltext] innodb_ft_min_token_size=" + rs.getInt(1)
+                            + " (từ ngắn hơn ngưỡng này MATCH không thấy, LIKE vẫn thấy)");
+                }
+            }
+        } catch (Exception e) {
+            System.out.println("[fulltext] KHÔNG đo được: " + e.getMessage());
+        }
+    }
+
+    private static void printCompare(Statement st, String likeLabel, String likeSql,
+                                     String matchLabel, String matchSql) throws Exception {
+        try (ResultSet a = st.executeQuery(likeSql); ResultSet b = st.executeQuery(matchSql)) {
+            a.next();
+            b.next();
+            System.out.println("[fulltext] " + likeLabel + " = " + a.getInt(1) + " dòng | "
+                    + matchLabel + " = " + b.getInt(1) + " dòng");
+        }
+    }
+
+    private static boolean fulltextIndexExists(Connection c, String table, String index)
+            throws Exception {
+        try (PreparedStatement ps = c.prepareStatement(
+                "SELECT 1 FROM information_schema.STATISTICS WHERE TABLE_SCHEMA = DATABASE()"
+                        + " AND TABLE_NAME = ? AND INDEX_NAME = ? AND INDEX_TYPE = 'FULLTEXT'");
+             ResultSet rs = execute(ps, table, index)) {
+            return rs.next();
         }
     }
 

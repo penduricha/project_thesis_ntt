@@ -124,10 +124,10 @@ spring:
   # đó thì ứng dụng chết ngay lúc khởi động; còn cấp quyền DDL cho tài khoản ứng dụng thì bỏ
   # hoàn toàn lớp sandbox đã thiết kế. Quyết định: migration là BƯỚC TRIỂN KHAI riêng (DBA chạy
   # flyway migrate / mariadb client, hoặc CI job db-migration), ứng dụng chỉ validate.
-  # Dev dựng database mới toanh: đặt FLYWAY_ENABLED=true rồi boot, hoặc chạy tay V1..V12.
+  # Dev dựng database mới toanh: đặt FLYWAY_ENABLED=true rồi boot, hoặc chạy tay V1..V13.
   #
   # baseline-on-migrate + baseline-version=0: database đã có schema nhưng chưa có bảng
-  # flyway_schema_history sẽ được ghi nhận từ version 0, nghĩa là V1..V12 CHẠY TRÊN DB ĐÓ.
+  # flyway_schema_history sẽ được ghi nhận từ version 0, nghĩa là V1..V13 CHẠY TRÊN DB ĐÓ.
   # Điều này chỉ an toàn vì toàn bộ migration dùng IF NOT EXISTS / idempotent — xem
   # scripts/check-migrations.py (CI chặn migration không idempotent).
   flyway:

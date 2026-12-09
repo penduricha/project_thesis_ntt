@@ -25,6 +25,7 @@ với version `V1` … `V12`, chạy bằng Flyway. Thư mục `sql/` chỉ còn
 | `V10__moodle_answer_numbering.sql` | enum 6 giá trị | `2026-11-23-answer-numbering-moodle-6-gia-tri.sql` | — |
 | `V11__ai_claim_fencing.sql` | `ntt_ai_tasks.claim_token` | `2026-12-01-ai-claim-fencing.sql` | `ADD COLUMN IF NOT EXISTS` |
 | `V12__account_status_activation.sql` | backfill `ACTIVE` + DEFAULT (BE-03) | `2026-12-07-account-status-activation.sql` | — |
+| `V13__qbank_search_fulltext.sql` | FULLTEXT `ft_q_title_stem (title, stem)` | **mới**, không có nguồn cũ | — |
 
 Hai file `2026-11-23-totp-*.sql` và `2026-12-01-ai-claim-fencing.sql` **trước đây không
 idempotent** (`CREATE TABLE` / `ADD COLUMN` không điều kiện) dù README cũ khẳng định ngược lại.
@@ -53,7 +54,7 @@ production chạy Cách 2, dev database mới chạy Cách 1.
 ### Database đã có schema (production/staging)
 
 Flyway chưa tồn tại ở đó, nên lần chạy đầu nó tạo `flyway_schema_history`. Với
-`baseline-on-migrate=true` + `baseline-version=0`, Flyway **áp dụng cả V1..V12** lên database ấy.
+`baseline-on-migrate=true` + `baseline-version=0`, Flyway **áp dụng cả V1..V13** lên database ấy.
 Điều đó chỉ an toàn vì mọi migration dùng `IF NOT EXISTS` / `ADD INDEX IF NOT EXISTS` — nghĩa là
 V1…V11 là no-op, còn V12 thì **có thật** (backfill `account_status`) và đó chính xác là những gì
 BE-03 yêu cầu. Rủi ro còn lại: nếu prod lệch so với baseline V1 (thừa/thiếu cột), Flyway **không**
@@ -62,6 +63,31 @@ phát hiện — `IF NOT EXISTS` im lặng bỏ qua. Bắt buộc đối chiếu
 ```bash
 mysqldump --no-data <db> | grep -A40 'CREATE TABLE `ntt_admins`'   # so với V1
 ```
+
+## Tìm kiếm câu hỏi và FULLTEXT (BE-15)
+
+`ntt_questions` có **hai** FULLTEXT index với phạm vi khác nhau, và app hiện **không dùng cái nào**:
+
+| Index | Cột | Ai tạo | Ghi chú |
+|-------|-----|--------|---------|
+| `ft_q_text` | `stem, option_a..option_d` | V3 (từ đầu) | quét cả 4 phương án — không khớp ngữ nghĩa tìm kiếm của app |
+| `ft_q_title_stem` | `title, stem` | V13 | đúng cặp cột `QuestionSpecs.filter()` đang LIKE |
+
+`QuestionSpecs` vẫn `LIKE '%kw%'` trên `title` + `stem`, nên: (a) chưa index nào được dùng,
+(b) bảng lớn sẽ quét toàn bộ. Chuyển sang `MATCH ... AGAINST` **không phải** thay đổi trung lập:
+
+* `innodb_ft_min_token_size` mặc định **3** → keyword 1–2 ký tự ("AI", "MT") MATCH không thấy,
+  LIKE vẫn thấy. Đổi ngưỡng này là `SET GLOBAL` + restart InnoDB + rebuild index — việc của DBA,
+  không phải migration, và tài khoản app không có quyền.
+* MATCH xếp hạng theo relevance, không trả "mọi dòng chứa chuỗi con"; khác dấu/khác khoảng trắng
+  có thể rớt kết quả.
+* Trong BOOLEAN MODE, các ký tự `+ - > < ( ) ~ * "` trở thành toán tử — người dùng dán công thức
+  có dấu `-` sẽ bị hiểu thành NOT.
+
+Số liệu thật in ra từ CI (`[fulltext] ...` trong job db-migration, đo trên mariadb:11.4 với 3
+dòng mẫu): so sánh `LIKE` và `MATCH` cho `AI`, `database`, `trac nghiem`, kèm
+`@@innodb_ft_min_token_size`. Bước đó chỉ **in**, không assert — đổi câu hỏi tìm kiếm chạm hợp
+đồng API với `qbank-console-vue3` nên cần quyết định có chủ đích, không làm âm thầm.
 
 ## Kiểm tra tự động
 
@@ -75,7 +101,7 @@ Cả hai chạy trong CI `Non-PHP checks`. `check-orm-mapping.py` từ bản nà
 `model/jpa/{qbank,ai,moodle,eval}` — nên V1 vừa viết đã được kiểm thật bằng static phân tích:
 25/25 entity khớp DDL). Nó vẫn **không** kiểm index/ràng buộc — chỉ cột, kiểu, enum, NOT NULL.
 
-`SchemaMigrationFromEmptyTest` là kiểm **động** duy nhất: nó assert chuỗi V1..V12 chạy trên
+`SchemaMigrationFromEmptyTest` là kiểm **động** duy nhất: nó assert chuỗi V1..V13 chạy trên
 database trống, chạy lần hai là no-op, có 29 bảng, 2 trigger `ntt_questions`, `answer_numbering`
 đủ 6 giá trị, `event_type` là VARCHAR(30), `account_status` DEFAULT `ACTIVE`,
 `ntt_ai_tasks.claim_token` tồn tại. Test tự `clean()` nên nó chặn tên database không phải
