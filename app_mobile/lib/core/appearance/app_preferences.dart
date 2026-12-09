@@ -13,6 +13,11 @@ class AppPreferences extends ChangeNotifier {
   bool screenSecurityEnabled = false;
   bool biometricLockEnabled = false;
 
+  /// Ra nền ngắn hơn mức này thì lần quay lại KHÔNG phải nhập lại PIN/sinh trắc học.
+  /// Mặc định 30s: tránh phải mở khoá mỗi lần kéo thanh thông báo hay xem ảnh.
+  /// Đặt 0 = khoá ngay lập tức. Giới hạn 0..600s để không vô hiệu hoá app lock.
+  Duration lockGrace = const Duration(seconds: 30);
+
   Future<void> _pendingWrites = Future.value();
 
   Future<void> load() async {
@@ -21,11 +26,13 @@ class AppPreferences extends ChangeNotifier {
       final language = await _storage.read(key: 'ui_language');
       final sec = await _storage.read(key: 'ui_screen_security');
       final bio = await _storage.read(key: 'ui_biometric_lock');
+      final grace = int.tryParse(await _storage.read(key: 'ui_lock_grace_seconds') ?? '');
 
       themeMode = ThemeMode.values.where((value) => value.name == theme).firstOrNull ?? ThemeMode.system;
       locale = AppStrings.locales.where((value) => value.languageCode == language).firstOrNull ?? const Locale('vi');
       screenSecurityEnabled = sec == 'true';
       biometricLockEnabled = bio == 'true';
+      if (grace != null && grace >= 0 && grace <= 600) lockGrace = Duration(seconds: grace);
     } catch (_) {
       // Preferences remain usable for this session when platform storage is unavailable.
     }
@@ -56,6 +63,13 @@ class AppPreferences extends ChangeNotifier {
     screenSecurityEnabled = value;
     notifyListeners();
     await _persist('ui_screen_security', value.toString());
+  }
+
+  Future<void> setLockGrace(Duration value) async {
+    final seconds = value.inSeconds.clamp(0, 600);
+    lockGrace = Duration(seconds: seconds);
+    notifyListeners();
+    await _persist('ui_lock_grace_seconds', '$seconds');
   }
 
   Future<void> setBiometricLock(bool value) async {

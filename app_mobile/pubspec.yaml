@@ -32,7 +32,8 @@ dependencies:
     sdk: flutter
   flutter_localizations:
     sdk: flutter
-  window_manager: ^0.6.0
+  # FL-11: đã bỏ window_manager (0 lần import). Trước khi thêm lại dependency, kiểm tra
+  # `grep -rn "package:<tên>/" lib` — dependency không dùng vẫn vào bundle và là bề mặt tấn công.
   cupertino_icons: ^1.0.8
   flutter_slidable: ^4.0.3
   crypto: ^3.0.8
