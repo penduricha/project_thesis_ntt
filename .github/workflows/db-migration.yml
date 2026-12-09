@@ -79,8 +79,31 @@ jobs:
           fi
           tail -n 12 "$RUNNER_TEMP/db-tests.log"
 
-      # Bằng chứng bảng/trigger/history in ra log ngay trong test (printSchemaEvidence),
-      # không cần mariadb client trên runner. Giữ bước này chỉ để xác nhận cổng 3306 còn sống.
-      - name: Xác nhận database CI còn truy cập được
-        if: always()
-        run: python3 -c "import socket; socket.create_connection(('127.0.0.1', 3306), 3).close(); print('port 3306 OK')"
+      # Một job "xanh" chưa chắc là test đã chạy: @EnabledIfEnvironmentVariable mà thiếu env thì
+      # JUnit skip cả class, Gradle vẫn báo thành công. Bước này đọc JUnit XML để buộc test phải
+      # chạy thật (tests=1, skipped=0) và in đúng dòng bằng chứng mà test đã xuất ra stdout.
+      - name: Xác nhận test chạy thật, không bị skip
+        working-directory: be-web-qbank
+        run: |
+          python3 - <<'PY'
+          import glob, sys, xml.etree.ElementTree as ET
+          files = glob.glob("build/test-results/test/TEST-*SchemaMigrationFromEmptyTest.xml")
+          if not files:
+              sys.exit("không có JUnit XML cho SchemaMigrationFromEmptyTest -> test không được chạy")
+          root = ET.parse(files[0]).getroot()
+          tests, skipped = root.get("tests"), root.get("skipped")
+          print(f"JUnit XML: tests={tests} skipped={skipped} failures={root.get('failures')} errors={root.get('errors')}")
+          if tests != "1" or skipped != "0":
+              sys.exit("test bị skip (thiếu RUN_DB_INTEGRATION?) — job xanh nhưng không có giá trị")
+          # system-out là "thường có", không phải cam kết của Gradle -> chỉ in/warning,
+          # không đủ tư cách làm job đỏ. Điều kiện ĐỎ duy nhất là test bị skip.
+          out = "".join(e.text or "" for e in root.iter("system-out"))
+          evidence = [l for l in out.splitlines()
+                      if l.startswith(("[schema]", "[trigger]", "[flyway]"))]
+          for line in evidence:
+              print(line)
+          if not evidence:
+              print("::warning::không lấy được system-out từ JUnit XML — xem log test để đọc"
+                    " danh sách bảng/trigger")
+          PY
+
