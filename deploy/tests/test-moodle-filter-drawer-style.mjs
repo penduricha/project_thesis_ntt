@@ -67,7 +67,14 @@ try {
         assert(abox.x>=ibox.x && abox.x+abox.width<=ibox.x+ibox.width+1, 'clickable arrow stays inside input');
         assert(ibox.x+ibox.width<=width+1, `input fits viewport ${width}`);
         assert.equal(await arrow.evaluate(el=>getComputedStyle(el).fontSize),'0px', 'hide triangle without removing handler');
-        assert.match(await arrow.evaluate(el=>getComputedStyle(el,'::after').backgroundImage), /svg/, 'render chevron');
+        // _arrows.scss vẽ chevron bằng MASK, không bằng background-image
+        // (`-webkit-mask`/`mask: url("data:image/svg...")`, để mask lấy màu từ currentColor nên tự
+        // theo chế độ sáng/tối). Assert background-image vì thế luôn 'none' kể từ commit e09952d67.
+        const chevron = await arrow.evaluate(el => {
+            const s = getComputedStyle(el, '::after');
+            return `${s.maskImage || ''} ${s.webkitMaskImage || ''}`;
+        });
+        assert.match(chevron, /svg/, 'render chevron (SVG mask trên ::after)');
         await arrow.click(); assert.equal(await input.getAttribute('aria-expanded'),'true');
         await page.getByRole('option',{name:'Option one'}).click();
         assert.equal(await page.locator('.form-autocomplete-selection').textContent(),'Option one');
