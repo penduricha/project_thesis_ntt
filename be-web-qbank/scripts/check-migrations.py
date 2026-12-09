@@ -1,0 +1,207 @@
+#!/usr/bin/env python3
+"""
+Kiểm tra tĩnh chuỗi migration Flyway — KHÔNG cần JDK/MariaDB, chạy được trong CI.
+
+Lý do tồn tại: CI job db-migration (mariadb:11.4 + Flyway API) chứng minh chuỗi CHẠY được
+trên database trống, nhưng job đó chỉ bật khi có DB. Script này chặn những lỗi làm hỏng
+chuỗi mà đọc code không thấy, và giữ nguyên tắc "một nguồn sự thật":
+
+  1. Tên file đúng chuẩn V<n>__<ten>.sql, version duy nhất và tăng dần.
+  2. Không có lệnh của client (DELIMITER / USE / SOURCE / \\!) — Flyway từ chối DELIMITER,
+     đó chính là lý do 2 CREATE TRIGGER trong sql/2026-11-19-02 phải viết lại.
+  3. Không có câu quyền quản trị (CREATE USER / GRANT / REVOKE / FLUSH / SET GLOBAL /
+     DROP DATABASE): những thứ đó nằm ngoài migration, xem sql/ops/grants.sql.
+  4. Mọi CREATE TABLE phải có IF NOT EXISTS — migration chạy trên DB đã tồn tại (prod được
+     baseline từ version 0) nên câu không idempotent sẽ dựng đứng lúc khởi động.
+  5. Cấm DROP TABLE trong migration.
+  6. Mỗi bảng có @Table trong Java phải được CREATE đâu đó trong db/migration.
+  7. Thứ tự FK: bảng cha phải được tạo trước bảng con (cùng file hoặc file trước).
+  8. sql/ không còn chứa CREATE/ALTER TABLE — schema chỉ sống trong db/migration.
+
+Dùng: python3 be-web-qbank/scripts/check-migrations.py      (exit 1 nếu có lỗi)
+"""
+from __future__ import annotations
+
+import re
+import sys
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]          # be-web-qbank/
+MIGRATION_DIR = ROOT / "src" / "main" / "resources" / "db" / "migration"
+SQL_DIR = ROOT / "sql"
+JAVA_SRC = ROOT / "src" / "main" / "java"
+
+CLIENT_COMMANDS = re.compile(r"^(DELIMITER|USE|SOURCE|\b\\!)\b", re.I)
+ADMIN_COMMANDS = re.compile(
+    r"^(CREATE\s+USER|DROP\s+USER|RENAME\s+USER|GRANT|REVOKE|FLUSH|SET\s+GLOBAL|DROP\s+(DATABASE|SCHEMA))\b",
+    re.I)
+NAME_RE = re.compile(r"^V(\d+)__([a-z0-9][a-z0-9_]*)\.sql$")
+BEGIN_END_RE = re.compile(r"(?i)\b(BEGIN|END)\b")
+BLOCK_END_RE = re.compile(r"(?i)\s*(IF|LOOP|CASE|WHILE)\b")
+
+
+def strip_comments(text: str) -> str:
+    """Bỏ -- comment và /* */ comment, giữ nguyên nội dung trong chuỗi đơn."""
+    text = re.sub(r"/\*.*?\*/", " ", text, flags=re.S)
+    lines = []
+    for line in text.splitlines():
+        out, quote, i = [], False, 0
+        while i < len(line):
+            ch = line[i]
+            if quote:
+                if ch == "'":
+                    quote = False
+                out.append(ch)
+            elif ch == "'":
+                quote = True
+                out.append(ch)
+            elif ch == "-" and line[i:i + 2] == "--":
+                break
+            else:
+                out.append(ch)
+            i += 1
+        lines.append("".join(out))
+    return "\n".join(lines)
+
+
+def split_statements(text: str) -> list[str]:
+    """Tách theo ';' nhưng tôn trọng chuỗi đơn và thân BEGIN..END của trigger/procedure.
+
+    Đây chính là cách Flyway tách câu lệnh cho MySQL/MariaDB: bên trong BEGIN..END thì ';'
+    không kết thúc câu. Không hiểu BEGIN..END thì một CREATE TRIGGER bị cắt đôi và mọi kiểm
+    tra phía trên mất nghĩa.
+    """
+    statements, buf, quote, depth, i = [], [], False, 0, 0
+    while i < len(text):
+        ch = text[i]
+        if ch == "'":
+            quote = not quote
+            buf.append(ch)
+            i += 1
+            continue
+        if not quote:
+            # PHẢI dùng pattern.match(text, i) chứ không re.match(..., text[i:]): cắt chuỗi
+            # làm mất ký tự trước đó nên \\b luôn đúng -> "span_end" bị nhận ra là END.
+            word = BEGIN_END_RE.match(text, i)
+            if word:
+                token = word.group(1).upper()
+                if token == "BEGIN":
+                    depth += 1
+                else:
+                    # END IF / END LOOP / END CASE đóng một khối con, KHÔNG đóng BEGIN..END
+                    # của trigger. Nếu trừ ở đây thì ';' sau "END IF;" cắt đôi CREATE TRIGGER.
+                    if not BLOCK_END_RE.match(text, i + 3):
+                        depth = max(0, depth - 1)
+                buf.append(text[i:i + len(token)])
+                i += len(token)
+                continue
+            if ch == ";" and depth <= 0:
+                statements.append("".join(buf))
+                buf = []
+                i += 1
+                continue
+        buf.append(ch)
+        i += 1
+    if "".join(buf).strip():
+        statements.append("".join(buf))
+    return [s.strip() for s in statements if s.strip()]
+
+
+def table_name(statement: str) -> str | None:
+    match = re.match(r"CREATE\s+TABLE\s+(?:IF\s+NOT\s+EXISTS\s+)?`?(\w+)`?", statement, re.I)
+    return match.group(1) if match else None
+
+
+def entity_tables() -> dict[str, str]:
+    found: dict[str, str] = {}
+    for java in JAVA_SRC.rglob("*.java"):
+        match = re.search(r'@Table\s*\(\s*(?:\s*name\s*=\s*)?"(ntt_\w+)"', java.read_text(encoding="utf-8"))
+        if match:
+            found[match.group(1)] = str(java.relative_to(ROOT))
+    return found
+
+
+def main() -> int:
+    if not MIGRATION_DIR.is_dir():
+        print(f"LỖI: không thấy {MIGRATION_DIR}")
+        return 1
+
+    errors: list[str] = []
+    warnings: list[str] = []
+    files = sorted(MIGRATION_DIR.glob("*.sql"), key=lambda p: int(NAME_RE.match(p.name).group(1))
+                   if NAME_RE.match(p.name) else -1)
+    if not files:
+        errors.append("db/migration rỗng")
+
+    created: dict[str, int] = {}      # bảng -> index file tạo ra nó
+    last_version = 0
+    for position, path in enumerate(files):
+        match = NAME_RE.match(path.name)
+        if not match:
+            errors.append(f"{path.name}: sai chuẩn tên file (mong V<n>__<ten>.sql)")
+            continue
+        version = int(match.group(1))
+        if version <= last_version:
+            errors.append(f"{path.name}: version {version} không tăng dần (sau {last_version})")
+        last_version = version
+        raw = path.read_text(encoding="utf-8")
+        for statement in split_statements(strip_comments(raw)):
+            head = " ".join(statement.split())
+            if CLIENT_COMMANDS.match(head):
+                errors.append(f"{path.name}: lệnh client không dùng được với Flyway -> "
+                              f"'{head[:70]}'")
+            if ADMIN_COMMANDS.match(head):
+                errors.append(f"{path.name}: câu quyền quản trị không thuộc migration -> "
+                              f"'{head[:70]}' (để trong sql/ops/)")
+            if re.match(r"^DROP\s+TABLE\b", head, re.I):
+                errors.append(f"{path.name}: cấm DROP TABLE trong migration -> '{head[:70]}'")
+            name = table_name(head)
+            if name:
+                if not re.match(r"^CREATE\s+TABLE\s+IF\s+NOT\s+EXISTS\b", head, re.I):
+                    errors.append(f"{path.name}: CREATE TABLE {name} thiếu IF NOT EXISTS")
+                if name in created:
+                    errors.append(f"{name}: được CREATE ở 2 nơi "
+                                  f"({files[created[name]].name} và {path.name})")
+                created[name] = position
+            alter = re.match(r"^ALTER\s+TABLE\s+`?(\w+)`?", head, re.I)
+            if alter and alter.group(1) not in created:
+                errors.append(f"{path.name}: ALTER TABLE {alter.group(1)} trước khi bảng được tạo")
+            for parent in re.findall(r"REFERENCES\s+`?(\w+)`?", head, re.I):
+                if parent not in created and parent != name:
+                    errors.append(f"{path.name}: FK tới {parent} nhưng {parent} chưa được tạo "
+                                  f"ở file này hoặc file trước (thứ tự migration sai)")
+            if re.search(r"\bDELIMITER\b", head, re.I):
+                errors.append(f"{path.name}: còn chữ DELIMITER trong câu -> '{head[:70]}'")
+
+    # 6) phủ entity
+    for table, java in sorted(entity_tables().items()):
+        if table not in created:
+            errors.append(f"{java}: @Table(name = \"{table}\") nhưng không có CREATE TABLE "
+                          f"trong db/migration")
+
+    # 8) một nguồn sự thật
+    if SQL_DIR.is_dir():
+        for path in sorted(SQL_DIR.rglob("*.sql")):
+            text = strip_comments(path.read_text(encoding="utf-8"))
+            for statement in split_statements(text):
+                head = " ".join(statement.split())
+                if re.match(r"^(CREATE|ALTER)\s+TABLE\b", head, re.I):
+                    errors.append(f"sql/{path.relative_to(SQL_DIR)}: còn DDL bảng. Schema chỉ "
+                                  f"sống trong src/main/resources/db/migration (dup = drift).")
+                    break
+
+    print(f"Migration: {len(files)} file | bảng được tạo: {len(created)}")
+    for warning in warnings:
+        print("  ! " + warning)
+    if errors:
+        print(f"\n{len(errors)} LỖI:")
+        for error in errors:
+            print("  - " + error)
+        return 1
+    print("OK: chuỗi migration đúng chuẩn, idempotent, không có lệnh client/quyền, "
+          "phủ đủ bảng entity, sql/ không còn DDL.")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

@@ -1,7 +1,15 @@
+-- ============================================================================================
+-- V7 — migration Flyway, nguồn: sql/2026-11-23-totp-confirm-receipts.sql
+-- Chuyển từ script chạy tay sang schema có version ngày 2026-12-07.
+-- ĐIỀU CHỈNH: thêm IF NOT EXISTS để chạy an toàn trên DB đã tồn tại bảng (DBA từng chạy tay file gốc).
+-- Chạy tự động lúc ứng dụng khởi động (khi FLYWAY_ENABLED=true) hoặc bởi CI job db-migration.
+-- Không sửa tay file này sau khi đã áp dụng ở môi trường thật: thêm migration mới.
+-- ============================================================================================
+
 -- PROPOSAL ONLY. Review and test on an isolated MariaDB instance; do not apply to production yet.
 -- A receipt is not a recovery code and cannot be used without the matching mobile session.
 -- Raw request IDs and six-digit OTPs must not be stored or logged.
-CREATE TABLE ntt_totp_confirm_receipts (
+CREATE TABLE IF NOT EXISTS ntt_totp_confirm_receipts (
     admin_id BIGINT NOT NULL,
     credential_id BIGINT NOT NULL,
     session_id CHAR(36) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,

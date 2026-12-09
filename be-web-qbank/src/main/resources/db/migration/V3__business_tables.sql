@@ -1,4 +1,12 @@
 -- ============================================================================================
+-- V3 — migration Flyway, nguồn: sql/2026-11-19-02-business-tables.sql
+-- Chuyển từ script chạy tay sang schema có version ngày 2026-12-07.
+-- ĐIỀU CHỈNH: bỏ 2 cặp `DELIMITER $$` / `DELIMITER ;` quanh CREATE TRIGGER. DELIMITER là lệnh của client mariadb, Flyway từ chối; Flyway tự nhận diện thân BEGIN..END.
+-- Chạy tự động lúc ứng dụng khởi động (khi FLYWAY_ENABLED=true) hoặc bởi CI job db-migration.
+-- Không sửa tay file này sau khi đã áp dụng ở môi trường thật: thêm migration mới.
+-- ============================================================================================
+
+-- ============================================================================================
 -- 02 - 14 BẢNG NGHIỆP VỤ MỚI (ngân hàng câu hỏi + AI + Moodle + thực nghiệm)
 --
 -- Nguồn: CSDL_ER_Diagram_v4 (drawio v4, 21 bảng = 7 bảng xác thực giữ nguyên + 14 bảng mới).
@@ -366,7 +374,6 @@ CREATE TABLE IF NOT EXISTS ntt_moodle_exchange_items
 -- --------------------------------------------------------------------------------------------
 DROP TRIGGER IF EXISTS trg_question_bu_stale;
 
-DELIMITER $$
 CREATE TRIGGER trg_question_bu_stale
     BEFORE UPDATE
     ON ntt_questions
@@ -384,14 +391,12 @@ BEGIN
         -- trở thành stale. Nếu caller CỐ Ý đặt not_checked/clean mới, tôn trọng ý caller.
         SET NEW.validation_status = 'stale';
     END IF;
-END$$
-DELIMITER ;
+END;
 
 -- Đánh dấu các đề xuất còn pending của câu hỏi đó thành stale.
 -- Chạy AFTER UPDATE của ntt_questions nên nhìn thấy trạng thái cuối cùng.
 DROP TRIGGER IF EXISTS trg_question_au_stale_suggestions;
 
-DELIMITER $$
 CREATE TRIGGER trg_question_au_stale_suggestions
     AFTER UPDATE
     ON ntt_questions
@@ -404,8 +409,7 @@ BEGIN
         WHERE t.question_id = NEW.question_id
           AND s.decision = 'pending';
     END IF;
-END$$
-DELIMITER ;
+END;
 
 -- --------------------------------------------------------------------------------------------
 -- GHI CHÚ QUAN TRỌNG: CHỮ HOA / CHỮ THƯỜNG

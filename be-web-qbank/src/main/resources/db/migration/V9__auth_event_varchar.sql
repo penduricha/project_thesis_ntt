@@ -1,3 +1,10 @@
+-- ============================================================================================
+-- V9 — migration Flyway, nguồn: sql/2026-11-14-totp-disable-events.sql
+-- Chuyển từ script chạy tay sang schema có version ngày 2026-12-07.
+-- Chạy tự động lúc ứng dụng khởi động (khi FLYWAY_ENABLED=true) hoặc bởi CI job db-migration.
+-- Không sửa tay file này sau khi đã áp dụng ở môi trường thật: thêm migration mới.
+-- ============================================================================================
+
 -- Thêm 2 sự kiện audit mới: TOTP_DISABLED, TOTP_DISABLE_FAILED (tính năng tắt 2FA từ app mobile).
 --
 -- VÌ SAO CẦN CHẠY TAY: spring.jpa.hibernate.ddl-auto = update chỉ THÊM bảng/cột, không sửa kiểu cột đã có.

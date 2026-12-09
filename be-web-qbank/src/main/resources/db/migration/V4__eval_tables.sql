@@ -1,4 +1,11 @@
 -- ============================================================================================
+-- V4 — migration Flyway, nguồn: sql/2026-11-19-03-eval-tables.sql
+-- Chuyển từ script chạy tay sang schema có version ngày 2026-12-07.
+-- Chạy tự động lúc ứng dụng khởi động (khi FLYWAY_ENABLED=true) hoặc bởi CI job db-migration.
+-- Không sửa tay file này sau khi đã áp dụng ở môi trường thật: thêm migration mới.
+-- ============================================================================================
+
+-- ============================================================================================
 -- 03 - MODULE THỰC NGHIỆM (Chương 4.3) - TÙY CHỌN
 --
 -- 4 bảng này chỉ phục vụ đo chất lượng AI (Precision / Recall / F1 / kappa). Chạy script này

@@ -2,6 +2,11 @@
 """
 Đối chiếu entity JPA với DDL thật (nguồn chân lý), chạy được mà KHÔNG cần JDK/MariaDB:
 
+Kể từ 2026-12-07, DDL nằm ở src/main/resources/db/migration (migration Flyway có version),
+KHÔNG còn ở sql/. Quy ước: ứng dụng chỉ đọc sql/, một script Flyway chạy DDL — vì vậy file
+này phải trỏ vào db/migration, nếu không nó kiểm một schema đã chết.
+
+
   1. Mỗi @Table phải tương ứng 1 CREATE TABLE trong sql/.
   2. Mỗi @Column/@JoinColumn phải là cột có thật của bảng đó.
   3. Mọi cột NOT NULL (trừ cột sinh / AUTO_INCREMENT) phải được map.
@@ -17,9 +22,12 @@ import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]           # be-web-qbank/
-SQL_DIR = ROOT / "sql"
-ENTITY_DIRS = [ROOT / "src/main/java/com/example/be_web_qbank/model/jpa" / d
-               for d in ("qbank", "ai", "moodle", "eval")]
+SQL_DIR = ROOT / "src" / "main" / "resources" / "db" / "migration"
+JAVA_TREE = ROOT / "src" / "main" / "java"
+BASE = ROOT / "src/main/java/com/example/be_web_qbank"
+ENTITY_DIRS = [BASE / "model/jpa" / d for d in ("qbank", "ai", "moodle", "eval")]
+# Thêm từ 2026-12-07: 7 bảng auth + 3 bảng chat giờ CÓ DDL thật (V1/V2), nên kiểm được.
+ENTITY_DIRS += [BASE / "model/jpa", BASE / "chat/model"]
 
 CONSTRAINT_HEADS = ("PRIMARY KEY", "UNIQUE KEY", "KEY ", "CONSTRAINT ", "FULLTEXT KEY",
                     "INDEX ", "CHECK ", "FOREIGN KEY")
@@ -110,6 +118,68 @@ def find_annotation_args(text: str, annotation: str) -> list[str]:
     return out
 
 
+def find_annotation_spans(text: str, annotation: str) -> list[tuple[str, int]]:
+    """Như find_annotation_args nhưng trả về (args, vị_trí_sau_ngoặc_đóng)."""
+    out = []
+    for match in re.finditer(r"@" + annotation + r"\s*\(", text):
+        i = match.end()
+        depth, quote, start = 1, None, i
+        while i < len(text) and depth > 0:
+            ch = text[i]
+            if quote:
+                if ch == quote:
+                    quote = None
+            elif ch in "\"'":
+                quote = ch
+            elif ch == "(":
+                depth += 1
+            elif ch == ")":
+                depth -= 1
+            i += 1
+        out.append((text[start:i - 1], i))
+    return out
+
+
+FIELD_AFTER = re.compile(
+    r"\s*(?:@\w+(?:\([^)]*\))?\s*)*"
+    r"(?:private|protected|public)\s+(?!static|transient)(?:final\s+|volatile\s+)*"
+    r"[\w.<>\[\],? ]+?\s+(\w+)\s*[;=]")
+
+
+def snake_case(name: str) -> str:
+    """Quy ước vật lý mặc định của Hibernate: camelCase -> snake_case."""
+    return re.sub(r"(?<=[a-z0-9])([A-Z])", r"_\1", name).lower()
+
+
+def column_names_from_class(class_name: str, seen: set[str]) -> list[str]:
+    """Tên cột khai báo trong @IdClass/@Embeddable — entity không @Column trực tiếp cho chúng."""
+    if class_name in seen:
+        return []
+    seen.add(class_name)
+    for java in JAVA_TREE.rglob(class_name + ".java"):
+        text = java.read_text(encoding="utf-8")
+        names = []
+        for args, _ in find_annotation_spans(text, "Column"):
+            match = re.search(r'name\s*=\s*"([^"]+)"', args)
+            names.append(match.group(1) if match else "")
+        fields = FIELD_AFTER.findall(text)
+        derived = [snake_case(f) for f in fields]
+        return [n for n in names + derived if n]
+    return []
+
+
+def collect_id_class_columns(text: str, seen: set[str]) -> list[str]:
+    """Cột của khóa ghép: khai báo qua @IdClass(X.class) HOẶC @EmbeddedId (kiểu của field)."""
+    out = []
+    for class_name in re.findall(r"@IdClass\s*\(\s*(\w+)\.class", text):
+        out += column_names_from_class(class_name, seen)
+    for type_name in re.findall(
+            r"@EmbeddedId\s*(?:@\w+(?:\([^)]*\))?\s*)*"
+            r"(?:private|protected|public)\s+([\w.]+)\s+\w+\s*[;=]", text):
+        out += column_names_from_class(type_name.split(".")[-1], seen)
+    return out
+
+
 def parse_entities() -> dict[str, dict]:
     entities = {}
     for directory in ENTITY_DIRS:
@@ -120,11 +190,16 @@ def parse_entities() -> dict[str, dict]:
                 continue
             table = table_match.group(1)
             columns, enum_columns = {}, {}
-            for args in find_annotation_args(text, "(?:Column|JoinColumn)"):
+            for args, end in find_annotation_spans(text, "(?:Column|JoinColumn)"):
                 name_match = re.search(r'name\s*=\s*"([^"]+)"', args)
-                if not name_match:
-                    continue
-                col = name_match.group(1)
+                if name_match:
+                    col = name_match.group(1)
+                else:
+                    # Không khai báo name -> Hibernate suy từ tên field (camelCase -> snake_case).
+                    field = FIELD_AFTER.match(text, end)
+                    if not field:
+                        continue
+                    col = snake_case(field.group(1))
                 columns[col] = args
                 enum_ref = re.search(r"columnDefinition\s*=\s*([\w.]+)\.SQL_TYPE", args)
                 enum_literal = re.search(r'columnDefinition\s*=\s*"enum\((.*?)\)"', args)
@@ -132,6 +207,11 @@ def parse_entities() -> dict[str, dict]:
                     enum_columns[col] = ("ref", enum_ref.group(1))
                 elif enum_literal:
                     enum_columns[col] = ("literal", re.findall(r"'([^']*)'", enum_literal.group(1)))
+            # Composite key (@IdClass) map cột ở class khác — tính vào để không báo nhầm
+            # "NOT NULL nhưng entity không map" (vd ChatMember.conversation_id).
+            for col in collect_id_class_columns(text, set()):
+                # args rỗng: chỉ cần tên cột, không so columnDefinition cho cột khóa ghép.
+                columns.setdefault(col, "")
             entities[table] = {
                 "file": java.name,
                 "columns": columns,
@@ -172,8 +252,12 @@ def main() -> int:
                 errors.append(f"{table}.{col}: là CỘT SINH, không được map vào entity")
             declared = re.search(r'columnDefinition\s*=\s*"([^"]+)"', args)
             if declared and ddl["enum"] is None:
-                want = declared.group(1).split()[0].lower()
-                have = ddl["raw"].split()[0].lower()
+                want = re.split(r"[(\s]", declared.group(1).lower())[0]
+                have = re.split(r"[(\s]", ddl["raw"].lower())[0]
+                if want in ("nvarchar", "nchar"):
+                    # MariaDB: NVARCHAR/VARCHAR chỉ khác charset quốc gia (mặc định utf8mb4),
+                    # bản chất vẫn là VARCHAR — coi như khớp, ghi chú ở V1__baseline_auth_tables.sql.
+                    want = want[1:]
                 if want != have:
                     warnings.append(f"{table}.{col}: columnDefinition '{want}' vs DDL '{have}'")
 
