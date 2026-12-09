@@ -48,6 +48,7 @@ const fixture = (left, right, layout, dark) => `<!doctype html><html ${dark ? 'd
 <div id="page" class="drawers ${left ? 'show-drawer-left' : ''} ${right ? 'show-drawer-right' : ''}">
 <div class="main-inner"><div class="drawer-toggles"><div class="drawer-toggler drawer-left-toggle"><button class="btn" id="open-left">Open left</button></div><div class="drawer-toggler drawer-right-toggle"><button class="btn" id="open-right">Open right</button></div></div>
 <div id="region-main" role="main"><button id="main-action">Main</button><div style="height:1200px">Course content</div></div></div></div></div></body></html>`;
+const measured = new Map();
 try {
     const page = await browser.newPage();
     // Lề trang khi mở drawer đến từ class trên #page.drawers (`.show-drawer-left/.show-drawer-right`),
@@ -68,6 +69,11 @@ try {
             await page.setContent(fixture(left, right, 'limitedwidth', false));
             const main = await page.locator('.main-inner').boundingBox();
             assert(main && main.width > 0, `main must remain visible at ${width}`);
+            // Bảng số đo: khi đỏ, annotation phải cho thấy CẢ BỐN trạng thái của cùng độ rộng,
+            // vì ba vòng CI trước báo hai giá trị khác nhau cho cùng một trạng thái — cần bằng
+            // chứng đầy đủ để biết là CSS hay là phép đo không ổn định.
+            measured.set(width, [...(measured.get(width) ?? []),
+                `L${+left}R${+right}:x=${Math.round(main.x)},w=${Math.round(main.width)}`]);
             // Không bao giờ tràn ngang: mép trái >= 0 và mép phải <= viewport.
             assert(main.x >= -1 && main.x + main.width <= width + 1,
                 `main tràn ngang ở ${width} (left=${left} right=${right}): x=${Math.round(main.x)} `
@@ -102,11 +108,12 @@ try {
                 }
                 assert(Math.abs(main.x - (closed.x + leftShift)) <= 8,
                     `lề trái phải dịch đúng ${leftShift}px ở ${width} (left=${left} right=${right}): `
-                    + `closed.x=${Math.round(closed.x)} open.x=${Math.round(main.x)}`);
+                    + `closed.x=${Math.round(closed.x)} open.x=${Math.round(main.x)} | ${measured.get(width).join(' ')}`);
                 assert(Math.abs((closed.width - main.width) - reserved) <= 8,
                     `nội dung phải mất đúng ${reserved}px ở ${width} (left=${left} right=${right}): `
                     + `closed=${Math.round(closed.width)} open=${Math.round(main.width)} `
-                    + `mất=${Math.round(closed.width - main.width)} drawer=${DRAWER_LEFT}/${DRAWER_RIGHT}`);
+                    + `mất=${Math.round(closed.width - main.width)} drawer=${DRAWER_LEFT}/${DRAWER_RIGHT} `
+                    + `| ${measured.get(width).join(' ')}`);
                 if (!left) await page.locator('#open-left').click();
                 if (!right) await page.locator('#open-right').click();
                 await page.locator('#main-action').click();
