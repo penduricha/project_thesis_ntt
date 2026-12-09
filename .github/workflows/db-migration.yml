@@ -1,0 +1,93 @@
+name: Database migration (MariaDB)
+
+# bằng chứng "schema authority" nằm trong SQL có version: dựng database TRỐNG, chạy
+# src/main/resources/db/migration bằng Flyway API đúng như ứng dụng sẽ chạy, rồi kiểm
+# schema đó đủ bảng/cột/trigger/enum mà entity + nghiệp vụ cần.
+#
+# Tách khỏi workflow "Non-PHP checks" để job này fail không làm nhiễu cái bóng (check) mà
+# nhóm đang theo dõi; job đó vẫn chạy hai script kiểm tĩnh.
+#
+# GIỚI HẠN CỦA JOB NÀY (đọc trước khi tin nó):
+#   * mariadb:11.4 — cùng bản với deploy/docker-compose.yml, không phải bản production thật.
+#   * chạy bằng root của service container. Tài khoản ứng dụng ngoài production
+#     (sql/ops/grants.sql) KHÔNG có quyền DDL, nên job này không chứng minh app user migrate
+#     được — có chủ đích: migration là bước triển khai riêng, app chỉ validate.
+#   * không chứng minh Hibernate 6 `ddl-auto=validate` đồng ý với schema (cần boot app);
+#     check-orm-mapping.py mới đối chiếu static entity <-> DDL cho 25 entity.
+#   * không áp dụng lên database thật nào: assertDisposable() trong test chặn host không phải
+#     127.0.0.1/localhost và tên database không mang dấu hiệu disposable.
+
+on:
+  pull_request:
+  push:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  flyway-from-empty:
+    name: Migrate empty DB -> schema of 25 entities
+    runs-on: ubuntu-latest
+    services:
+      mariadb:
+        image: mariadb:11.4
+        env:
+          MARIADB_DATABASE: ntt_ci_test
+          MARIADB_ROOT_PASSWORD: ci_only_password
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd "mariadb-admin ping -h 127.0.0.1 -uroot -pci_only_password"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 20
+          --health-start-period 20s
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - name: Chờ MariaDB mở cổng 3306
+        run: |
+          python3 - <<'PY'
+          import socket, sys, time
+          for _ in range(60):
+              try:
+                  socket.create_connection(("127.0.0.1", 3306), 2).close()
+                  print("mariadb:3306 sẵn sàng")
+                  sys.exit(0)
+              except OSError:
+                  time.sleep(2)
+          sys.exit("MariaDB không mở cổng 3306 trong 120s")
+          PY
+
+      - name: Flyway migrate từ database trống + kiểm schema
+        working-directory: be-web-qbank
+        env:
+          RUN_DB_INTEGRATION: 'true'
+          TEST_MARIADB_URL: jdbc:mariadb://127.0.0.1:3306/ntt_ci_test
+          TEST_MARIADB_USERNAME: root
+          TEST_MARIADB_PASSWORD: ci_only_password
+        run: |
+          if ! bash gradlew test --no-daemon --tests '*SchemaMigrationFromEmptyTest' > "$RUNNER_TEMP/db-tests.log" 2>&1; then
+            python3 ../deploy/tests/annotate_junit_failures.py build/test-results/test
+            grep -Ei "flyway|unsupported|syntax|sqlstate|migration|failed|error:|caused by" "$RUNNER_TEMP/db-tests.log" | tail -n 15 | while IFS= read -r line; do echo "::error::$line"; done || true
+            exit 1
+          fi
+          tail -n 12 "$RUNNER_TEMP/db-tests.log"
+
+      - name: In bằng chứng schema từ information_schema
+        if: always()
+        run: |
+          docker run --rm --network host -i mariadb:11.4 mariadb \
+            -h 127.0.0.1 -uroot -pci_only_password -t <<'SQL' || echo "::warning::không đọc được ntt_ci_test (migration fail ở bước trên)"
+          SELECT COUNT(*) AS so_bang FROM information_schema.TABLES WHERE TABLE_SCHEMA = 'ntt_ci_test';
+          SELECT TABLE_NAME, TABLE_ROWS FROM information_schema.TABLES
+           WHERE TABLE_SCHEMA = 'ntt_ci_test' ORDER BY TABLE_NAME;
+          SELECT TRIGGER_NAME, EVENT_MANIPULATION, ACTION_TABLE FROM information_schema.TRIGGERS
+           WHERE TRIGGER_SCHEMA = 'ntt_ci_test';
+          SELECT version, description, success FROM ntt_ci_test.flyway_schema_history ORDER BY installed_rank;
+          SQL
