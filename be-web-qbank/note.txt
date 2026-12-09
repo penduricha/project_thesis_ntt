@@ -16,4 +16,6 @@ git apply --check fix-login-2fa.patch
 git apply fix-login-2fa.patch
 
 # Delete key session mobile
-redis-cli -p 6379 --user default -a 1234 -n 1 --scan --pattern "session_mobile:*" | xargs -r redis-cli -p 6379 --user default -a 1234 -n 1 UNLINK
+redis-cli -p 6379 --user default -a 1234 -n 1 --scan --pattern "session_mobile:*" | xargs -r -n 1000 redis-cli -p 6379 --user default -a 1234 -n 1 UNLINK
+
+redis-cli -p 6379 --user default -a 1234 -n 1 --scan --pattern "auth:*" | xargs -r -n 1000 redis-cli -p 6379 --user default -a 1234 -n 1 UNLINK
