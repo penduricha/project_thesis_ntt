@@ -17,6 +17,9 @@ chuỗi mà đọc code không thấy, và giữ nguyên tắc "một nguồn s�
   6. Mỗi bảng có @Table trong Java phải được CREATE đâu đó trong db/migration.
   7. Thứ tự FK: bảng cha phải được tạo trước bảng con (cùng file hoặc file trước).
   8. sql/ không còn chứa CREATE/ALTER TABLE — schema chỉ sống trong db/migration.
+  9. Mọi '--' phải là comment hợp lệ của server: theo sau là khoảng trắng hoặc hết dòng.
+     `--comment` (không có dấu cách) KHÔNG phải comment ở MariaDB -> lỗi 1064 lúc migrate.
+     Đây là lỗi thật đã xảy ra với V1 (ngày 2026-12-07, CI job db-migration bắt được).
 
 Dùng: python3 be-web-qbank/scripts/check-migrations.py      (exit 1 nếu có lỗi)
 """
@@ -41,7 +44,8 @@ BLOCK_END_RE = re.compile(r"(?i)\s*(IF|LOOP|CASE|WHILE)\b")
 
 
 def strip_comments(text: str) -> str:
-    """Bỏ -- comment và /* */ comment, giữ nguyên nội dung trong chuỗi đơn."""
+    """Bỏ comment theo ĐÚNG luật MariaDB: '--' chỉ mở comment khi theo sau là khoảng trắng
+    hoặc hết dòng. Checker phải nhìn giống server, nếu không nó sẽ tha cho lỗi 1064."""
     text = re.sub(r"/\*.*?\*/", " ", text, flags=re.S)
     lines = []
     for line in text.splitlines():
@@ -55,7 +59,8 @@ def strip_comments(text: str) -> str:
             elif ch == "'":
                 quote = True
                 out.append(ch)
-            elif ch == "-" and line[i:i + 2] == "--":
+            elif ch == "-" and line[i:i + 2] == "--" and (
+                    i + 2 == len(line) or line[i + 2] in " \t"):
                 break
             else:
                 out.append(ch)
@@ -107,6 +112,25 @@ def split_statements(text: str) -> list[str]:
     return [s.strip() for s in statements if s.strip()]
 
 
+def bad_comment_lines(raw: str) -> list[int]:
+    """Số dòng có '--' không phải comment hợp lệ (server cần khoảng trắng sau '--')."""
+    bad = []
+    for number, line in enumerate(raw.splitlines(), start=1):
+        i, quote = 0, False
+        while i < len(line):
+            ch = line[i]
+            if ch == "'":
+                quote = not quote
+            elif not quote and line[i:i + 2] == "--":
+                # '--' hợp lệ -> cả phần còn lại của dòng là comment, KHÔNG quét tiếp.
+                # (Nếu quét tiếp thì dòng phân cách "-- ----- -----" bị báo nhầm.)
+                if i + 2 < len(line) and line[i + 2] not in " \t":
+                    bad.append(number)
+                break
+            i += 1
+    return bad
+
+
 def table_name(statement: str) -> str | None:
     match = re.match(r"CREATE\s+TABLE\s+(?:IF\s+NOT\s+EXISTS\s+)?`?(\w+)`?", statement, re.I)
     return match.group(1) if match else None
@@ -145,6 +169,9 @@ def main() -> int:
             errors.append(f"{path.name}: version {version} không tăng dần (sau {last_version})")
         last_version = version
         raw = path.read_text(encoding="utf-8")
+        for line_number in bad_comment_lines(raw):
+            errors.append(f"{path.name}:{line_number}: '--' không phải comment hợp lệ "
+                          f"(MariaDB cần khoảng trắng sau '--') -> lỗi 1064 lúc migrate")
         for statement in split_statements(strip_comments(raw)):
             head = " ".join(statement.split())
             if CLIENT_COMMANDS.match(head):

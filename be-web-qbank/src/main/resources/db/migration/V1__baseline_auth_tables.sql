@@ -208,7 +208,7 @@ CREATE TABLE IF NOT EXISTS ntt_auth_audit_logs
 -- Trên database dựng MỚI thì mọi câu dưới đây là no-op (V1 đã tạo đúng state sau drift-fix).
 -- Trên database ĐÃ TỒN TẠI mà chưa từng chạy file 01 — hoặc chạy thiếu — chúng đưa schema về
 -- đúng state mà ứng dụng yêu cầu. Đây là lý do baseline không chỉ là "CREATE TABLE".
---event_type KHÔNG nằm ở đây: V9__auth_event_varchar.sql lo (giữ nguyên thứ tự lịch sử).
+-- event_type KHÔNG nằm ở đây: V9__auth_event_varchar.sql lo (giữ nguyên thứ tự lịch sử).
 -- ============================================================================================
 ALTER TABLE ntt_admins
     ADD COLUMN IF NOT EXISTS role ENUM ('ADMIN', 'LECTURER') NOT NULL DEFAULT 'ADMIN';
