@@ -1,6 +1,7 @@
 package com.example.be_web_qbank.security;
 
 import jakarta.servlet.ServletException;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.data.redis.RedisConnectionFailureException;
 import org.springframework.data.redis.core.StringRedisTemplate;
@@ -37,10 +38,19 @@ class MobileRequestSignatureFilterTest {
     private final ValueOperations<String, String> values = mock(ValueOperations.class);
     private final StringRedisTemplate redis = mock(StringRedisTemplate.class);
 
+    /**
+     * Stub mặc định đặt ở BeforeEach, KHÔNG đặt trong filter(...): nếu đặt trong filter thì
+     * gọi filter(true) ở cuối test sẽ ghi đè lại stub riêng của test (replay/Redis lỗi)
+     * và test trở nên vô nghĩa — đúng cái bẫy mà phiên bản đầu tiên của file này gặp.
+     */
+    @BeforeEach
     @SuppressWarnings("unchecked")
-    private MobileRequestSignatureFilter filter(boolean enabled) {
+    void stubFreshNonce() {
         when(redis.opsForValue()).thenReturn(values);
         when(values.setIfAbsent(anyString(), anyString(), any(Duration.class))).thenReturn(true);
+    }
+
+    private MobileRequestSignatureFilter filter(boolean enabled) {
         return new MobileRequestSignatureFilter(enabled, SECRET, 120, 1024 * 1024, "/mobile/", redis);
     }
 

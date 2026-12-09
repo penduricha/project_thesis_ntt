@@ -63,7 +63,11 @@ public class SecurityConfig {
             AdminTokenService adminTokenService,
             AdminRepository adminRepository,
             AuthenticationRateLimiter authenticationRateLimiter,
-            org.springframework.data.redis.core.StringRedisTemplate stringRedisTemplate) throws Exception {
+            // ObjectProvider chứ không phải bean bắt buộc: @WebMvcTest chỉ nạp SecurityConfig nên
+            // slice đó không có StringRedisTemplate. Filter mặc định tắt, null là bình thường;
+            // bật signing mà thiếu Redis thì filter tự fail-closed (503).
+            org.springframework.beans.factory.ObjectProvider<
+                    org.springframework.data.redis.core.StringRedisTemplate> stringRedisTemplate) throws Exception {
         http
                 .cors(Customizer.withDefaults())
                 // CSRF TẮT vì API dùng xác thực stateless Bearer JWT (không có session cookie).
@@ -138,7 +142,7 @@ public class SecurityConfig {
                 // một request đã bị loại.
                 .addFilterBefore(new MobileRequestSignatureFilter(mobileSignatureEnabled, mobileSignatureSecret,
                         mobileSignatureSkewSeconds, mobileSignatureMaxBodyBytes, mobileSignaturePrefix,
-                        stringRedisTemplate), JwtAuthenticationFilter.class)
+                        stringRedisTemplate.getIfAvailable()), JwtAuthenticationFilter.class)
                 .addFilterAfter(new QbankRequestLimitFilter(authenticationRateLimiter), JwtAuthenticationFilter.class);
 
         return http.build();

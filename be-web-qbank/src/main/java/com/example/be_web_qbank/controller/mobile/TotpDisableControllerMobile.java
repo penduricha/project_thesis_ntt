@@ -2,7 +2,7 @@ package com.example.be_web_qbank.controller.mobile;
 
 import com.example.be_web_qbank.security.jwt.user.AdminJwtTokenProvider;
 import com.example.be_web_qbank.security.AuthSessionStore;
-import com.example.be_web_qbank.service.redis.impl.AdminTokenServiceImpl;
+import com.example.be_web_qbank.service.redis.AdminTokenService;
 import com.example.be_web_qbank.service.redis.impl.EnrollmentServiceImpl.AdminNotFoundException;
 import com.example.be_web_qbank.service.redis.impl.TotpDisableServiceImpl;
 import com.example.be_web_qbank.service.redis.impl.TotpDisableServiceImpl.DisableLockedException;
@@ -29,11 +29,11 @@ public class TotpDisableControllerMobile {
 
     private final TotpDisableServiceImpl disableService;
     private final AdminJwtTokenProvider adminJwtTokenProvider;
-    private final AdminTokenServiceImpl adminTokenService;
+    private final AdminTokenService adminTokenService;
 
     public TotpDisableControllerMobile(TotpDisableServiceImpl disableService,
                                        AdminJwtTokenProvider adminJwtTokenProvider,
-                                       AdminTokenServiceImpl adminTokenService) {
+                                       AdminTokenService adminTokenService) {
         this.disableService = disableService;
         this.adminJwtTokenProvider = adminJwtTokenProvider;
         this.adminTokenService = adminTokenService;

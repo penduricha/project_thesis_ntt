@@ -118,6 +118,12 @@ public final class MobileRequestSignatureFilter extends OncePerRequestFilter {
 
         // Claim nonce TRƯỚC khi so khoá: một nonce chỉ được dùng một lần, kể cả khi
         // attacker thử hai lần liên tiếp với cùng bộ chữ ký hợp lệ.
+        if (redis == null) {
+            // Bật signing mà không có Redis (slice test / cấu hình thiếu): thà còn hơn mất.
+            reject(response, HttpStatus.SERVICE_UNAVAILABLE, "SIGNATURE_STORE_UNAVAILABLE",
+                    "Redis anti-replay chưa được cấu hình.");
+            return;
+        }
         try {
             Boolean fresh = redis.opsForValue().setIfAbsent(
                     "auth:nonce:" + nonce, "1", Duration.ofSeconds(Math.max(60L, 2L * skewSeconds)));
@@ -187,7 +193,9 @@ public final class MobileRequestSignatureFilter extends OncePerRequestFilter {
             throws IOException {
         // Response giống các endpoint mobile: client đọc body['code'] và body['message'].
         response.setStatus(status.value());
-        response.setContentType(HttpHeaders.CONTENT_TYPE);
+        // HttpHeaders.CONTENT_TYPE là TÊN header, không phải giá trị MIME — đặt nhầm ở đây
+        // sẽ khiến client không parse được JSON.
+        response.setContentType("application/json");
         response.setCharacterEncoding(StandardCharsets.UTF_8.name());
         if (status == HttpStatus.TOO_MANY_REQUESTS) {
             response.setHeader(HttpHeaders.RETRY_AFTER, "1");
