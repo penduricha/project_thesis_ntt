@@ -22,7 +22,10 @@ import java.util.Objects;
 //@ToString
 @NoArgsConstructor
 @AllArgsConstructor
-@Table(name = "ntt_web_sessions")
+@Table(name = "ntt_web_sessions", indexes = {
+        // ix_session_admin_status = tên trong V1__baseline_auth_tables.sql (drift-fix 1.6):
+        // màn "phiên đang hoạt động của admin" lọc theo admin + status rồi sắp theo expires_at.
+        @Index(name = "ix_session_admin_status", columnList = "admin_id, status, expires_at")})
 public class WebSession implements Serializable {
 
     @Serial

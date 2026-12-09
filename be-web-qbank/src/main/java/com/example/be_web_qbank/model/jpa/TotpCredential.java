@@ -16,7 +16,10 @@ import java.util.Objects;
 //@ToString
 @NoArgsConstructor
 @AllArgsConstructor
-@Table(name = "ntt_totp_credentials")
+@Table(name = "ntt_totp_credentials", indexes = {
+        // ix_totp_admin_confirmed = tên trong V1__baseline_auth_tables.sql (drift-fix 1.3):
+        // login TOTP tra "khóa đã confirmed của admin này" trên mỗi lần đăng nhập.
+        @Index(name = "ix_totp_admin_confirmed", columnList = "admin_id, confirmed, confirmed_at")})
 public class TotpCredential implements Serializable {
 
     @Serial

@@ -23,8 +23,12 @@ import java.util.Objects;
 //@ToString
 @NoArgsConstructor
 @AllArgsConstructor
+// ix_audit_* = tên thật trong V1__baseline_auth_tables.sql (gộp từ 2026-11-19-01-auth-drift-fix).
+// Trước đây entity khai idx_audit_admin_time -> trùng nghĩa với ix_audit_admin_time, chạy
+// ddl-auto=update là sinh thêm index thứ hai trên đúng một cặp cột.
 @Table(name = "ntt_auth_audit_logs", indexes = {
-        @Index(name = "idx_audit_admin_time", columnList = "admin_id, created_at")
+        @Index(name = "ix_audit_admin_time", columnList = "admin_id, created_at"),
+        @Index(name = "ix_audit_event_time", columnList = "event_type, created_at")
 })
 public class AuthAuditLog implements Serializable {
 
