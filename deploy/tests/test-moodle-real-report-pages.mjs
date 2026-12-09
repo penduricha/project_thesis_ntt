@@ -1,5 +1,6 @@
 // Disposable Compose Moodle: real custom reports and preferences pages.
 import assert from 'node:assert/strict';
+import {loginInto} from './moodle_login.mjs';
 for (const key of ['PLAYWRIGHT_MODULE','CHROMIUM_PATH']) if (!process.env[key]) throw new Error(`Set ${key}`);
 const {chromium}=await import(process.env.PLAYWRIGHT_MODULE);
 const browser=await chromium.launch({headless:true,executablePath:process.env.CHROMIUM_PATH,args:['--no-sandbox']});
@@ -7,13 +8,7 @@ let step='login';
 try {
  const page=await browser.newPage({viewport:{width:1440,height:900}});
  const url='http://moodle.local:8001/reportbuilder/index.php';
- await page.goto(url);
- for(let i=0;i<2 && page.url().includes('/login/');i++) {
-    await page.locator('input[name=username]').fill('admin');await page.locator('input[name=password]').fill('Ci-only-Admin123!');
-    await Promise.all([page.waitForNavigation({waitUntil:'domcontentloaded'}),page.locator('#loginbtn').click()]);
-    if(page.url().includes('/login/')&&i===0) await page.goto(url);
- }
- if(page.url().includes('/login/')) throw new Error('CI admin login failed');
+ await loginInto(page, url);  // chờ điều kiện thật, không đua waitForNavigation
  await page.goto(url);step='reportbuilder';
  assert.equal(await page.locator('body').getAttribute('id'),'page-admin-reportbuilder-index');
  const transparent=/^rgba\(\d+, \d+, \d+, 0\)$/;
