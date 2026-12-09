@@ -12,6 +12,68 @@ chỉ ghi "đã sửa X".
 
 ---
 
+## [Chưa phát hành] — 2026-12-07
+
+### be-web-qbank: schema chuyển từ "Hibernate tự sinh" sang migration Flyway có version
+
+#### Vấn đề
+
+13 file trong `be-web-qbank/sql/` là migration chạy tay. Hệ quả đã xảy ra thật:
+
+* `spring.jpa.hibernate.ddl-auto=update` tạo ra **7 bảng xác thực mà repo không có DDL**
+  (`ntt_admins`, `ntt_courses`, `ntt_web_sessions`, `ntt_mobile_devices`,
+  `ntt_totp_credentials`, `ntt_backup_codes`, `ntt_auth_audit_logs`). Vì không có
+  `CREATE TABLE`, không ai dựng lại được database từ đầu; mọi lệch lạc phải sửa bằng
+  `2026-11-19-01-auth-drift-fix.sql` chạy tay, và CI không thể chạy integration test với DB thật.
+* Thứ tự chạy **không** theo tên file (`2026-11-14-*` phải chạy sau `2026-11-19-01*`), tri thức
+  đó chỉ nằm trong đầu người viết → dễ dựng sai schema.
+* Có migration **không idempotent**: `2026-11-23-totp-confirm-receipts.sql`,
+  `2026-11-23-totp-enrollment-fences.sql` (`CREATE TABLE` không điều kiện) và
+  `2026-12-01-ai-claim-fencing.sql` (`ADD COLUMN` không điều kiện) — DBA đã áp tay rồi thì
+  chạy lại là fail, dù README cũ khẳng định "chạy lại nhiều lần không hỏng".
+* `check-orm-mapping.py` chỉ quét `model/jpa/{qbank,ai,moodle,eval}` → 7 bảng auth + 3 bảng chat
+  nằm ngoài mọi kiểm tra tự động.
+
+#### Cách xử lý
+
+* `src/main/resources/db/migration/V1__…V12__…`: 12 migration, đúng thứ tự áp dụng thật.
+  `V1__baseline_auth_tables.sql` là file **mới viết**, dựng 7 bảng auth theo entity + trạng thái
+  sau drift-fix, kèm phần "tự vá" (`ADD COLUMN/INDEX IF NOT EXISTS`) hấp thụ toàn bộ
+  `2026-11-19-01-auth-drift-fix.sql`.
+* Bỏ `DELIMITER $$` quanh 2 `CREATE TRIGGER` trong `V3`: đó là lệnh của client mariadb, Flyway
+  từ chối; Flyway tự nhận diện thân `BEGIN..END`.
+* `2026-11-19-04-grants.sql` → `sql/ops/grants.sql`, `2026-11-23-qbank-seed-500-cau.sql` →
+  `sql/seed/`. Cả hai **không** phải migration: GRANT/CREATE USER cần quyền mà tài khoản ứng dụng
+  cố ý không có; seed là dữ liệu demo.
+* `build.gradle.kts`: thêm `flyway-core` + `flyway-mysql` (Flyway 10 tách MySQL/MariaDB khỏi core,
+  thiếu module thứ hai là "Unsupported Database: MariaDB"). Version do Spring Boot 3.3.5 BOM quản lý.
+* `application.yaml`: `spring.flyway.*` với `FLYWAY_ENABLED` **mặc định false** — tài khoản app
+  production không có DDL (xem `sql/ops/grants.sql`), bật auto-migrate sẽ làm ứng dụng không boot.
+* CI mới: workflow `Database migration (MariaDB)` khởi động `mariadb:11.4` (đúng bản trong
+  `deploy/docker-compose.yml`), chạy `SchemaMigrationFromEmptyTest` (Flyway API) trên database
+  trống, migrate lần 2 phải no-op, rồi kiểm 29 bảng + 2 trigger + enum + `account_status DEFAULT
+  ACTIVE` qua `information_schema`. Kèm bằng chứng in ra log.
+* `scripts/check-migrations.py` mới, chạy trong `Non-PHP checks`: chặn DELIMITER/USE/SOURCE,
+  chặn GRANT/CREATE USER/DROP TABLE, buộc `IF NOT EXISTS`, buộc FK đúng thứ tự, buộc mọi `@Table`
+  phải có CREATE, và buộc `sql/` không còn DDL (một nguồn sự thật).
+* `scripts/check-orm-mapping.py`: đọc `db/migration/` thay cho `sql/`, suy tên cột khi entity
+  không khai `name=` (Hibernate dùng camelCase→snake_case), đọc cột khoá ghép từ `@EmbeddedId`.
+  Số entity được kiểm: **14 → 25**.
+* Entity: đặt lại tên `@Index` cho khớp DDL baseline (`idx_audit_admin_time` →
+  `ix_audit_admin_time`, `Course.idx_course_id` (index thừa trên cột PK) → `ix_course_faculty_major`),
+  thêm `@Index` cho `WebSession`/`MobileDevice`/`TotpCredential`/`BackupCode`. Nếu không,
+  `ddl-auto=update` sẽ tạo index trùng nghĩa với tên khác.
+
+#### Giới hạn của bằng chứng
+
+* V1 được **suy ra từ entity**, không trích từ database thật. Trước khi tin database dựng mới,
+  phải so `mysqldump --no-data` của staging với V1 (đã ghi trong `sql/README.md`).
+* Test CI không boot Spring → chưa chứng minh Hibernate `validate` chấp nhận schema, và không
+  chạy bằng tài khoản hạn chế quyền.
+* CI local không có JDK/MariaDB: toàn bộ phần trên chỉ đáng tin khi workflow mới chạy xanh.
+
+---
+
 ## [Chưa phát hành] — 2026-11-23
 
 ### QBank Console (Vue 3): nút xoá đỏ, `===` toàn bộ, trang 404

@@ -32,7 +32,11 @@ jobs:
       # Uses disposable Redis and production Lua text; not a Spring integration test.
       - run: python3 be-web-qbank/scripts/check-web-session-rollout.py
       # Static JPA entity <-> SQL DDL schema parity check (no JDK/MariaDB needed).
+      # Kể từ 2026-12-07 DDL nằm ở src/main/resources/db/migration, không còn ở sql/.
       - run: python3 be-web-qbank/scripts/check-orm-mapping.py
+      # Chuỗi migration phải idempotent, không có DELIMITER/GRANT, phủ đủ bảng của entity.
+      # Bằng chứng "chạy được thật" nằm ở workflow db-migration.yml (mariadb:11.4).
+      - run: python3 be-web-qbank/scripts/check-migrations.py
       - run: npm ci --no-fund && npm audit --audit-level=high && node tools/check-network-config.mjs && npm run check:syntax && npm run test:login && npm run test:course-import && npm run test:vue-security && npm run test:icon-security && npm run test:session-store-experimental && npm run test:enrollment-security && npm run build
         working-directory: qbank-console-vue3
       # Real browser and built SPA, but mock HTTP and candidate header, not deployed staging/TLS.
