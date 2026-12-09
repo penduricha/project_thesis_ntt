@@ -3,6 +3,7 @@
 import assert from 'node:assert/strict';
 import {createServer} from 'node:http';
 import {createRequire} from 'node:module';
+import {MEDIA_STUBS} from './scss_prelude.mjs';
 import {readFile} from 'node:fs/promises';
 import {resolve} from 'node:path';
 for (const key of ['PLAYWRIGHT_MODULE', 'CHROMIUM_PATH', 'SASS_MODULE']) if (!process.env[key]) throw new Error(`Set ${key}`);
@@ -12,7 +13,10 @@ const root = resolve('php_moodle_503/moodle-latest-503/moodle');
 const dev = process.env.MOODLE_JS_DEV === '1';
 const boost = await readFile(`${root}/public/theme/boost/style/moodle.css`, 'utf8');
 const scss = await readFile(`${root}/public/theme/ntt/scss/ntt/_grader.scss`, 'utf8');
-const css = sass.compileString(`$prefix: bs-;\n${scss}`).css;
+// _grader.scss @include ntt-nav-pill-active() — mixin nằm ở _mixins.scss (post.scss nạp nó đầu tiên,
+// fixture phải làm giống vậy thì mới biên dịch được như bản Moodle thật).
+const mixins = await readFile(`${root}/public/theme/ntt/scss/ntt/_mixins.scss`, 'utf8');
+const css = sass.compileString(`$prefix: bs-;\n${MEDIA_STUBS}\n${mixins}\n${scss}`, {logger: {warn() {}}}).css;
 const files = {
     '/react.js': 'lib/bundles/react/react.js',
     '/jsx.js': dev ? 'lib/bundles/react/jsx-dev-runtime.js' : 'lib/bundles/react/jsx-runtime.js',

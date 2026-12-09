@@ -3,6 +3,7 @@
 import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
 import {createRequire} from 'node:module';
+import {MEDIA_STUBS} from './scss_prelude.mjs';
 
 for (const key of ['PLAYWRIGHT_MODULE', 'CHROMIUM_PATH', 'SASS_MODULE', 'PNGJS_MODULE']) {
     if (!process.env[key]) throw new Error(`Set ${key} to run this test`);
@@ -14,7 +15,7 @@ const {chromium} = await import(process.env.PLAYWRIGHT_MODULE);
 const base = 'php_moodle_503/moodle-latest-503/moodle/public/theme';
 const boost = await readFile(`${base}/boost/style/moodle.css`, 'utf8');
 const quizScss = await readFile(`${base}/ntt/scss/ntt/_quiz.scss`, 'utf8');
-const quizCss = sass.compileString(`$prefix: bs-; $border-radius-sm: 6px; $ntt-radius: 8px; $ntt-radius-card: 12px;\n${quizScss}`).css;
+const quizCss = sass.compileString(`$prefix: bs-; $border-radius-sm: 6px; $ntt-radius: 8px; $ntt-radius-card: 12px;\n${MEDIA_STUBS}\n${quizScss}`, {logger: {warn() {}}}).css;
 const browser = await chromium.launch({headless: true, executablePath: process.env.CHROMIUM_PATH, args: ['--no-sandbox']});
 const sample = (buffer, x, y) => {
     const image = PNG.sync.read(buffer);

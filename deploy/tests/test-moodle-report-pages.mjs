@@ -2,6 +2,7 @@
 // asserted alongside light/dark, mobile/desktop and RTL; real Moodle is in CI.
 import assert from 'node:assert/strict';
 import {createRequire} from 'node:module';
+import {MEDIA_STUBS} from './scss_prelude.mjs';
 import {readFile} from 'node:fs/promises';
 for (const key of ['PLAYWRIGHT_MODULE','CHROMIUM_PATH','SASS_MODULE']) if (!process.env[key]) throw new Error(`Set ${key}`);
 const {chromium} = await import(process.env.PLAYWRIGHT_MODULE);
@@ -12,7 +13,8 @@ const [boost, original, grader, pages] = await Promise.all([
     read('theme/boost/style/moodle.css'),read('grade/report/grader/styles.css'),
     read('theme/ntt/scss/ntt/_grader.scss'),read('theme/ntt/scss/ntt/_report-pages.scss'),
 ]);
-const css=sass.compileString(`$prefix:bs-;\n${grader}\n${pages}`).css;
+const mixins=await readFile(`${root}/theme/ntt/scss/ntt/_mixins.scss`, 'utf8');
+const css=sass.compileString(`$prefix:bs-;\n${MEDIA_STUBS}\n${mixins}\n${grader}\n${pages}`, {logger: {warn() {}}}).css;
 const html=`<!doctype html><html><head><meta name="viewport" content="width=device-width"><style>${boost}</style><style>${original}</style><style>
 :root{--ntt-border:#ccd3dd;--ntt-border-strong:#888;--ntt-panel-surface:#fff;--ntt-text:#222;--ntt-text-muted:#555;--ntt-primary:#00549f;--ntt-on-primary-soft:#00549f}
 [data-bs-theme=dark]{--ntt-panel-surface:#212529;--ntt-text:#fff;--ntt-border:#888;--ntt-border-strong:#aaa;--ntt-on-primary-soft:#afdbff}

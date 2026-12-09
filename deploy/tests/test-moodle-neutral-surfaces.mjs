@@ -3,6 +3,7 @@
 import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
 import {createRequire} from 'node:module';
+import {MEDIA_STUBS} from './scss_prelude.mjs';
 for (const key of ['PLAYWRIGHT_MODULE','CHROMIUM_PATH','SASS_MODULE']) if (!process.env[key]) throw new Error(`Set ${key}`);
 const sass = createRequire(import.meta.url)(process.env.SASS_MODULE);
 const {chromium} = await import(process.env.PLAYWRIGHT_MODULE);
@@ -17,6 +18,7 @@ const [boost, quizOriginal, question, quiz, course, profile, surfaces, tables, c
 ]);
 const css = sass.compileString(`$prefix: bs-; $border-radius-sm: 6px; $border-radius-pill: 999px; $ntt-radius: 8px; $ntt-radius-card: 12px; $ntt-shadow-card: none;
 @mixin ntt-badge($bg,$border,$color) {background-color:$bg !important; border-color:$border !important; color:$color !important;}
+${MEDIA_STUBS}
 ${tables}\n${cards}\n${question}\n${quiz}\n${course}\n${profile}\n${surfaces}`).css;
 const tokens = `:root {--ntt-panel-surface:#fff;--ntt-surface:#fff;--ntt-surface-hover:#eee;--ntt-tile:#fff;--ntt-border:#c9c9c9;--ntt-border-strong:#888;--ntt-text:#222;--ntt-text-muted:#666;--ntt-primary:#004b87;--ntt-on-primary-soft:#004b87;--ntt-primary-soft:#e8f1fa;--ntt-success-soft:#dcf6e4;--ntt-success-border:#70b687;--ntt-success:#166534;--ntt-danger-soft:#fadee0;--ntt-danger-border:#c88;--ntt-danger:#a51818;--ntt-warning-soft:#ffeab0;--ntt-warning-tint:#fff8e1;--ntt-warning-border:#ddc;--ntt-warning-text:#764500}
 [data-bs-theme=dark]{--ntt-panel-surface:#212529;--ntt-surface:#212529;--ntt-surface-hover:#343a40;--ntt-tile:#212529;--ntt-border:#777;--ntt-text:#eee;--ntt-text-muted:#aaa;--ntt-on-primary-soft:#a6cdf0;--ntt-success-soft:#254033;--ntt-danger-soft:#493032;}`;
@@ -84,6 +86,7 @@ try {
     // suốt như trang hồ sơ, thẻ và ô nhập trắng, ô bị khóa vẫn xám (trạng thái),
     // thông báo vẫn giữ kiểu Moodle; sáng/tối, 390/1440px, LTR/RTL.
     const baseCss = sass.compileString(`$prefix: bs-; $border-radius-sm: 6px; $border-radius-pill: 999px; $ntt-radius: 8px; $ntt-radius-card: 12px; $ntt-shadow-card: none; $navbar-height: 60px; $line-height-base: 1.5;
+${MEDIA_STUBS}
 ${base}
 ${cards}
 ${forms}`).css;
