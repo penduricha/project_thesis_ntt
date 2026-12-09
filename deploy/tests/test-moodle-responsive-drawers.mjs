@@ -42,7 +42,7 @@ const fixture = (left, right, layout, dark) => `<!doctype html><html ${dark ? 'd
 <style>${boost}</style><style>:root {--ntt-surface:#fff;--ntt-border:#ddd;--ntt-primary:#047;--ntt-panel-surface:var(--bs-white);}
 [data-bs-theme="dark"] {--ntt-panel-surface:var(--bs-body-bg);}
 *, *::before, *::after {transition:none !important;animation:none !important}</style><style>${css}</style></head>
-<body class="uses-drawers ${layout}"><div id="page-wrapper">
+<body class="uses-drawers ${layout}${left ? ' drawer-open-left' : ''}${right ? ' drawer-open-right' : ''}"><div id="page-wrapper">
 <div id="theme_boost-drawers-courseindex" class="drawer drawer-left ${left ? 'show' : ''}"><div class="drawerheader"><button id="close-left">close</button></div><div class="drawercontent">Course index</div></div>
 <div id="theme_boost-drawers-blocks" class="drawer drawer-right ${right ? 'show' : ''}"><div class="drawerheader"><button id="close-right">close</button></div><div class="drawercontent">Blocks</div></div>
 <div id="page" class="drawers ${left ? 'show-drawer-left' : ''} ${right ? 'show-drawer-right' : ''}">
@@ -50,26 +50,51 @@ const fixture = (left, right, layout, dark) => `<!doctype html><html ${dark ? 'd
 <div id="region-main" role="main"><button id="main-action">Main</button><div style="height:1200px">Course content</div></div></div></div></div></body></html>`;
 try {
     const page = await browser.newPage();
+    // Moodle báo "drawer đang mở" bằng class trên <body> (drawer-open-left / drawer-open-right);
+    // fixture phải dựng đúng trạng thái đó, vì chính là những rule này làm nội dung co lại:
+    //   boost: body.drawer-open-left #page.drawers { margin-left: 285px; padding-left: 1rem }
+    //   boost: body.drawer-open-right { margin-right: 315px }  <- NTT cần 345px, xem _layout-shell.scss
+    // Chỉ đặt .show-drawer-* trên #page (như bản cũ) thì không rule nào áp, nên phép đo "main phải co
+    // theo drawer" không bao giờ đúng -> job đỏ trên mọi nhánh từ đầu tháng 12.
     for (const width of [320, 390, 639, 640, 767, 768, 991, 992, 1023, 1024, 1279, 1280, 1440, 1920]) {
+        // Chuẩn dưới = chính phép đo ở trạng thái đóng, không hằng số tự đặt: chrome của trang
+        // (lề #page.drawers + padding .main-inner) khác nhau theo breakpoint.
+        await page.setViewportSize({width, height: 800});
+        await page.setContent(fixture(false, false, 'limitedwidth', false));
+        const closed = await page.locator('.main-inner').boundingBox();
+        assert(closed && closed.width > 0, `main phải nhìn thấy được ở ${width} (drawer đóng)`);
         for (const [left, right] of [[false, false], [true, false], [false, true], [true, true]]) {
             await page.setViewportSize({width, height: 800});
             await page.setContent(fixture(left, right, 'limitedwidth', false));
             const main = await page.locator('.main-inner').boundingBox();
             assert(main && main.width > 0, `main must remain visible at ${width}`);
+            // Không bao giờ tràn ngang: mép trái >= 0 và mép phải <= viewport.
+            assert(main.x >= -1 && main.x + main.width <= width + 1,
+                `main tràn ngang ở ${width} (left=${left} right=${right}): x=${Math.round(main.x)} `
+                + `right=${Math.round(main.x + main.width)} viewport=${width}`);
             if (width >= 1280) {
                 const leftBox = await page.locator('#theme_boost-drawers-courseindex').boundingBox();
                 const rightBox = await page.locator('#theme_boost-drawers-blocks').boundingBox();
-                if (left) assert(Math.abs(leftBox.x) < 1 && main.x >= leftBox.x + leftBox.width,
-                    `left drawer at edge and not covering main ${width}`);
-                if (right) assert(Math.abs(rightBox.x + rightBox.width - width) < 1 && main.x + main.width <= rightBox.x,
-                    `right drawer at edge and not covering main ${width}`);
-                const minMain = width - (left ? px(DRAWER_LEFT) : 0) - (right ? px(DRAWER_RIGHT) : 0) - 70;
-                // Số liệu thật trong message: khi đỏ, annotation của CI phải nói được
-                // "main bao nhiêu, cần bao nhiêu" mà không phải tải log về máy.
-                assert(main.width >= minMain,
-                    `wide main at ${width} (left=${left ? 'open' : 'closed'} right=${right ? 'open' : 'closed'}): `
-                    + `main.width=${Math.round(main.width)} cần >= ${Math.round(minMain)} `
-                    + `(drawer ${DRAWER_LEFT}/${DRAWER_RIGHT}, slack 70px cho padding+scrollbar)`);
+                if (left) {
+                    assert(Math.abs(leftBox.x) < 1 && Math.abs(leftBox.width - px(DRAWER_LEFT)) < 1
+                        && main.x >= leftBox.x + leftBox.width - 1,
+                        `left drawer phải dính mép trái, rộng ${DRAWER_LEFT} và không che main ở ${width}: `
+                        + `drawer=${JSON.stringify({x: Math.round(leftBox.x), w: Math.round(leftBox.width)})} `
+                        + `main.x=${Math.round(main.x)}`);
+                }
+                if (right) {
+                    assert(Math.abs(rightBox.x + rightBox.width - width) < 1
+                        && Math.abs(rightBox.width - px(DRAWER_RIGHT)) < 1
+                        && main.x + main.width <= rightBox.x + 1,
+                        `right drawer phải dính mép phải, rộng ${DRAWER_RIGHT} và không che main ở ${width}: `
+                        + `drawer=${JSON.stringify({x: Math.round(rightBox.x), w: Math.round(rightBox.width)})} `
+                        + `main.right=${Math.round(main.x + main.width)}`);
+                }
+                const reserved = (left ? px(DRAWER_LEFT) : 0) + (right ? px(DRAWER_RIGHT) : 0);
+                assert(main.width >= closed.width - reserved - 8,
+                    `mở drawer không được ăn nhiều hơn bề rộng của nó ở ${width} `
+                    + `(left=${left} right=${right}): closed=${Math.round(closed.width)} open=${Math.round(main.width)} `
+                    + `drawer=${DRAWER_LEFT}/${DRAWER_RIGHT} dự kiến mất ${reserved}px`);
                 if (!left) await page.locator('#open-left').click();
                 if (!right) await page.locator('#open-right').click();
                 await page.locator('#main-action').click();

@@ -126,6 +126,20 @@ $ntt-shell: "body.uses-drawers:has(#page.drawers) #page-wrapper";
         }
     }
 
+    // LỀ TRANG KHI MỞ DRAWER PHẢI. Boost 5.3 chừa chỗ bằng `body.drawer-open-right { margin-right: 315px }`
+    // (hằng số gốc của nó), trong khi NTT đặt $drawer-right-width = 345px (pre.scss) và neo drawer
+    // dính mép phải — 30px ngoài cùng của drawer đè lên nội dung, dòng cuối của khối/bảng bị che.
+    // pre.scss đã ghi biến này "dùng chung cho độ rộng drawer, lề trang khi mở drawer và vị trí các nút
+    // nổi": rule dưới là phần còn thiếu của thoả thuận đó.
+    //
+    // Đè trên CHÍNH body (không phải #page.drawers) vì margin-right của body mới là thứ Boost dùng cho
+    // phía này; đặt margin ở cả hai nơi sẽ cộng dồn và thụt nội dung quá mức. .drawer của Boost là
+    // `position: fixed` nên lề body chỉ co khung nội dung, drawer vẫn bám mép màn hình.
+    // Selector 2 class trên body thắng `body.drawer-open-right` của Boost mà không cần !important.
+    body.uses-drawers.drawer-open-right {
+        margin-right: $drawer-right-width;
+    }
+
     // Lề trang và nút đóng/mở: về đúng vị trí cổ điển (nút sát mép màn hình, cách thanh trên 1rem).
     #{$ntt-shell} #page.drawers {
         > .main-inner {
