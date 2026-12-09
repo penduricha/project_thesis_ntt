@@ -121,6 +121,7 @@ class SchemaMigrationFromEmptyTest {
             assertTriggersSurvivedFlywayParser(c);
             assertBusinessDriftPoints(c);
             assertHistoryRows(c);
+            printSchemaEvidence(c);
         }
     }
 
@@ -169,7 +170,9 @@ class SchemaMigrationFromEmptyTest {
      */
     private void assertTriggersSurvivedFlywayParser(Connection c) throws Exception {
         try (PreparedStatement ps = c.prepareStatement(
-                "SELECT TRIGGER_NAME, EVENT_MANIPULATION, ACTION_TABLE "
+                // EVENT_OBJECT_TABLE là tên có ở CẢ MariaDB lẫn MySQL; ACTION_TABLE chỉ có
+                // ở MySQL và MariaDB báo "Unknown column 'ACTION_TABLE'" (run 6940b8295).
+                "SELECT TRIGGER_NAME, EVENT_MANIPULATION, EVENT_OBJECT_TABLE "
                         + "FROM information_schema.TRIGGERS "
                         + "WHERE TRIGGER_SCHEMA = DATABASE() "
                         + "AND TRIGGER_NAME IN (?, ?, ?)");
@@ -257,6 +260,40 @@ class SchemaMigrationFromEmptyTest {
         }
         assertFalse(countRows(c, "ntt_admins") > 0,
                 "schema mới phải trống — DataInitializer chỉ seed khi APP_SEED_ENABLED=true");
+    }
+
+    /**
+     * In tình trạng schema thật ra log để người đọc job thấy bằng chứng chứ không chỉ thấy
+     * "OK". Đây cũng là cách duy nhất job này để lại dấu vết khi assert fail sớm.
+     */
+    private void printSchemaEvidence(Connection c) throws Exception {
+        try (PreparedStatement ps = c.prepareStatement(
+                "SELECT TABLE_NAME FROM information_schema.TABLES "
+                        + "WHERE TABLE_SCHEMA = DATABASE() ORDER BY TABLE_NAME");
+             ResultSet rs = ps.executeQuery()) {
+            List<String> tables = new ArrayList<>();
+            while (rs.next()) {
+                tables.add(rs.getString(1));
+            }
+            System.out.println("[schema] " + tables.size() + " bảng: " + String.join(", ", tables));
+        }
+        try (PreparedStatement ps = c.prepareStatement(
+                "SELECT TRIGGER_NAME, EVENT_MANIPULATION, EVENT_OBJECT_TABLE "
+                        + "FROM information_schema.TRIGGERS WHERE TRIGGER_SCHEMA = DATABASE() "
+                        + "ORDER BY TRIGGER_NAME");
+             ResultSet rs = ps.executeQuery()) {
+            while (rs.next()) {
+                System.out.println("[trigger] " + rs.getString(1) + " " + rs.getString(2)
+                        + " on " + rs.getString(3));
+            }
+        }
+        try (PreparedStatement ps = c.prepareStatement(
+                "SELECT version, script FROM flyway_schema_history ORDER BY installed_rank");
+             ResultSet rs = ps.executeQuery()) {
+            while (rs.next()) {
+                System.out.println("[flyway] V" + rs.getString(1) + " " + rs.getString(2));
+            }
+        }
     }
 
     // ---------------------------------------------------------------- helpers
