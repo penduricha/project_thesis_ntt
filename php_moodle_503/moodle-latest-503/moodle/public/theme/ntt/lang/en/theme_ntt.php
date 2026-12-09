@@ -45,3 +45,11 @@ $string['grader_density'] = 'Compact rows';
 $string['privatefiles_expand'] = 'Expand file list';
 
 $string['grader_visible_students'] = 'Students on this page';
+$string['qbank_view'] = 'Question list view';
+$string['qbank_view_cards'] = 'Cards';
+$string['qbank_view_table'] = 'Table';
+$string['qbank_details'] = 'Details';
+$string['qbank_expand_all'] = 'Expand all';
+$string['qbank_collapse_all'] = 'Collapse all';
+$string['qbank_count'] = 'Questions on this page';
+$string['qbank_sort_by'] = 'Sort by';
