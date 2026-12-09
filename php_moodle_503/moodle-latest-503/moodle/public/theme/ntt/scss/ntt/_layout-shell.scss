@@ -139,7 +139,11 @@ $ntt-shell: "body.uses-drawers:has(#page.drawers) #page-wrapper";
     // (Boost guard rule bên trái bằng `body:not(.uses-drawers)`); đặt cả hai nơi sẽ cộng dồn lề.
     // Selector dùng $ntt-shell (chứa #page-wrapper) nên đặc hiệu hơn Boost, thắng không cần !important.
     #{$ntt-shell} #page.drawers.show-drawer-right {
-        margin-left: 0;
+        // CHỈ margin-right. copied-from-Boost cái `margin-left: 0` là lỗi của bản trước:
+        // rule này khớp cả khi drawer TRÁI đang mở, và vì nó đặc hiệu hơn
+        // `#page.drawers.show-drawer-left.show-drawer-right { margin-left: 285px }` của Boost nên
+        // đè luôn lề trái -> 1280 mở cả hai drawer đo được main.x=48 (drawer trái che 285px nội dung).
+        // Số liệu CI: L1R0 main.x=333 (lề trái OK) nhưng L1R1 main.x=48 (lề trái bị đè) -> bỏ 0.
         margin-right: $drawer-right-width;
     }
 
