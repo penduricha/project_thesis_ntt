@@ -27,6 +27,535 @@ table.question-bank-table {
     }
 }
 
+// ---- Danh sách câu hỏi dạng Card (trang ngân hàng câu hỏi) -------------------------------------------------------
+// Vì sao: bảng gốc có 14 cột và JS "resize cột" của Moodle ghi width inline lên từng <th> (tổng ~1850px) → bảng rộng
+// gấp đôi khung nội dung, cả trang bị cuộn ngang và cột cuối ("Last used") bị cắt.
+// Cách làm: giữ NGUYÊN <table> do Moodle dựng (chọn nhiều, đổi trạng thái, menu Edit, sắp xếp, phân trang, lọc, quản lý cột đều
+// là của Moodle) và chỉ đổi cách hiển thị: mỗi <tr> thành một Card.
+//   Hàng 1: chọn | loại câu hỏi | tên + nút "Chi tiết" | trạng thái | menu Edit
+//   Hàng 2: phiên bản, người tạo, lần dùng cuối, số lần dùng, bình luận (chip có nhãn)
+//   Hàng 3 (bấm "Chi tiết" hoặc bấm vào nền Card): các chỉ số thống kê + người sửa + cột lạ do plugin thêm.
+// Nhãn chip lấy từ tiêu đề cột (data-ntt-label do island React QuestionBankCards ghi lên <td>); không có JS thì Card
+// vẫn hiện đủ (chi tiết luôn mở, chip không nhãn). Chế độ "Bảng" (nút chuyển ở thanh công cụ) trả lại bảng gốc nhưng nằm gọn
+// trong khung và cuộn ngang bên trong khung, không kéo giãn cả trang.
+body#page-question-edit {
+    .questionbankwindow {
+        max-width: 100%;
+        min-width: 0;
+    }
+
+    // Chế độ Bảng: cuộn trong khung thay vì làm tràn cả trang.
+    .questionbankwindow.ntt-qtable #question_table {
+        max-width: 100%;
+        overflow-x: auto;
+    }
+
+    .ntt-qbank-host {
+        margin-inline-start: auto;
+    }
+
+    .ntt-qtools {
+        align-items: center;
+        display: inline-flex;
+        flex-wrap: wrap;
+        gap: .5rem .75rem;
+    }
+
+    .ntt-qcount {
+        color: var(--ntt-text-muted);
+        font-size: .8125rem;
+    }
+
+    // Nút chuyển Card | Bảng (segmented control).
+    .ntt-qseg {
+        border: 1px solid var(--ntt-border-strong);
+        border-radius: 999px;
+        display: inline-flex;
+        overflow: hidden;
+
+        button {
+            background: transparent;
+            border: 0;
+            color: var(--ntt-text);
+            font-size: .875rem;
+            padding: .3rem .85rem;
+
+            &[aria-pressed="true"] {
+                background-color: var(--ntt-primary-soft);
+                color: var(--ntt-on-primary-soft);
+                font-weight: 600;
+            }
+        }
+    }
+
+    .ntt-qexpand {
+        background: transparent;
+        border: 1px solid var(--ntt-border-strong);
+        border-radius: 999px;
+        color: var(--ntt-text);
+        font-size: .875rem;
+        padding: .3rem .85rem;
+    }
+
+    .ntt-qseg button:focus-visible,
+    .ntt-qexpand:focus-visible,
+    .ntt-qrow-toggle:focus-visible {
+        outline: 2px solid var(--ntt-primary);
+        outline-offset: 2px;
+    }
+
+    // Nút "Chi tiết" cạnh tên câu hỏi (chỉ có ở chế độ Card).
+    .ntt-qrow-slot {
+        flex: 0 0 auto;
+    }
+
+    .ntt-qrow-toggle {
+        align-items: center;
+        background: transparent;
+        border: 0;
+        border-radius: 999px;
+        color: var(--bs-link-color, var(--ntt-primary)); // theo màu liên kết của cả giao diện sáng và tối
+        display: inline-flex;
+        font-size: .8125rem;
+        gap: .25rem;
+        padding: .25rem .5rem;
+        white-space: nowrap;
+
+        &:hover {
+            background-color: var(--ntt-primary-soft);
+        }
+
+        &::after {
+            @include ntt-chevron(down, .75rem);
+
+            content: "";
+            display: inline-block;
+            height: .75rem;
+            transition: transform .15s ease;
+            width: .75rem;
+        }
+
+        &[aria-expanded="true"]::after {
+            transform: rotate(180deg);
+        }
+    }
+
+    // ----- Chế độ Card (mặc định; chỉ tắt khi người dùng chọn "Bảng") -----
+    .questionbankwindow:not(.ntt-qtable) {
+        table.question-bank-table {
+            background-color: transparent;
+            border: 0;
+            margin-bottom: 0;
+
+            &,
+            & > thead,
+            & > tbody {
+                display: block;
+                width: auto;
+            }
+
+            // Mọi ô: bỏ khung bảng/đệm/nền sọc của Bootstrap (padding .pe-3 và width inline của <th> là !important/inline).
+            & > thead > tr > th,
+            & > tbody > tr > td {
+                background-color: transparent;
+                border: 0;
+                box-shadow: none;
+                display: block;
+                padding: 0 !important; // stylelint-disable-line declaration-no-important
+                width: auto !important; // stylelint-disable-line declaration-no-important
+            }
+
+            // ---- Thanh sắp xếp (thead): "Sắp xếp theo: Question name / ID number · Created by · …" ----
+            & > thead > tr {
+                align-items: center;
+                background-color: var(--ntt-surface-hover);
+                border: 1px solid var(--ntt-border);
+                border-radius: $ntt-radius;
+                display: flex;
+                flex-wrap: wrap;
+                gap: .25rem 1rem;
+                margin-bottom: .75rem;
+                padding: .625rem 1rem;
+
+                &::before {
+                    color: var(--ntt-text-muted);
+                    content: attr(data-ntt-sortlabel);
+                    font-size: .8125rem;
+                    font-weight: 600;
+                    order: 2;
+                }
+
+                th.checkbox {
+                    order: 1;
+                }
+
+                th:not(.checkbox) {
+                    align-items: baseline;
+                    display: inline-flex;
+                    gap: .35rem;
+                    order: 3;
+
+                    &[data-ntt-prefix]::before {
+                        color: var(--ntt-text-muted);
+                        content: attr(data-ntt-prefix) ":";
+                        font-size: .8125rem;
+                    }
+                }
+
+                // Cột loại câu hỏi chỉ có chữ "T" và mũi tên: khó hiểu trên thanh này → dùng chế độ Bảng nếu cần sắp theo loại.
+                th.qtype {
+                    display: none;
+                }
+
+                th.checkbox .form-check,
+                th.checkbox .header-container,
+                .sorters {
+                    margin: 0;
+                    min-height: 0;
+                    padding: 0;
+                }
+
+                // Không thể sắp xếp (Status, Actions, Comments…) → không cần trong thanh này; thao tác Move/Remove/Resize cột
+                // chỉ có nghĩa với bảng nên chuyển sang chế độ "Bảng" để dùng.
+                th:not(.checkbox):not(:has(.sorters)) {
+                    display: none;
+                }
+
+                .handle-container,
+                .action-menu,
+                .help-icon,
+                .header-text:not(:has(input)) {
+                    display: none;
+                }
+
+                .sorters {
+                    color: var(--ntt-text-muted);
+                    font-size: .8125rem;
+                    white-space: nowrap;
+
+                    a {
+                        color: var(--ntt-text);
+                        font-weight: 600;
+                    }
+                }
+            }
+
+            // ---- Card ----
+            & > tbody {
+                display: grid;
+                gap: .625rem;
+            }
+
+            & > tbody > tr {
+                align-items: center;
+                background-color: var(--ntt-surface);
+                border: 1px solid var(--ntt-border);
+                border-radius: $ntt-radius;
+                display: flex;
+                flex-wrap: wrap;
+                gap: .5rem .875rem;
+                padding: .75rem 1rem;
+                position: relative;
+                transition: border-color .15s ease, background-color .15s ease;
+
+                // Ngắt dòng: hàng 1 | hàng 2 (chip) | hàng 3 (chi tiết).
+                &::after,
+                &::before {
+                    content: "";
+                    flex: 0 0 100%;
+                    height: 0;
+                }
+
+                &::after {
+                    border-top: 1px solid var(--ntt-border);
+                    order: 6;
+                }
+
+                &::before {
+                    order: 19;
+                }
+
+                &.r1 {
+                    background-color: var(--ntt-surface);
+                }
+
+                &:hover {
+                    background-color: var(--ntt-surface);
+                    border-color: var(--ntt-border-strong);
+                }
+
+                // Đang chọn (tích hộp kiểm).
+                &:has(input[type="checkbox"]:checked) {
+                    background-color: var(--ntt-primary-soft);
+                    border-color: var(--ntt-primary);
+                }
+
+                // Menu Edit đang mở phải nằm trên các Card bên dưới.
+                &:has(.dropdown-menu.show) {
+                    z-index: 3;
+                }
+
+            }
+
+            // ---- Hàng nội dung câu hỏi ("Show question text"): <tr><td class="questiontext" colspan> ngay dưới Card của câu hỏi ----
+            // Dính liền Card phía trên thành một khối (bo góc, viền, nền chọn/hover khớp nhau), luôn hiện kể cả khi thu gọn.
+            & > tbody > tr:has(+ tr > td.questiontext) {
+                border-bottom-left-radius: 0;
+                border-bottom-right-radius: 0;
+            }
+
+            & > tbody > tr:has(> td.questiontext) {
+                border-top: 0;
+                border-top-left-radius: 0;
+                border-top-right-radius: 0;
+                cursor: default;
+                display: block;
+                margin-top: -.625rem;
+                padding: .625rem 1rem .875rem;
+
+                &::before,
+                &::after {
+                    display: none;
+                }
+            }
+
+            & > tbody > tr:has(input[type="checkbox"]:checked) + tr:has(> td.questiontext) {
+                background-color: var(--ntt-primary-soft);
+                border-color: var(--ntt-primary);
+            }
+
+            & > tbody > tr > td.questiontext {
+                color: var(--ntt-text-muted);
+                font-size: .875rem;
+                line-height: 1.5;
+                order: 0;
+
+                p:last-child {
+                    margin-bottom: 0;
+                }
+            }
+
+            // ---- Hàng 1 ----
+            & > tbody > tr > td {
+                // Mặc định (cột lạ do plugin thêm) → xuống phần chi tiết.
+                order: 25;
+            }
+
+            & > tbody > tr > td.checkbox {
+                flex: 0 0 auto;
+                order: 1;
+            }
+
+            & > tbody > tr > td.qtype {
+                align-items: center;
+                background-color: var(--ntt-tile);
+                border-radius: $ntt-radius;
+                display: flex;
+                flex: 0 0 auto;
+                height: 2.25rem;
+                justify-content: center;
+                order: 2;
+                width: 2.25rem !important; // stylelint-disable-line declaration-no-important
+            }
+
+            & > tbody > tr > td.qnameidnumbertags {
+                align-items: center;
+                display: flex;
+                flex: 1 1 14rem;
+                gap: .5rem;
+                min-width: 0;
+                order: 3;
+
+                & > div {
+                    flex: 1 1 auto;
+                    min-width: 0;
+                }
+
+                a {
+                    font-weight: 600;
+                }
+            }
+
+            & > tbody > tr > td.questionstatus {
+                flex: 0 0 auto;
+                order: 4;
+
+                select {
+                    font-size: .875rem;
+                    margin: 0 !important; // stylelint-disable-line declaration-no-important
+                    min-width: 6.5rem;
+                    padding-block: .25rem;
+                    width: auto;
+
+                    &:has(option[value="ready"]:checked) {
+                        background-color: var(--ntt-success-soft);
+                        border-color: var(--ntt-success-border);
+                    }
+
+                    &:has(option[value="draft"]:checked) {
+                        background-color: var(--ntt-warning-tint);
+                        border-color: var(--ntt-warning-border);
+                    }
+                }
+            }
+
+            & > tbody > tr > td.editmenu {
+                flex: 0 0 auto;
+                order: 5;
+
+                .dropdown-toggle {
+                    align-items: center;
+                    background-color: var(--ntt-surface);
+                    border: 1px solid var(--ntt-border-strong);
+                    border-radius: $ntt-radius;
+                    color: var(--ntt-text);
+                    display: inline-flex;
+                    font-size: .875rem;
+                    font-weight: 600;
+                    gap: .35rem;
+                    line-height: 1.5;
+                    padding: .25rem .75rem;
+
+                    .caret {
+                        margin: 0;
+                        position: static;
+                        vertical-align: middle;
+                    }
+                }
+            }
+
+            // ---- Hàng 2: chip có nhãn ----
+            & > tbody > tr > td.questionversionnumber,
+            & > tbody > tr > td.creatorname,
+            & > tbody > tr > td.questionlastused,
+            & > tbody > tr > td.questionusage,
+            & > tbody > tr > td.commentcount {
+                align-items: baseline;
+                color: var(--ntt-text);
+                display: inline-flex;
+                flex: 0 0 auto;
+                font-size: .8125rem;
+                gap: .35rem;
+
+                &[data-ntt-label]::before {
+                    color: var(--ntt-text-muted);
+                    content: attr(data-ntt-label);
+                }
+
+                br {
+                    display: none;
+                }
+
+                .date {
+                    font-size: inherit;
+                }
+            }
+
+            // Ngày kèm người tạo: "Created by Admin User · 5 December 2026".
+            & > tbody > tr > td.creatorname .date::before,
+            & > tbody > tr > td.modifiername .date::before {
+                content: "· ";
+            }
+
+            & > tbody > tr > td.questionversionnumber {
+                order: 7;
+            }
+
+            & > tbody > tr > td.creatorname {
+                order: 8;
+            }
+
+            & > tbody > tr > td.questionlastused {
+                order: 9;
+            }
+
+            & > tbody > tr > td.questionusage {
+                order: 10;
+            }
+
+            & > tbody > tr > td.commentcount {
+                order: 11;
+            }
+
+            // ---- Hàng 3: chi tiết (ô thống kê) ----
+            & > tbody > tr > td.discrimination_index,
+            & > tbody > tr > td.facility_index,
+            & > tbody > tr > td.discriminative_efficiency,
+            & > tbody > tr > td.modifiername,
+            & > tbody > tr > td:not(
+                .checkbox, .qtype, .qnameidnumbertags, .editmenu, .questionstatus, .questionversionnumber, .creatorname,
+                .questionlastused, .questionusage, .commentcount, .questiontext
+            ) {
+                align-self: stretch;
+                background-color: var(--ntt-tile);
+                border: 1px solid var(--ntt-border);
+                border-radius: $ntt-radius;
+                flex: 1 1 10rem;
+                font-size: .875rem;
+                min-width: 0;
+                padding: .5rem .75rem !important; // stylelint-disable-line declaration-no-important
+
+                &[data-ntt-label]::before {
+                    color: var(--ntt-text-muted);
+                    content: attr(data-ntt-label);
+                    display: block;
+                    font-size: .75rem;
+                    font-weight: 600;
+                    margin-bottom: .125rem;
+                }
+
+                br {
+                    display: none;
+                }
+            }
+
+            & > tbody > tr > td.discrimination_index {
+                order: 20;
+            }
+
+            & > tbody > tr > td.facility_index {
+                order: 21;
+            }
+
+            & > tbody > tr > td.discriminative_efficiency {
+                order: 22;
+            }
+
+            & > tbody > tr > td.modifiername {
+                order: 23;
+            }
+        }
+
+        // Có JS: bấm vào nền Card để mở/đóng chi tiết.
+        &.ntt-qjs table.question-bank-table > tbody > tr {
+            cursor: pointer;
+        }
+
+        // Có JS: thu gọn chi tiết cho tới khi mở. Không JS: giữ hiện (không mất thông tin).
+        &.ntt-qjs table.question-bank-table > tbody > tr:not(.ntt-qrow-open) {
+            &::before {
+                display: none;
+            }
+
+            & > td.discrimination_index,
+            & > td.facility_index,
+            & > td.discriminative_efficiency,
+            & > td.modifiername,
+            & > td:not(
+                .checkbox, .qtype, .qnameidnumbertags, .editmenu, .questionstatus, .questionversionnumber, .creatorname,
+                .questionlastused, .questionusage, .commentcount, .questiontext
+            ) {
+                display: none;
+            }
+        }
+    }
+
+    // Chế độ Bảng: không hiện nút "Chi tiết".
+    .questionbankwindow.ntt-qtable .ntt-qrow-slot {
+        display: none;
+    }
+}
+
 // Tiêu đề các khối của trang ngân hàng (Categories, ...).
 .questionbank h2,
 .questioncategories h3 {
