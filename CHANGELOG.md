@@ -14,6 +14,38 @@ chỉ ghi "đã sửa X".
 
 ## [Chưa phát hành] — 2026-12-07
 
+### Bảo mật theo issues #19–#28 (`be-web-qbank`)
+
+* **#28 — Origin WebSocket không còn mặc định localhost.** `ChatProperties.Ws.allowedOriginPatterns`
+  khởi tạo **rỗng**; thiếu cấu hình là fail-fast với thông báo nêu đúng biến
+  `CHAT_WS_ALLOWED_ORIGINS`, và mọi phần tử phải là origin hợp lệ
+  (`http(s)://host[:cổng]`, cho phép `*.example.com`, chặn path/dấu cách/scheme lạ/cổng ngoài 1..65535).
+  Trước đó default là `http://localhost:*` + `http://127.0.0.1:*` nên kiểm tra "danh sách rỗng"
+  không bao giờ kích hoạt — deploy quên cấu hình vẫn chạy với localhost. Dev muốn dùng localhost
+  phải khai tường minh (`deploy/docker-compose.yml`, `deploy/.env.example`).
+  Test mới: `security/ChatOriginPolicyTest`.
+* **#22 — Test chứng minh rate-limit ở tầng controller.** `LoginRateLimitTest`: `reserve("web-login", IP, 5, 1m)`
+  chạy **trước** `adminLoginService.login`, trả 429 + `Retry-After`; logout có ngân sách riêng
+  (10/phút/IP) và bị chặn trước khi đụng vào thu hồi token.
+* **#20 — Test cho hàng rào OPTIONS.** `QbankAdminBarrierHttpTest`: `OPTIONS` trên
+  `/web/admin/questions/42`, `/dashboard/summary`, `/subject-assignments/42` vẫn 401 (anonymous) /
+  403 (LECTURER); chỉ các endpoint auth được permitAll cho preflight. Pre-flight hợp lệ do CORS
+  config trả lời (đúng origin đã cấu hình, origin lạ 403) — ghi rõ vì sao điều đó không phải cửa sau.
+* **#27 — Test phạm vi AI cho LECTURER.** LECTURER bị 403 cả đọc `catalog/issue-types` lẫn
+  `POST ai/suggestions/{id}/decision`; ADMIN đi qua. Nhất quán với `WebRoles.ADMIN` mà
+  `AiJobController`/`QuestionBankController` đang dùng.
+* **.github/workflows/non-php-checks.yml**: ghi tường minh `*QbankAdminBarrierHttpTest`,
+  `*LoginRateLimitTest`, `*ChatOriginPolicyTest` vào bộ lọc `backend-unit` (package
+  `com.example.be_web_qbank.security.*` vốn đã bao, nhưng liệt kê để sau này đổi tên package
+  không âm thầm mất test).
+
+**Việc chưa làm / còn treo:** #24 (audit actor khi revoke) và #25 (`issueTypes` cần `@PreAuthorize`)
+đã có sẵn trong mã — kiểm lại bằng grep trên HEAD, không sửa thêm. #21/#23/#26 đã xong từ trước.
+Các issue vẫn mang nhãn `[be-web-admin]` trong khi module `be-web-admin` **không tồn tại** ở bất kỳ
+nhánh nào hiện có (PR #29 merge vào một trạng thái lịch sử đã bị rewrite) — bản vá thật nằm ở
+`be-web-qbank`. #19/#21 chưa có test tích hợp end-to-end lúc boot với env thiếu.
+
+
 ### be-web-qbank: schema chuyển từ "Hibernate tự sinh" sang migration Flyway có version
 
 #### Vấn đề
