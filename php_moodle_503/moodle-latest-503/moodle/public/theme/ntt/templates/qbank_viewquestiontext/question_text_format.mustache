@@ -1,0 +1,73 @@
+{{!
+    This file is part of Moodle - http://moodle.org/
+
+    Moodle is free software: you can redistribute it and/or modify
+    it under the terms of the GNU General Public License as published by
+    the Free Software Foundation, either version 3 of the License, or
+    (at your option) any later version.
+
+    Moodle is distributed in the hope that it will be useful,
+    but WITHOUT ANY WARRANTY; without even the implied warranty of
+    MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+    GNU General Public License for more details.
+
+    You should have received a copy of the GNU General Public License
+    along with Moodle.  If not, see <http://www.gnu.org/licenses/>.
+}}
+{{!
+    theme_ntt override of qbank_viewquestiontext/question_text_format.
+    The form is unchanged. A presentation-only React island (theme_ntt/QuestionBankCards) is added after it in the
+    question bank controls row: Cards | Table switch and expand/collapse all. It never changes data, filters or form actions.
+}}
+{{!
+    @template qbank_viewquestiontext/question_text_format
+
+    Example context (json):
+    {
+        "label": "Question text format",
+        "options": [
+          {
+             "value": 1,
+             "label": "Plain text",
+             "selected": true
+          },
+          {
+             "value": 2,
+             "label": "Fully rendered",
+             "selected": false
+          }
+        ]
+    }
+}}
+<form class="question-text-format me-1" action="{{formaction}}">
+    <input type="hidden" name="sesskey" value="{{sesskey}}">
+    <input type="hidden" name="returnurl" value="{{returnurl}}">
+    <div class="input-group">
+        <label class="input-group-text" for="question-text-format">
+            {{label}}
+        </label>
+        <select class="form-select dropdown-toggle" name="format" id="question-text-format">
+        {{#options}}
+            <option value="{{value}}"{{#selected}} selected{{/selected}}>{{label}}</option>
+        {{/options}}
+        </select>
+        <button class="btn btn-outline-secondary">{{#str}} save {{/str}}</button>
+    </div>
+</form>
+<div class="ntt-qbank-host"
+     data-view-label="{{#str}}qbank_view, theme_ntt{{/str}}"
+     data-cards-label="{{#str}}qbank_view_cards, theme_ntt{{/str}}"
+     data-table-label="{{#str}}qbank_view_table, theme_ntt{{/str}}"
+     data-details-label="{{#str}}qbank_details, theme_ntt{{/str}}"
+     data-expand-label="{{#str}}qbank_expand_all, theme_ntt{{/str}}"
+     data-collapse-label="{{#str}}qbank_collapse_all, theme_ntt{{/str}}"
+     data-count-label="{{#str}}qbank_count, theme_ntt{{/str}}"
+     data-sort-label="{{#str}}qbank_sort_by, theme_ntt{{/str}}">
+    {{#react}}{"component":"@moodle/lms/theme_ntt/QuestionBankCards"}{{/react}}
+</div>
+{{#js}}
+    require(['qbank_viewquestiontext/question_text_format'], QuestionTextFormat => {
+        QuestionTextFormat.init('questionscontainer');
+    });
+{{/js}}
+
