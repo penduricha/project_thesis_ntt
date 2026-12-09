@@ -18,6 +18,15 @@ public class StartupValidator {
     @Value("${spring.data.redis.password:}")
     private String redisPassword;
 
+    @Value("${app.mobile.signature.enabled:false}")
+    private boolean mobileSignatureEnabled;
+
+    @Value("${app.mobile.signature.secret:}")
+    private String mobileSignatureSecret;
+
+    @Value("${app.mobile.signature.skew-seconds:120}")
+    private int mobileSignatureSkewSeconds;
+
     @PostConstruct
     public void validateOnStartup() {
         if (mariadbPassword == null || mariadbPassword.isBlank()) {
@@ -29,6 +38,18 @@ public class StartupValidator {
             throw new IllegalStateException(
                     "REDIS_PASSWORD (spring.data.redis.password) phải được cấu hình rõ ràng. " +
                             "Không được để trống.");
+        }
+        if (mobileSignatureEnabled) {
+            if (mobileSignatureSecret == null || mobileSignatureSecret.strip().length() < 32) {
+                throw new IllegalStateException(
+                        "app.mobile.signature.enabled=true nhưng MOBILE_SIGNING_SECRET thiếu hoặc ngắn hơn " +
+                                "32 ký tự. Sinh khoá: openssl rand -hex 32");
+            }
+            if (mobileSignatureSkewSeconds <= 0 || mobileSignatureSkewSeconds > 900) {
+                throw new IllegalStateException(
+                        "app.mobile.signature.skew-seconds phải trong (0, 900] để cửa sổ chống replay " +
+                                "không lớn hơn đời refresh token.");
+            }
         }
     }
 }

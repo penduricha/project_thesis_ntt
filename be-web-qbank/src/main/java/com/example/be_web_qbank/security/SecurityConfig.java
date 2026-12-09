@@ -38,6 +38,23 @@ public class SecurityConfig {
     @Value("${app.cors.allowed-origins}")
     private String allowedOriginsRaw;
 
+    // Chữ ký HMAC request mobile. Mặc định TẮT để bật dần sau khi mọi build app đã ký;
+    // StartupValidator chặn trường hợp "bật nhưng thiếu khoá/yếu khoá".
+    @Value("${app.mobile.signature.enabled:false}")
+    private boolean mobileSignatureEnabled;
+
+    @Value("${app.mobile.signature.secret:}")
+    private String mobileSignatureSecret;
+
+    @Value("${app.mobile.signature.skew-seconds:120}")
+    private int mobileSignatureSkewSeconds;
+
+    @Value("${app.mobile.signature.max-body-bytes:1048576}")
+    private int mobileSignatureMaxBodyBytes;
+
+    @Value("${app.mobile.signature.servlet-prefix:/mobile/}")
+    private String mobileSignaturePrefix;
+
     @Bean
     @Order(2)
     public SecurityFilterChain filterChain(
@@ -45,7 +62,8 @@ public class SecurityConfig {
             AdminJwtTokenProvider tokenProvider,
             AdminTokenService adminTokenService,
             AdminRepository adminRepository,
-            AuthenticationRateLimiter authenticationRateLimiter) throws Exception {
+            AuthenticationRateLimiter authenticationRateLimiter,
+            org.springframework.data.redis.core.StringRedisTemplate stringRedisTemplate) throws Exception {
         http
                 .cors(Customizer.withDefaults())
                 // CSRF TẮT vì API dùng xác thực stateless Bearer JWT (không có session cookie).
@@ -115,6 +133,12 @@ public class SecurityConfig {
                 }))
                 .addFilterBefore(new JwtAuthenticationFilter(tokenProvider, adminTokenService, adminRepository),
                         UsernamePasswordAuthenticationFilter.class)
+                // Chữ ký phải được kiểm tra TRƯỚC cả JwtAuthenticationFilter: các route auth
+                // là permitAll nên filter JWT không chặn gì, và ta không muốn tốn CPU parse
+                // một request đã bị loại.
+                .addFilterBefore(new MobileRequestSignatureFilter(mobileSignatureEnabled, mobileSignatureSecret,
+                        mobileSignatureSkewSeconds, mobileSignatureMaxBodyBytes, mobileSignaturePrefix,
+                        stringRedisTemplate), JwtAuthenticationFilter.class)
                 .addFilterAfter(new QbankRequestLimitFilter(authenticationRateLimiter), JwtAuthenticationFilter.class);
 
         return http.build();
