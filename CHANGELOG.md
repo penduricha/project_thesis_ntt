@@ -14,6 +14,35 @@ chỉ ghi "đã sửa X".
 
 ## [Chưa phát hành] — 2026-12-07
 
+### Hai job CI đỏ kinh niên (`browser-fixtures`, `moodle-smoke`)
+
+Cả hai đỏ trên mọi nhánh (feature tip `8b4fb7a51`, master `10a46bf9a`, `v5-feature`) — không phải do
+code của PR này. Nguyên nhân thật, tìm được nhờ cho test **in số đo vào message**:
+
+* `test-moodle-responsive-drawers.mjs` dựng DOM sai trạng thái drawer: Moodle bật/tắt drawer bằng
+  class trên `<body>` (`drawer-open-left`/`drawer-open-right`) — chứng cứ ngay trong CSS đã biên dịch
+  của Boost 5.3 (`body.drawer-open-left #page.drawers { margin-left: 285px; padding-left: 1rem }`,
+  `body.drawer-open-right { margin-right: 315px }`). Fixture chỉ đặt `.show-drawer-*` trên `#page`
+  nên nội dung không co lại và phép kiểm "main phải chừa chỗ cho drawer" không thể đúng. Nay fixture
+  bật class body, nạp `_layout-shell.scss` (nơi hình học drawer thực sự nằm từ `e09952d67`),
+  **đọc `$drawer-right-width`/`$navbar-height` từ `pre.scss`** thay vì chép tay 315px, và lấy ngưỡng
+  từ chính phép đo trạng thái đóng thay vì hằng số.
+* Bug lộ ra trong theme: `pre.scss` đổi `$drawer-right-width` 315 → 345px và ghi rõ biến này dùng
+  chung cho "độ rộng drawer, lề trang khi mở drawer", nhưng phần lề không đổi theo → **30px ngoài
+  cùng của drawer phải che nội dung** trên mọi trang desktop. Sửa trong `_layout-shell.scss`:
+  `body.uses-drawers.drawer-open-right { margin-right: $drawer-right-width; }` (2 class thắng Boost,
+  `.drawer` là `position: fixed` nên drawer vẫn bám mép màn hình).
+* `test-moodle-real-profile.mjs`: bỏ mặc định sai "drawer có border-top 1px" — thiết kế theme là
+  viền TRÁI 1px, không viền trên (`_drawers.scss`, và chính fixture responsive yêu cầu "không có
+  border-top"). Assert mới kiểm cả hai chiều để hợp đồng không bị âm thầm đổi.
+* `moodle-smoke` từng flake ở bước đăng nhập (`Promise.all([waitForNavigation, click])` đua với sự
+  kiện load của form POST về chính `/login/index.php`). Nay chờ điều kiện "URL rời khỏi /login/" với
+  timeout + 3 lần thử, và lỗi in kèm text `.loginerrormessage` + URL thật.
+* `test-moodle-real-profile.mjs` trước đó còn đỏ vì thiếu CSRF token — đã sửa ở commit khác.
+
+**Trạng thái:** các sửa đổi trên chưa được xác nhận bằng Chrome/Docker thật (sandbox không có);
+mỗi vòng sửa đều đọc annotation của CI để tìm nguyên nhân, không đoán.
+
 ### Bảo mật theo issues #19–#28 (`be-web-qbank`)
 
 * **#28 — Origin WebSocket không còn mặc định localhost.** `ChatProperties.Ws.allowedOriginPatterns`

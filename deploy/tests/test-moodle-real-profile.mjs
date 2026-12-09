@@ -65,7 +65,13 @@ try {
     const drawer = page.locator('#theme_boost-drawers-blocks');
     if (await drawer.count()) {
         assert.match(await drawer.evaluate(el => getComputedStyle(el).backgroundColor), /^rgba\(\d+, \d+, \d+, 0\)$/, 'desktop drawer is transparent');
-        assert.equal(await drawer.evaluate(el => getComputedStyle(el).borderTopWidth), '1px', 'right drawer has panel border');
+        // Thiết kế của theme (scss/ntt/_drawers.scss): drawer phải có viền TRÁI 1px, KHÔNG có
+        // viền trên, đối xứng LTR với drawer trái (viền phải). Assert border-top ở đây là sót lại
+        // từ trước khi quyết định đó, và chỉ chạy được trên trang có khối -> đỏ trên dashboard.
+        assert.equal(await drawer.evaluate(el => getComputedStyle(el).borderLeftWidth), '1px',
+            'right drawer has the theme panel border (left side)');
+        assert.equal(await drawer.evaluate(el => getComputedStyle(el).borderTopWidth), '0px',
+            'drawer must not grow a top border (theme design: same style both sides, LTR symmetric)');
     }
     await nav.getByRole('button').first().waitFor();
     assert.equal(await nav.getByRole('button').count(), await categories.count(), 'navigation mirrors rendered Moodle categories');
@@ -104,7 +110,11 @@ try {
     const dashboardDrawer = page.locator('#theme_boost-drawers-blocks');
     if (await dashboardDrawer.count()) {
         assert.equal(await dashboardDrawer.evaluate(el => getComputedStyle(el).backgroundColor), dashboardColor, 'dashboard drawer matches main panel');
-        assert.equal(await dashboardDrawer.evaluate(el => getComputedStyle(el).borderTopWidth), '1px', 'dashboard drawer has border');
+        // Cùng hợp đồng như trên: viền trái 1px, không viền trên (xem _drawers.scss).
+        assert.equal(await dashboardDrawer.evaluate(el => getComputedStyle(el).borderLeftWidth), '1px',
+            'dashboard drawer has the theme panel border (left side)');
+        assert.equal(await dashboardDrawer.evaluate(el => getComputedStyle(el).borderTopWidth), '0px',
+            'dashboard drawer must not have a top border');
     }
     console.log('PASS: real Moodle profile and dashboard surfaces, React navigation, original edit link, mobile and dark styles (drawer checked when present)');
 } finally { await browser.close(); }
