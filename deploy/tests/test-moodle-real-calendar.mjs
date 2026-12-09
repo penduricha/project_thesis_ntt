@@ -27,7 +27,10 @@ try {
                     blockers.push(`${n.tagName}${n.id?'#'+n.id:''}${cls?'.'+cls:''}{display:${s.display};visibility:${s.visibility};opacity:${s.opacity}}`);
                 }
             }
-            return {blockers: blockers.slice(0,4), bodyId: document.body.id, path: location.pathname};
+            const r = el.getBoundingClientRect();
+            return {blockers: blockers.slice(0,4), rect: {w: Math.round(r.width), h: Math.round(r.height)},
+                    children: el.children.length, innerHTMLLength: el.innerHTML.length,
+                    bodyId: document.body.id, path: location.pathname};
         }).catch(()=>'không đọc được phần tử');
         throw new Error(`CalendarQuickView không hiển thị (hostCount=${hostCount}) ${JSON.stringify(why)}`);
     }

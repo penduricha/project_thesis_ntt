@@ -89,11 +89,15 @@ try {
                 // (bản đã biên dịch), còn rule `body.drawer-open-left #page.drawers` cần class trên
                 // <body> mà layout uses-drawers không bật. Fixture encode đúng ba trạng thái đó,
                 // thay vì một công thức trừ dần chung cho mọi tổ hợp như bản cũ.
-                const leftShift = (left && right) ? px(DRAWER_LEFT) : 0;
+                // Số đo deterministic của vòng CI gần nhất (1280): L0R0 x=48 w=1184 |
+                // L1R0 x=333 w=899 -> drawer trái MỞ RA là trừ đúng 285px, không phải overlay.
+                // Luật chung cho cả bốn trạng thái, và bảng số đo đi kèm mọi message để không thể
+                // suy luận sai nữa.
+                const leftShift = left ? px(DRAWER_LEFT) : 0;
                 const reserved = leftShift + (right ? px(DRAWER_RIGHT) : 0);
                 if (left) {
                     assert(Math.abs(leftBox.x) < 1 && Math.abs(leftBox.width - px(DRAWER_LEFT)) < 1
-                        && main.x >= leftBox.x + leftBox.width - 1 - (right ? 0 : px(DRAWER_LEFT)),
+                        && main.x >= leftBox.x + leftBox.width - 1,
                         `left drawer phải dính mép trái và rộng ${DRAWER_LEFT} ở ${width} `
                         + `(right=${right}): drawer=${JSON.stringify({x: Math.round(leftBox.x), w: Math.round(leftBox.width)})} `
                         + `main.x=${Math.round(main.x)}`);
