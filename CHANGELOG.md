@@ -82,6 +82,14 @@ chỉ ghi "đã sửa X".
 * `--comment` không có dấu cách sau `--` **không phải** comment ở MariaDB → lỗi 1064 (đây là lý
   do V1 fail ở run `cb1addd0a`). Đã sửa thành rule 9 trong `check-migrations.py`; hàm tách câu
   của script cũng phải theo đúng luật server, nếu không checker mù đúng lớp lỗi này.
+* Run CI thứ hai (`a60a1f2ec`) lộ thêm: **`V4__eval_tables.sql` cũng chưa từng chạy được** —
+  `CONSTRAINT fk_... FOREIGN KEY (...) REFERENCES ... COMMENT '...'` là cú pháp MySQL 8, MariaDB
+ reject bằng 1064 (2 chỗ: `fk_eval_item_injected`, `fk_pred_run`). Đã chuyển thành dòng `--`.
+  Tổng kết đáng chú ý cho đồ án: **cả 3 file DDL lớn (02, 03, và baseline auth) đều có lỗi làm
+  CREATE TABLE fail trên đúng bản MariaDB mà repo deploy** — trước khi có CI job dựng DB, không
+  ai biết. `check-migrations.py` giờ chặn tĩnh: FK mang COMMENT (rule 9), CHECK chạm cột
+  AUTO_INCREMENT (rule 10), `--` thiếu dấu cách (rule 11), INSERT không idempotent (rule 12).
+  Mỗi rule đều được kiểm bằng cách nạp lại chính lỗi cũ rồi gỡ ra.
 * CI local không có JDK/MariaDB: mọi kết luận về migrate thật chỉ đáng tin khi job xanh.
 
 ---

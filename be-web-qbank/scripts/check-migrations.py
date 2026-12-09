@@ -17,9 +17,14 @@ chuỗi mà đọc code không thấy, và giữ nguyên tắc "một nguồn s�
   6. Mỗi bảng có @Table trong Java phải được CREATE đâu đó trong db/migration.
   7. Thứ tự FK: bảng cha phải được tạo trước bảng con (cùng file hoặc file trước).
   8. sql/ không còn chứa CREATE/ALTER TABLE — schema chỉ sống trong db/migration.
-  9. CHECK không được tham chiếu cột AUTO_INCREMENT của chính bảng — MariaDB reject bằng
+  9. FOREIGN KEY không được mang COMMENT — MariaDB chỉ nhận COMMENT cho cột/KI/CHECK,
+     gắn vào FK là lỗi 1064 (đã xảy ra 2 lần ở V4__eval_tables.sql).
+ 10. CHECK không được tham chiếu cột AUTO_INCREMENT của chính bảng — MariaDB reject bằng
      ERROR 1901, nghĩa là CREATE TABLE không chạy nổi (đã xảy ra với ntt_topics).
- 10. Mọi '--' phải là comment hợp lệ của server: theo sau là khoảng trắng hoặc hết dòng.
+ 12. INSERT trong migration phải có ON DUPLICATE KEY UPDATE / INSERT IGNORE — chiến lược
+     "baseline từ version 0, áp lại toàn bộ chuỗi lên DB đã có" chỉ an toàn khi mọi câu vô hại
+     khi chạy lần hai.
+ 11. Mọi '--' phải là comment hợp lệ của server: theo sau là khoảng trắng hoặc hết dòng.
      `--comment` (không có dấu cách) KHÔNG phải comment ở MariaDB -> lỗi 1064 lúc migrate.
      Đây là lỗi thật đã xảy ra với V1 (ngày 2026-12-07, CI job db-migration bắt được).
 
@@ -114,6 +119,58 @@ def split_statements(text: str) -> list[str]:
     return [s.strip() for s in statements if s.strip()]
 
 
+def split_clauses(body: str) -> list[str]:
+    """Tách phần thân CREATE TABLE theo dấu phẩy CẤP NGOÀI CÙNG (tôn trọng ngoặc lồng)."""
+    out, buf, depth, quote = [], [], 0, False
+    for ch in body:
+        if ch == "'":
+            quote = not quote
+            buf.append(ch)
+        elif quote:
+            buf.append(ch)
+        elif ch == "(":
+            depth += 1
+            buf.append(ch)
+        elif ch == ")":
+            depth -= 1
+            buf.append(ch)
+        elif ch == "," and depth == 0:
+            out.append("".join(buf))
+            buf = []
+        else:
+            buf.append(ch)
+    if "".join(buf).strip():
+        out.append("".join(buf))
+    return [c.strip() for c in out if c.strip()]
+
+
+def table_body(statement: str) -> str:
+    """Nội dung giữa cặp ngoặc đơn của CREATE TABLE (tìm ngoặc đóng ĐỐI XỨNG, không đoán)."""
+    start = statement.find("(")
+    if start < 0:
+        return ""
+    depth = 0
+    for i in range(start, len(statement)):
+        if statement[i] == "(":
+            depth += 1
+        elif statement[i] == ")":
+            depth -= 1
+            if depth == 0:
+                return statement[start + 1:i]
+    return ""
+
+
+def fk_comment_clauses(statement: str) -> list[str]:
+    """Điều khoản FOREIGN KEY có COMMENT -> MariaDB 1064."""
+    hits = []
+    for clause in split_clauses(table_body(statement)):
+        flat = " ".join(clause.split())
+        if re.match(r"(?i)CONSTRAINT\s+\w+\s+FOREIGN\s+KEY\b", flat) \
+                and re.search(r"(?i)\bCOMMENT\b", flat):
+            hits.append(flat.split("(", 1)[0].strip()[:60])
+    return hits
+
+
 def ai_check_conflicts(statement: str) -> list[str]:
     """CHECK tham chiếu cột AUTO_INCREMENT của chính bảng -> MariaDB reject (ERROR 1901).
 
@@ -204,12 +261,19 @@ def main() -> int:
             if ADMIN_COMMANDS.match(head):
                 errors.append(f"{path.name}: câu quyền quản trị không thuộc migration -> "
                               f"'{head[:70]}' (để trong sql/ops/)")
+            if re.match(r"^INSERT\b", head, re.I) and not re.search(
+                    r"(?i)ON\s+DUPLICATE\s+KEY\s+UPDATE|INSERT\s+IGNORE", head):
+                errors.append(f"{path.name}: INSERT không idempotent -> '{head[:70]}' "
+                              f"(cần ON DUPLICATE KEY UPDATE hoặc INSERT IGNORE)")
             if re.match(r"^DROP\s+TABLE\b", head, re.I):
                 errors.append(f"{path.name}: cấm DROP TABLE trong migration -> '{head[:70]}'")
             name = table_name(head)
             if name:
                 if not re.match(r"^CREATE\s+TABLE\s+IF\s+NOT\s+EXISTS\b", head, re.I):
                     errors.append(f"{path.name}: CREATE TABLE {name} thiếu IF NOT EXISTS")
+                for bad in fk_comment_clauses(statement):
+                    errors.append(f"{path.name}: {name}: FOREIGN KEY mang COMMENT '{bad}' "
+                                  f"-> MariaDB 1064. Chuyển ghi chú thành dòng comment '--'.")
                 for conflict in ai_check_conflicts(statement):
                     errors.append(f"{path.name}: {name}: MariaDB ERROR 1901 — CHECK {conflict}. "
                                   f"Đổi ràng buộc sang BEFORE UPDATE trigger.")
