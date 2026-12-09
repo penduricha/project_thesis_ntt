@@ -115,10 +115,35 @@ spring:
       auto-commit: true
       leak-detection-threshold: 20000   # cảnh báo nếu giữ kết nối quá 20s (dễ gặp khi BCrypt nằm trong transaction)
 
+  # --------------------------------------------------------------------------------------------
+  # FLYWAY — schema có version, nguồn sự thật là src/main/resources/db/migration
+  #
+  # Mặc định TẮT (FLYWAY_ENABLED=false). Lý do không phải kỹ thuật mà là mô hình quyền:
+  # tài khoản ứng dụng ngoài production được cấp theo sql/ops/grants.sql và KHÔNG có quyền DDL
+  # (chính điều đó khiến ddl-auto=update thất bại — xem BE-11). Bật auto-migrate bằng tài khoản
+  # đó thì ứng dụng chết ngay lúc khởi động; còn cấp quyền DDL cho tài khoản ứng dụng thì bỏ
+  # hoàn toàn lớp sandbox đã thiết kế. Quyết định: migration là BƯỚC TRIỂN KHAI riêng (DBA chạy
+  # flyway migrate / mariadb client, hoặc CI job db-migration), ứng dụng chỉ validate.
+  # Dev dựng database mới toanh: đặt FLYWAY_ENABLED=true rồi boot, hoặc chạy tay V1..V12.
+  #
+  # baseline-on-migrate + baseline-version=0: database đã có schema nhưng chưa có bảng
+  # flyway_schema_history sẽ được ghi nhận từ version 0, nghĩa là V1..V12 CHẠY TRÊN DB ĐÓ.
+  # Điều này chỉ an toàn vì toàn bộ migration dùng IF NOT EXISTS / idempotent — xem
+  # scripts/check-migrations.py (CI chặn migration không idempotent).
+  flyway:
+    enabled: ${FLYWAY_ENABLED:false}
+    locations: classpath:db/migration
+    table: flyway_schema_history
+    baseline-on-migrate: true
+    baseline-version: 0
+    validate-on-migrate: true
+    clean-disabled: true
+
   jpa:
     open-in-view: false
     hibernate:
-      # Schema do bạn quản lý bằng script SQL trong sql/ (thứ tự chạy: xem sql/README.md).
+      # Schema do Flyway quản lý: src/main/resources/db/migration (V1__baseline_auth_tables -> V12).
+      # Xem sql/README.md: migration KHÔNG chạy lúc app boot theo mặc định (FLYWAY_ENABLED=false).
       # Mặc định là "validate" để khớp be-server-ai và để Hibernate KHÔNG TỰ ALTER schema production:
       # "update" âm thầm tạo/đổi cột theo entity -> lệch so với script SQL, lệch so với môi trường khác,
       # và index chỉ nằm trong DDL (xem BE-13). Dev local chưa chạy hết ALTER thì đặt JPA_DDL_AUTO=update trong .env.

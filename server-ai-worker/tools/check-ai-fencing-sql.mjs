@@ -20,7 +20,7 @@ try {
     const q = async sql => (await c.query(sql))[0]
     await q('CREATE DATABASE fencing_test'); await q('USE fencing_test')
     await q(`CREATE TABLE ntt_ai_tasks (task_id CHAR(36) PRIMARY KEY, status VARCHAR(20), attempt_count INT, started_at DATETIME(6), finished_at DATETIME(6), error_code VARCHAR(50), error_message VARCHAR(500), result_json LONGTEXT, raw_response LONGTEXT, is_json_valid BIT, model_name VARCHAR(100), model_digest CHAR(64), runtime_version VARCHAR(30), prompt_version VARCHAR(30), params_json LONGTEXT, usage_json LONGTEXT, inference_ms INT) ENGINE=InnoDB`)
-    const migration = readFileSync('../be-web-admin/sql/2026-12-01-ai-claim-fencing.sql', 'utf8').replace(/^\s*--.*$/gm, '').trim()
+    const migration = readFileSync('../be-web-qbank/src/main/resources/db/migration/V11__ai_claim_fencing.sql', 'utf8').replace(/^\s*--.*$/gm, '').trim()
     await q(migration)
     await q('CREATE TABLE ntt_ai_suggestions (task_id CHAR(36), seq_no INT, PRIMARY KEY(task_id,seq_no)) ENGINE=InnoDB')
     await q("INSERT INTO ntt_ai_tasks(task_id,status,attempt_count) VALUES ('job','pending',1)")

@@ -32,6 +32,11 @@ dependencies {
 	// Database & JPA
 	implementation("org.springframework.boot:spring-boot-starter-data-jpa")
 	runtimeOnly("org.mariadb.jdbc:mariadb-java-client")
+	// Migration có version (thay cho việc tin ddl-auto=update). Từ Flyway 8.2/10.x, MySQL và
+	// MariaDB KHÔNG còn nằm trong flyway-core: thiếu flyway-mysql thì lỗi
+	// "Unsupported Database: MariaDB ...". Version do Spring Boot 3.3.5 BOM quản lý (Flyway 10.10.0).
+	implementation("org.flywaydb:flyway-core")
+	runtimeOnly("org.flywaydb:flyway-mysql")
 
 	// Redis (JWT session store, UI cache, 2FA/chat Lua rate limiters)
 	implementation("org.springframework.boot:spring-boot-starter-data-redis")

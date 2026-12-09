@@ -16,7 +16,7 @@ import lombok.Setter;
 import java.time.Instant;
 
 /**
- * Cuộc trò chuyện 1-1 (DIRECT) hoặc nhóm (GROUP). Khớp bảng ntt_chat_conversations (xem sql/2026-11-18-chat-tables.sql).
+ * Cuộc trò chuyện 1-1 (DIRECT) hoặc nhóm (GROUP). Khớp bảng ntt_chat_conversations (xem db/migration/V2__chat_tables.sql).
  * Không dùng quan hệ JPA: các cột *_id là số thường, quan hệ do service kiểm tra, khóa ngoại do file SQL tạo.
  */
 @Entity

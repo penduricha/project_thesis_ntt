@@ -13,7 +13,7 @@ chỉ hoạt động **nội bộ server-to-server** phía sau `be-web-qbank` đ
 
 - **Tích hợp MariaDB (`ntt_university`)**:
   - Đọc/ghi trực tiếp 3 bảng `ntt_ai_tasks` (hỗ trợ `claim_token` fencing chống stale worker qua `AiTaskCommitter`), `ntt_ai_suggestions`, `ntt_issue_types`.
-  - Mặc định `JPA_DDL_AUTO=validate` — yêu cầu áp dụng trước các migration trong `be-web-qbank/sql/` (bao gồm `2026-12-01-ai-claim-fencing.sql`).
+  - Mặc định `JPA_DDL_AUTO=validate` — yêu cầu áp dụng trước các migration trong `be-web-qbank/src/main/resources/db/migration/` (bao gồm `V11__ai_claim_fencing.sql`).
   - Không còn entity `ntt_demo_*` nên không sinh bảng rác vào CSDL chính.
 - **Tích hợp Redis (DB 2 mặc định)**:
   - Dùng `StringRedisTemplate` trực tiếp (`ai:task:*`, `ai:cache:nl:*`, `ai:node:*`, `ai:pending-recovery:*`), không tạo keyspace `Set` thừa từ `@RedisHash`.
@@ -29,7 +29,7 @@ chỉ hoạt động **nội bộ server-to-server** phía sau `be-web-qbank` đ
    ```bash
    cp .env.example .env
    ```
-2. Đảm bảo đã chạy đầy đủ SQL migrations trong `be-web-qbank/sql/` (gồm `2026-12-01-ai-claim-fencing.sql`).
+2. Đảm bảo đã chạy đầy đủ SQL migrations trong `be-web-qbank/src/main/resources/db/migration/` (gồm `V11__ai_claim_fencing.sql`).
 3. Khởi động dịch vụ:
    ```bash
    ./gradlew bootRun

@@ -88,7 +88,7 @@ public class Admin implements Serializable {
      * (JwtAuthenticationFilter, AuthSessionStore.isActive, ChatJwtFilter, RecoveryCodeStore,
      * SubjectScope, AdminTokenServiceImpl), nên chỉ cần siết ở đây là bịt hết.</p>
      *
-     * <p>Chạy {@code sql/2026-12-07-account-status-activation.sql} TRƯỚC khi khởi động bản này,
+     * <p>Chạy {@code db/migration/V12__account_status_activation.sql} TRƯỚC khi khởi động bản này,
      * nếu không các dòng đang mang giá trị 'PENDING' trong {@code ntt_admins} sẽ bị khoá.</p>
      */
     public boolean isLoginAllowed() {
