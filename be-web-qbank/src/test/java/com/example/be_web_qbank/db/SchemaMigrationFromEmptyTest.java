@@ -140,8 +140,12 @@ class SchemaMigrationFromEmptyTest {
                         && status.contains("'LOCKED'") && status.contains("'DISABLED'"),
                 "account_status phải đủ 4 giá trị, đọc được: " + status);
         // V12 phải chạy SAU V1: default cuối cùng là ACTIVE, không phải PENDING của drift-fix.
-        assertEquals("ACTIVE", columnDefault(c, "ntt_admins", "account_status"),
-                "DEFAULT account_status phải là ACTIVE sau toàn bộ chuỗi (BE-03)");
+        // MariaDB 10.2+ trả COLUMN_DEFAULT KÈM NHÁY ĐƠN ('ACTIVE'), phải bỏ nháy mới so được.
+        String statusDefault = columnDefault(c, "ntt_admins", "account_status");
+        assertNotNull(statusDefault, "ntt_admins.account_status không tồn tại");
+        assertEquals("ACTIVE", statusDefault.replace("'", "").trim(),
+                "DEFAULT account_status phải là ACTIVE sau toàn bộ chuỗi (BE-03), "
+                        + "giá trị thật: " + statusDefault);
 
         assertEquals("varchar", dataType(c, "ntt_auth_audit_logs", "event_type"),
                 "event_type phải là VARCHAR, không phải ENUM (bẫy ghi trong 2026-11-14)");
@@ -231,11 +235,19 @@ class SchemaMigrationFromEmptyTest {
 
     private void assertHistoryRows(Connection c) throws Exception {
         try (PreparedStatement ps = c.prepareStatement(
-                "SELECT COUNT(*), MAX(version) FROM flyway_schema_history WHERE success = 1");
+                "SELECT COUNT(*) FROM flyway_schema_history WHERE success = 1");
              ResultSet rs = ps.executeQuery()) {
             assertTrue(rs.next());
-            assertEquals(EXPECTED_MIGRATIONS, rs.getInt(1), "số dòng success trong flyway_schema_history");
-            assertEquals("12", rs.getString(2));
+            assertEquals(EXPECTED_MIGRATIONS, rs.getInt(1),
+                    "số dòng success trong flyway_schema_history");
+        }
+        // Không dùng MAX(version): cột version là VARCHAR nên MAX so theo từ điển, '9' > '12'.
+        // installed_rank mới là thứ tự áp dụng thật.
+        try (PreparedStatement ps = c.prepareStatement(
+                "SELECT version FROM flyway_schema_history ORDER BY installed_rank DESC LIMIT 1");
+             ResultSet rs = ps.executeQuery()) {
+            assertTrue(rs.next());
+            assertEquals("12", rs.getString(1), "migration cuối của chuỗi phải là V12");
         }
         try (PreparedStatement ps = c.prepareStatement(
                 "SELECT COUNT(*) FROM flyway_schema_history WHERE success = 0");
