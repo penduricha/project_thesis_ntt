@@ -126,17 +126,20 @@ $ntt-shell: "body.uses-drawers:has(#page.drawers) #page-wrapper";
         }
     }
 
-    // LỀ TRANG KHI MỞ DRAWER PHẢI. Boost 5.3 chừa chỗ bằng `body.drawer-open-right { margin-right: 315px }`
-    // (hằng số gốc của nó), trong khi NTT đặt $drawer-right-width = 345px (pre.scss) và neo drawer
-    // dính mép phải — 30px ngoài cùng của drawer đè lên nội dung, dòng cuối của khối/bảng bị che.
-    // pre.scss đã ghi biến này "dùng chung cho độ rộng drawer, lề trang khi mở drawer và vị trí các nút
-    // nổi": rule dưới là phần còn thiếu của thoả thuận đó.
+    // LỀ TRANG KHI MỞ DRAWER PHẢI: 345px chứ không phải 315px của Boost.
+    // Boost 5.3 (bản đã biên dịch, theme/boost/style/moodle.css) Neo lề theo class trên #page:
+    //   @media (min-width: 992px) { #page.drawers.show-drawer-right { margin-left: 0; margin-right: 315px } }
+    //   @media (min-width: 992px) { #page.drawers.show-drawer-left.show-drawer-right { margin-left: 285px; margin-right: 315px } }
+    // còn NTT đặt $drawer-right-width = 345px (pre.scss, đổi từ 08/12 để chữ "Wed" của lịch không rớt
+    // dòng) và neo drawer dính mép phải -> drawer rộng hơn lề được chừa đúng 30px: 30px ngoài cùng
+    // của drawer CHE nội dung (dòng cuối của khối/bảng). pre.scss vốn ghi biến này "dùng chung cho độ
+    // rộng drawer, lề trang khi mở drawer và vị trí các nút nổi" — rule dưới là phần còn thiếu.
     //
-    // Đè trên CHÍNH body (không phải #page.drawers) vì margin-right của body mới là thứ Boost dùng cho
-    // phía này; đặt margin ở cả hai nơi sẽ cộng dồn và thụt nội dung quá mức. .drawer của Boost là
-    // `position: fixed` nên lề body chỉ co khung nội dung, drawer vẫn bám mép màn hình.
-    // Selector 2 class trên body thắng `body.drawer-open-right` của Boost mà không cần !important.
-    body.uses-drawers.drawer-open-right {
+    // Không đặt margin trên body: `body.drawer-open-right` là cơ chế của layout KHÔNG uses-drawers
+    // (Boost guard rule bên trái bằng `body:not(.uses-drawers)`); đặt cả hai nơi sẽ cộng dồn lề.
+    // Selector dùng $ntt-shell (chứa #page-wrapper) nên đặc hiệu hơn Boost, thắng không cần !important.
+    #{$ntt-shell} #page.drawers.show-drawer-right {
+        margin-left: 0;
         margin-right: $drawer-right-width;
     }
 
