@@ -74,7 +74,9 @@ jobs:
         run: |
           if ! bash gradlew test --no-daemon --tests '*SchemaMigrationFromEmptyTest' > "$RUNNER_TEMP/db-tests.log" 2>&1; then
             python3 ../deploy/tests/annotate_junit_failures.py build/test-results/test
-            grep -Ei "flyway|unsupported|syntax|sqlstate|migration|failed|error:|caused by" "$RUNNER_TEMP/db-tests.log" | tail -n 15 | while IFS= read -r line; do echo "::error::$line"; done || true
+            # Log thô nằm trên blob storage không tải được từ môi trường dev -> đẩy đúng
+            # vùng chẩn đoán ("What went wrong", nguyên nhân SQL/Flyway) lên annotation.
+            python3 ../deploy/tests/gradle_failure_annotations.py "$RUNNER_TEMP/db-tests.log"
             exit 1
           fi
           tail -n 12 "$RUNNER_TEMP/db-tests.log"

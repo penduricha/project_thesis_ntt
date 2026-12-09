@@ -137,8 +137,14 @@ jobs:
           distribution: temurin
           java-version: '21'
       - name: Run actual session store against disposable Redis
-        run: bash gradlew test --no-daemon --tests '*AuthSessionRedisIntegrationTest'
         working-directory: be-web-qbank
+        run: |
+          if ! bash gradlew test --no-daemon --tests '*AuthSessionRedisIntegrationTest' > "$RUNNER_TEMP/redis-tests.log" 2>&1; then
+            python3 ../deploy/tests/annotate_junit_failures.py build/test-results/test
+            python3 ../deploy/tests/gradle_failure_annotations.py "$RUNNER_TEMP/redis-tests.log"
+            exit 1
+          fi
+          tail -n 12 "$RUNNER_TEMP/redis-tests.log"
         env:
           RUN_REDIS_INTEGRATION: 'true'
           TEST_REDIS_HOST: 127.0.0.1
