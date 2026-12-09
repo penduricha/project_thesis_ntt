@@ -30,6 +30,11 @@ public class AdminAccessToken implements Serializable {
 
     private Long adminId;
 
+    /**
+     * SHA-256 hex của JWT (64 ký tự), KHÔNG phải JWT gốc — xem {@code security.TokenDigest}.
+     * Tra cứu theo giá trị này chỉ chứng minh "token client gửi lên nằm trong danh sách còn
+     * hiệu lực"; đọc trộm Redis không tái sử dụng được token.
+     */
     @Indexed
     private String jwtToken;
 
