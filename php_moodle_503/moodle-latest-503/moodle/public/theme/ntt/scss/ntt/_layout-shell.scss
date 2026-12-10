@@ -126,26 +126,16 @@ $ntt-shell: "body.uses-drawers:has(#page.drawers) #page-wrapper";
         }
     }
 
-    // LỀ TRANG KHI MỞ DRAWER PHẢI: 345px chứ không phải 315px của Boost.
-    // Boost 5.3 (bản đã biên dịch, theme/boost/style/moodle.css) Neo lề theo class trên #page:
-    //   @media (min-width: 992px) { #page.drawers.show-drawer-right { margin-left: 0; margin-right: 315px } }
-    //   @media (min-width: 992px) { #page.drawers.show-drawer-left.show-drawer-right { margin-left: 285px; margin-right: 315px } }
-    // còn NTT đặt $drawer-right-width = 345px (pre.scss, đổi từ 08/12 để chữ "Wed" của lịch không rớt
-    // dòng) và neo drawer dính mép phải -> drawer rộng hơn lề được chừa đúng 30px: 30px ngoài cùng
-    // của drawer CHE nội dung (dòng cuối của khối/bảng). pre.scss vốn ghi biến này "dùng chung cho độ
-    // rộng drawer, lề trang khi mở drawer và vị trí các nút nổi" — rule dưới là phần còn thiếu.
-    //
-    // Không đặt margin trên body: `body.drawer-open-right` là cơ chế của layout KHÔNG uses-drawers
-    // (Boost guard rule bên trái bằng `body:not(.uses-drawers)`); đặt cả hai nơi sẽ cộng dồn lề.
-    // Selector dùng $ntt-shell (chứa #page-wrapper) nên đặc hiệu hơn Boost, thắng không cần !important.
-    #{$ntt-shell} #page.drawers.show-drawer-right {
-        // CHỈ margin-right. copied-from-Boost cái `margin-left: 0` là lỗi của bản trước:
-        // rule này khớp cả khi drawer TRÁI đang mở, và vì nó đặc hiệu hơn
-        // `#page.drawers.show-drawer-left.show-drawer-right { margin-left: 285px }` của Boost nên
-        // đè luôn lề trái -> 1280 mở cả hai drawer đo được main.x=48 (drawer trái che 285px nội dung).
-        // Số liệu CI: L1R0 main.x=333 (lề trái OK) nhưng L1R1 main.x=48 (lề trái bị đè) -> bỏ 0.
-        margin-right: $drawer-right-width;
-    }
+    // LỀ TRANG KHI MỞ DRAWER: theme KHÔNG cần rule riêng.
+    // Kiểm bằng cách biên dịch đúng pipeline Moodle (pre.scss -> preset Boost/Bootstrap -> post.scss,
+    // xem deploy/tests/theme_css.mjs): pre.scss khai $drawer-right-width: 345px TRƯỚC preset, nên chính
+    // Boost phát ra `#page.drawers.show-drawer-right { margin-right: 345px }` và
+    // `#page.drawers.show-drawer-left.show-drawer-right { margin-left: 285px; margin-right: 345px }`.
+    // Viết lại rule trùng ở đây chỉ tổ tăng đặc hiệu mà không đổi hành vi.
+    // (Bản trước của file này có một rule như vậy, kèm chú thích nói Boost chỉ chừa 315px trong khi
+    // drawer rộng 345px -> 30px che nội dung. Kết luận đó SAI: 315px chỉ là con số trong
+    // theme/boost/style/moodle.css, tức bản biên dịch của riêng Boost với mặc định của nó, không phải
+    // CSS mà trang dùng theme ntt nhận. Bài học: đừng suy hành vi từ CSS đã biên dịch của theme khác.)
 
     // Lề trang và nút đóng/mở: về đúng vị trí cổ điển (nút sát mép màn hình, cách thanh trên 1rem).
     #{$ntt-shell} #page.drawers {

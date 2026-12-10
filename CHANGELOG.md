@@ -1,3 +1,56 @@
+## Đồng bộ theme alert của nhánh feature (commit `386bd2c5a`)
+
+`feature/apply-ui-project-thesis` có commit mới: alert flash căn 15px + React island `AlertToast`
+(toast góc trên phải). Nhánh Arena merge vào (`18cad82dd`, sạch, 8 file) — phần Moodle cũ được thay
+bằng bản mới; các sửa đổi của Arena trong `_layout-shell.scss` không bị đè.
+
+Đã kiểm thật trong sandbox (không chỉ đọc code):
+
+* `npm i esbuild@0.25.12` (đúng bản pin) build lại từ `src/` ra **byte-identical** với bundle đã
+  commit (`build/AlertToast.js` 4005 B, `build/AlertToast.dev.js` 6776 B; GraderDensity và
+  QuestionBankCards cũng identikal) ⇒ bundle không stale, `--sourcemap`/`--jsx-dev` khớp.
+* Override mustache = file gốc `lib/templates/notification_base.mustache` **cộng đúng 5 dòng** host
+  toast (diff chỉ toàn dòng `>`), không bỏ block/bến nào; `dismissnotification` và `notifications`
+  đều có trong `lang/en/moodle.php` ⇒ render không chết vì thiếu chuỗi.
+* Cách đặt file `theme/ntt/templates/core/…` khớp chuẩn override của Moodle (Boost cũng có
+  `theme/boost/templates/core/login_layout.mustache`).
+* Đọc kỹ fallback: `@keyframes ntt-alert-fallback { to { visibility: visible } }` +
+  `animation: … 0s 2s forwards` — trong 2s alert ẩn để tránh nháy, hết 2s mà island chưa tiếp quản thì
+  alert hiện lại ⇒ không mất thông báo khi JS hỏng. Đây là điểm dễ tưởng thành bug ("ẩn luôn alert"),
+  nên fixture mới kiểm riêng tình huống không JS.
+
+## Fixture mới: `test-moodle-alert-toast.mjs`
+
+Chromium + CSS pipeline thật + bundle đã commit, DOM giả lập đúng output của
+`templates/core/notification_base.mustache`. Kiểm: mount + thứ tự toast, vị trí góc trên phải
+(`y >= 55`, `x+w >= 1240` ở viewport 1280), alert gốc bị `.ntt-alert-toasted` ẩn nhưng vẫn còn trong
+DOM, alert inline ngoài `#user-notifications` không bị đụng, mép alert trùng mép `.card` (±1px),
+`success` có `.ntt-toast__timer` còn `danger` không có, `prefers-reduced-motion: reduce` ⇒
+`animation-name: none`, nút × và Escape gỡ cả toast lẫn alert gốc, alert chèn bằng JS sau load vẫn
+lên toast (`react_autoinit` có `MutationObserver`), và trang không JS thì alert tự hiện lại sau 2s.
+Chưa chạy ở đâu ngoài CI — sandbox không có Chromium.
+
+## Hết đoạn đường "giả lập Bootstrap": `deploy/tests/theme_css.mjs`
+
+Nguyên nhân gốc của chuỗi đỏ `browser-fixtures` không phải theme, mà là **cách fixture dựng CSS**:
+mỗi fixture tự khai vài biến Bootstrap (`$prefix`, `$ntt-radius`, `$border-radius-pill`, …) và tự chọn
+vài partial. Theme refactor một lần là fixture kiểm một bộ CSS mà trang thật không phát ra; đã vỡ vì
+`_arrows.scss` tách khỏi `_forms.scss`, `_layout-shell.scss` nhận hình học drawer, `media-breakpoint`
+trong `_profile.scss`, `@include ntt-nav-pill-active()` trong `_grader.scss`, và `$primary` ở
+`_tokens.scss:194`. `theme_css.mjs` thay cách đó bằng đúng pipeline Moodle
+(`pre.scss` → preset Boost → `post.scss` → `extra.scss`), cần Bootstrap/FontAwesome SCSS nguồn mà
+snapshot không chứa ⇒ CI cài `bootstrap@5.3.8` + `@fortawesome/fontawesome-free@6.7.2` và trỏ qua
+`NODE_PATH`. Đã chạy thật trong sandbox: ra **1 508 611 bytes** trong ~6,5 s, chứa
+`margin-right: 345px`, `margin-left: 285px`, `.drawer.drawer-right { width: 345px }`,
+`.ntt-alert-toasted { display: none }`, `.ntt-toast-stack`, chevron mask — tức các con số mà CI đo
+được trên Chrome thật tự suy ra từ source, không cần chép tay nữa.
+
+Đã chuyển sang CSS thật: `test-moodle-responsive-drawers.mjs` (bỏ luôn ghép
+`theme/boost/style/moodle.css`), `test-moodle-drawer-react.mjs` (vốn hard-code
+`$drawer-right-width: 315px`, tức đang kiểm một giá trị trang thật không dùng), `test-moodle-grader-react.mjs`
+(blocker hiện tại). Các fixture còn lại vẫn dùng preamble cũ — chuyển tiếp theo, do mỗi chỗ cần đối
+chiếu lại assertion của chính nó.
+
 # Changelog
 
 Mọi thay đổi đáng chú ý của đồ án được ghi ở đây.
@@ -27,11 +80,17 @@ code của PR này. Nguyên nhân thật, tìm được nhờ cho test **in số
   bật class body, nạp `_layout-shell.scss` (nơi hình học drawer thực sự nằm từ `e09952d67`),
   **đọc `$drawer-right-width`/`$navbar-height` từ `pre.scss`** thay vì chép tay 315px, và lấy ngưỡng
   từ chính phép đo trạng thái đóng thay vì hằng số.
-* Bug lộ ra trong theme: `pre.scss` đổi `$drawer-right-width` 315 → 345px và ghi rõ biến này dùng
-  chung cho "độ rộng drawer, lề trang khi mở drawer", nhưng phần lề không đổi theo → **30px ngoài
-  cùng của drawer phải che nội dung** trên mọi trang desktop. Sửa trong `_layout-shell.scss`:
-  `body.uses-drawers.drawer-open-right { margin-right: $drawer-right-width; }` (2 class thắng Boost,
-  `.drawer` là `position: fixed` nên drawer vẫn bám mép màn hình).
+* ~~Bug lộ ra trong theme: `pre.scss` đổi `$drawer-right-width` 315 → 345px nhưng lề trang không đổi
+  theo → 30px ngoài cùng của drawer phải che nội dung.~~ **KẾT LUẬN ĐÓ SAI, và sai vì phương pháp kiểm.**
+  Người viết test suy từ `theme/boost/style/moodle.css` — file CSS đã biên dịch của **riêng Boost với mặc
+  định của nó** — chứ không biên dịch pipeline mà trang thật dùng. Biên dịch lại đúng pipeline
+  (`pre.scss` → `theme/boost/scss/preset/default.scss` → `theme/ntt/scss/post.scss`, theo
+  `theme/ntt/lib.php:35-54` và `lib/classes/output/theme_config.php:1274-1281`) thì
+  `$drawer-right-width: 345px` chạy TRƯỚC preset nên chính Boost phát ra
+  `#page.drawers.show-drawer-right { margin-right: 345px }` và
+  `#page.drawers.show-drawer-left.show-drawer-right { margin-left: 285px; margin-right: 345px }`.
+  Không hề có chỗ che nội dung. Hệ quả: rule `margin-right` mà PR này thêm vào `_layout-shell.scss` là
+  **trùng lặp vô ích** — đã gỡ, kèm chú thích giải thích để sau này không ai nối lại từ file CSS của theme khác.
 * `test-moodle-real-profile.mjs`: bỏ mặc định sai "drawer có border-top 1px" — thiết kế theme là
   viền TRÁI 1px, không viền trên (`_drawers.scss`, và chính fixture responsive yêu cầu "không có
   border-top"). Assert mới kiểm cả hai chiều để hợp đồng không bị âm thầm đổi.

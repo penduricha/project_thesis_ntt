@@ -1,18 +1,16 @@
-// Boost's precompiled CSS + actual NTT drawer SCSS, in a synthetic page; not an end-to-end Moodle test.
+// Theme CSS thật (biên dịch đúng pipeline Moodle) trong một trang giả lập; không phải E2E của Moodle.
 import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
-import {createRequire} from 'node:module';
 for (const key of ['PLAYWRIGHT_MODULE', 'CHROMIUM_PATH', 'SASS_MODULE']) if (!process.env[key]) throw new Error(`Set ${key}`);
-const require = createRequire(import.meta.url);
-const sass = require(process.env.SASS_MODULE);
 const {chromium} = await import(process.env.PLAYWRIGHT_MODULE);
+// Trước đây fixture ghép `theme/boost/style/moodle.css` (CSS biên dịch của RIÊNG Boost, mặc định 315px)
+// với vài partial NTT biên dịch bằng biến khai tay. Ghép đó đưa tới hai loại sai:
+//   * thiếu rule vì chọn sai partial (_drawers.scss không còn hình học, nằm ở _layout-shell.scss);
+//   * và NGUY HIỂM hơn: suy luận sai về theme thật. Chính nó làm mình kết luận 'Boost chừa 315px mà
+//     drawer rộng 345px -> 30px che nội dung', trong khi pre.scss đặt $drawer-right-width: 345px TRƯỚC
+//     preset nên Boost tự phát ra margin-right: 345px. Giờ fixture nạp nguyên pipeline thật.
+const {themeCss} = await import('./theme_css.mjs');
 const base = 'php_moodle_503/moodle-latest-503/moodle/public/theme';
-const boost = await readFile(`${base}/boost/style/moodle.css`, 'utf8');
-// HÌNH HỌC DRAWER NẰM Ở _layout-shell.scss (từ commit e09952d67), không còn trong _drawers.scss.
-// Trước đây fixture chỉ nạp _drawers.scss nên kiểm một bộ CSS mà theme thật không còn phát ra:
-// không có left/right của drawer, không có lề trang -> mọi con số đo được đều vô nghĩa.
-const scss = await readFile(`${base}/ntt/scss/ntt/_drawers.scss`, 'utf8');
-const shellScss = await readFile(`${base}/ntt/scss/ntt/_layout-shell.scss`, 'utf8');
 const preScss = await readFile(`${base}/ntt/scss/pre.scss`, 'utf8');
 // Đọc biến từ pre.scss thay vì viết lại số trong test: theme đổi 315 -> 345 thì fixture phải đổi theo.
 const scssVar = (name, fallback = null) => {
@@ -29,19 +27,12 @@ const NAVBAR_HEIGHT = scssVar('navbar-height');
 // dùng 285px (`.show-drawer-left ... margin-left: 285px`), nên fixture lấy đúng giá trị đó.
 const DRAWER_LEFT = scssVar('drawer-left-width', '285px');
 const px = (value) => parseFloat(value);
-const css = sass.compileString(`$prefix: bs-; $ntt-radius: 8px; $navbar-height: ${NAVBAR_HEIGHT};
-$drawer-left-width: ${DRAWER_LEFT}; $drawer-right-width: ${DRAWER_RIGHT}; $zindex-sticky: 1020;
-@mixin media-breakpoint-down($name) { @media (max-width: 991.98px) { @content; } }
-// _layout-shell.scss bọc toàn bộ hình học trong media-breakpoint-up(lg): thiếu mixin này là sass lỗi.
-@mixin media-breakpoint-up($name) { @media (min-width: 992px) { @content; } }
-@mixin transition($value...) { transition: $value; }
-${scss}
-${shellScss}`).css;
+// Một stylesheet duy nhất, đúng như trình duyệt nhận từ Moodle: không cộng dồn style tự chế,
+// không cần khai $ntt-radius/$zindex-sticky bằng tay nữa.
+const css = themeCss();
 const browser = await chromium.launch({headless: true, executablePath: process.env.CHROMIUM_PATH, args: ['--no-sandbox']});
 const fixture = (left, right, layout, dark) => `<!doctype html><html ${dark ? 'data-bs-theme="dark"' : ''}><head>
-<style>${boost}</style><style>:root {--ntt-surface:#fff;--ntt-border:#ddd;--ntt-primary:#047;--ntt-panel-surface:var(--bs-white);}
-[data-bs-theme="dark"] {--ntt-panel-surface:var(--bs-body-bg);}
-*, *::before, *::after {transition:none !important;animation:none !important}</style><style>${css}</style></head>
+<style>${css}</style><style>*, *::before, *::after {transition:none !important;animation:none !important}</style></head>
 <body class="uses-drawers ${layout}"><div id="page-wrapper">
 <div id="theme_boost-drawers-courseindex" class="drawer drawer-left ${left ? 'show' : ''}"><div class="drawerheader"><button id="close-left">close</button></div><div class="drawercontent">Course index</div></div>
 <div id="theme_boost-drawers-blocks" class="drawer drawer-right ${right ? 'show' : ''}"><div class="drawerheader"><button id="close-right">close</button></div><div class="drawercontent">Blocks</div></div>
@@ -81,18 +72,12 @@ try {
             if (width >= 1280) {
                 const leftBox = await page.locator('#theme_boost-drawers-courseindex').boundingBox();
                 const rightBox = await page.locator('#theme_boost-drawers-blocks').boundingBox();
-                // Ba vòng CI liên tiếp đo ra ba số khác nhau, và cả ba đều ĐÚNG — vấn đề là selector:
-                //   left mở một mình  -> main.x = 48   (không chừa chỗ: drawer TRƯỢT ĐÈ nội dung)
-                //   right mở một mình -> main.width = closed.width - 345
-                //   cả hai mở        -> main.x = 333 (= 48 + 285)
-                // Vì Boost chỉ chừa lề trái ở `#page.drawers.show-drawer-left.show-drawer-right`
-                // (bản đã biên dịch), còn rule `body.drawer-open-left #page.drawers` cần class trên
-                // <body> mà layout uses-drawers không bật. Fixture encode đúng ba trạng thái đó,
-                // thay vì một công thức trừ dần chung cho mọi tổ hợp như bản cũ.
-                // Số đo deterministic của vòng CI gần nhất (1280): L0R0 x=48 w=1184 |
-                // L1R0 x=333 w=899 -> drawer trái MỞ RA là trừ đúng 285px, không phải overlay.
-                // Luật chung cho cả bốn trạng thái, và bảng số đo đi kèm mọi message để không thể
-                // suy luận sai nữa.
+                // Luật chừa chỗ, đúng theo pipeline thật ở breakpoint lg:
+                //   drawer TRÁI mở -> margin-left 285px  (kể cả khi drawer phải chưa mở)
+                //   drawer PHẢI mở -> margin-right $drawer-right-width (đọc từ pre.scss: 345px)
+                //   mở cả hai      -> 285 + 345
+                // Trước đây đoạn này ghi 'trái chỉ chừa chỗ khi mở cả hai' vì đọc từ
+                // theme/boost/style/moodle.css; dữ kiện đó sai như chú thích ở đầu file.
                 const leftShift = left ? px(DRAWER_LEFT) : 0;
                 const reserved = leftShift + (right ? px(DRAWER_RIGHT) : 0);
                 if (left) {
