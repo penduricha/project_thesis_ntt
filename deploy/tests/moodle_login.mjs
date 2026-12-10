@@ -8,8 +8,11 @@
 // annotation của CI tự giải thích, không cần tải log.
 export async function loginInto(page, url, {username = 'admin', password = 'Ci-only-Admin123!', attempts = 3} = {}) {
     const onLoginPage = () => page.url().includes('/login/');
-    const formError = async () => (await page.locator('.loginerrormessage, #login_form .alert, .alert-danger')
-        .allInnerTexts().catch(() => [])).join(' | ').replace(/\s+/g, ' ').trim().slice(0, 200);
+    // allTextContents (không phải allInnerTexts): từ commit 386bd2c5a, alert nằm trong
+    // #user-notifications bị island ẩn bằng display:none — innerText sẽ trả chuỗi rỗng và annotation
+    // mất đúng cái mình cần (lý do Moodle từ chối đăng nhập).
+    const formError = async () => (await page.locator('.loginerrormessage, #login_form .alert, .alert-danger, #user-notifications .alert')
+        .allTextContents().catch(() => [])).join(' | ').replace(/\s+/g, ' ').trim().slice(0, 200);
     let last = 'chưa thử lần nào';
     for (let attempt = 1; attempt <= attempts; attempt++) {
         await page.goto(url, {waitUntil: 'domcontentloaded'});

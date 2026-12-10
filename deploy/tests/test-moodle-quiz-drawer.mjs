@@ -80,8 +80,9 @@ try {
         const shot = await page.screenshot();
         assert.deepEqual(sample(shot, 20, 700), rgbOf(canvas),
             `vùng ngoài #page phải tô --ntt-canvas ${canvas} ở ${mode}, pixel=${JSON.stringify(sample(shot, 20, 700))}`);
-        assert.notEqual(canvas.join(','), '255,255,255', `canvas chế độ ${dark ? 'tối' : 'sáng'} không được trắng`);
-        if (dark) assert.notEqual(canvas.join(','), '29,33,37', 'canvas tối phải là màu của theme NTT, không phải mặc định Boost');
+        const canvasRgb = rgbOf(canvas).join(',');
+        assert.notEqual(canvasRgb, '255,255,255', `canvas chế độ ${dark ? 'tối' : 'sáng'} không được trắng (${canvas})`);
+        if (dark) assert.notEqual(canvasRgb, '29,33,37', `canvas tối phải là màu theme NTT, không phải mặc định Boost (${canvas})`);
     }
     // Trang KHÔNG phải quiz: chủ đích của _base.scss là tô canvas cho MỌI trang uses-drawers
     // (luật riêng cho quiz đã bị bỏ — xem _quiz.scss:15-16), nên expectation cũ "html vẫn trắng

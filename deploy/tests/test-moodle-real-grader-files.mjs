@@ -1,4 +1,5 @@
 // Disposable Compose Moodle: actual grader table and private files form.
+import {loginInto} from './moodle_login.mjs';
 import assert from 'node:assert/strict';
 for (const key of ['PLAYWRIGHT_MODULE','CHROMIUM_PATH','MOODLE_CI_COURSE_ID']) if (!process.env[key]) throw new Error(`Set ${key}`);
 const {chromium} = await import(process.env.PLAYWRIGHT_MODULE);
@@ -7,20 +8,18 @@ let step = 'start';
 try {
     const page = await browser.newPage({viewport:{width:1440,height:900}});
     const url = `http://moodle.local:8001/grade/report/grader/index.php?id=${process.env.MOODLE_CI_COURSE_ID}`;
-    await page.goto(url);
-    for (let i=0; i<2 && page.url().includes('/login/'); i++) {
-        await page.locator('input[name=username]').fill('admin');
-        await page.locator('input[name=password]').fill('Ci-only-Admin123!');
-        await Promise.all([page.waitForNavigation({waitUntil:'domcontentloaded'}),page.locator('#loginbtn').click()]);
-        if (page.url().includes('/login/') && i===0) await page.goto(url);
-    }
-    if (page.url().includes('/login/')) throw new Error('CI admin login failed');
-    await page.goto(url);
+    await loginInto(page, url);
     assert.equal(await page.locator('body').getAttribute('id'),'page-grade-report-grader-index');
     step = 'grader table';
     const table = page.locator('#user-grades');
     await table.waitFor({state:'visible'});
-    assert.match(await table.innerText(), /GradeStudent/);
+    // CI đỏ ở dòng này mà message chỉ có /GradeStudent/ -> không phân biệt được bảng RỖNG (login
+    // chưa tới trang, course chưa có học viên) với bảng có nội dung nhưng CSS che. In đủ cả hai.
+    const graderText = await table.innerText();
+    const graderRaw = await table.textContent();
+    assert.match(graderText, /GradeStudent/,
+        `bảng grader phải hiện học viên CI | innerText="${graderText.slice(0, 160)}" `
+        + `textContent="${(graderRaw ?? '').slice(0, 160)}" rows=${await table.locator('tr').count()} url=${page.url()}`);
     const cell = table.locator('tr.userrow .cell').first();
     assert.match(await page.locator('#region-main').evaluate(el => getComputedStyle(el).backgroundColor), /^rgba\(\d+, \d+, \d+, 0\)$/, 'grader region is transparent');
     assert.match(await table.locator('tr.userrow td.cell:not(.overridden):not(.ajaxoverridden)').first().evaluate(el => getComputedStyle(el).backgroundColor), /^rgba\(\d+, \d+, \d+, 0\)$/, 'ordinary grade cells are transparent');

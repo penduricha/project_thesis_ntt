@@ -1,5 +1,6 @@
 // CI disposable Moodle only: real grade overview and an empty quiz view.
 // Quiz attempts/review are covered by browser fixtures, not this integration test.
+import {loginInto} from './moodle_login.mjs';
 import assert from 'node:assert/strict';
 for (const key of ['PLAYWRIGHT_MODULE', 'CHROMIUM_PATH', 'MOODLE_CI_QUIZ_CMID']) if (!process.env[key]) throw new Error(`Set ${key}`);
 const {chromium} = await import(process.env.PLAYWRIGHT_MODULE);
@@ -9,15 +10,8 @@ const bg = locator => locator.evaluate(el => getComputedStyle(el).backgroundColo
 try {
     const page = await browser.newPage({viewport:{width:1440,height:900}});
     const quizUrl = `http://moodle.local:8001/mod/quiz/view.php?id=${process.env.MOODLE_CI_QUIZ_CMID}`;
-    await page.goto(quizUrl);
-    for (let i=0; i<2 && page.url().includes('/login/'); i++) {
-        await page.locator('input[name=username]').fill('admin');
-        await page.locator('input[name=password]').fill('Ci-only-Admin123!');
-        await Promise.all([page.waitForNavigation({waitUntil:'domcontentloaded'}),page.locator('#loginbtn').click()]);
-        if (page.url().includes('/login/') && i===0) await page.goto(quizUrl);
-    }
-    if (page.url().includes('/login/')) throw new Error('CI admin login failed for quiz');
-    await page.goto(quizUrl);
+    // loginInto: chờ "URL rời /login/" thay vì waitForNavigation (form login POST về chính nó).
+    await loginInto(page, quizUrl);
     assert.equal(await page.locator('body').getAttribute('id'),'page-mod-quiz-view');
     await page.locator('#region-main').waitFor();
     assert.match(await bg(page.locator('#region-main')),transparent,'real quiz region is transparent');

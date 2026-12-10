@@ -1,3 +1,4 @@
+import {loginInto} from './moodle_login.mjs';
 // ONLY against the disposable CI Moodle created by ci_moodle_compose_smoke.sh.
 // Uses Moodle's actual edit switch, grader form, CSRF checks and action menu;
 // PHP/database verification is performed independently by the shell script.
@@ -13,15 +14,7 @@ let step = 'login';
 try {
     const page = await browser.newPage({viewport:{width:1440,height:900}});
     const url = `http://moodle.local:8001/grade/report/grader/index.php?id=${course}`;
-    await page.goto(url);
-    for (let i=0; i<2 && page.url().includes('/login/'); i++) {
-        await page.locator('input[name=username]').fill('admin');
-        await page.locator('input[name=password]').fill('Ci-only-Admin123!');
-        await Promise.all([page.waitForNavigation({waitUntil:'domcontentloaded'}),page.locator('#loginbtn').click()]);
-        if (page.url().includes('/login/') && i===0) await page.goto(url);
-    }
-    if (page.url().includes('/login/')) throw new Error('CI admin login failed');
-    await page.goto(url);
+    await loginInto(page, url);
     await page.locator('#user-grades').waitFor({state:'visible'});
     const endTour = page.locator('[data-flexitour=container] [data-role=end]:visible').first();
     try { await endTour.waitFor({state:'visible',timeout:5000}); await endTour.click(); }

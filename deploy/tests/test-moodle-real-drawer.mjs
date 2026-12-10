@@ -1,5 +1,6 @@
 // Only for the disposable CI Compose instance provisioned by ci_moodle_compose_smoke.sh.
 // Exercises real Moodle login, template, course index, CSS, AMD controls and React import-map mount.
+import {loginInto} from './moodle_login.mjs';
 import assert from 'node:assert/strict';
 for (const key of ['PLAYWRIGHT_MODULE', 'CHROMIUM_PATH', 'MOODLE_CI_COURSE_ID']) if (!process.env[key]) throw new Error(`Set ${key}`);
 const {chromium} = await import(process.env.PLAYWRIGHT_MODULE);
@@ -7,21 +8,7 @@ const browser = await chromium.launch({headless: true, executablePath: process.e
 try {
     const page = await browser.newPage({viewport: {width: 1440, height: 900}});
     const courseURL = `http://moodle.local:8001/course/view.php?id=${process.env.MOODLE_CI_COURSE_ID}`;
-    await page.goto(courseURL);
-    for (let attempt = 0; attempt < 2 && page.url().includes('/login/'); attempt++) {
-        await page.locator('input[name=username]').fill('admin');
-        await page.locator('input[name=password]').fill('Ci-only-Admin123!');
-        await Promise.all([page.waitForNavigation({waitUntil: 'domcontentloaded'}), page.locator('#loginbtn').click()]);
-        if (page.url().includes('/login/') && attempt === 0) {
-            // Reload to obtain a fresh login token if Moodle returned to the form.
-            await page.goto(courseURL);
-        }
-    }
-    if (page.url().includes('/login/')) {
-        const message = await page.locator('.alert-danger, .loginerrors').allTextContents();
-        throw new Error(`CI login failed: ${message.join(' ').trim() || 'returned to login'}`);
-    }
-    await page.goto(courseURL);
+    await loginInto(page, courseURL);
     const courseHeading = page.locator('#page-header .page-header-headings h1');
     const alignment = await courseHeading.evaluate(el => { const head = document.querySelector('#page-header').getBoundingClientRect(); const title = el.getBoundingClientRect(); return {offset: title.left - head.left, max: getComputedStyle(document.querySelector('#page-header')).maxWidth}; });
     assert.equal(alignment.max, 'none', 'course heading is not centered in a fixed-width header');
