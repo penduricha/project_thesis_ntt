@@ -122,16 +122,29 @@ try {
         const R = page.locator('#theme_boost-drawers-blocks');
         const lc = await comp(L, 'backgroundColor');
         const rc = await comp(R, 'backgroundColor');
-        const expected = dark ? 'rgb(29, 33, 37)' : 'rgb(255, 255, 255)';
-        assert.equal(lc, expected, `left drawer ${dark ? 'dark' : 'light'}`);
-        assert.equal(rc, expected, `right drawer ${dark ? 'dark' : 'light'}`);
+        // Nền panel phải lấy từ chính token của theme, không hằng số chép tay. Vòng CI này đỏ vì
+        // fixture cũ mong 'rgb(29, 33, 37)' = --bs-body-bg MẶC ĐỊNH của Boost (#1d2125); theme NTT
+        // đổi dark body bg về #1b2a41 ($mds-color-gray-900 trong pre.scss) nên con số cũ sai.
+        const panelBg = await page.evaluate(() => {
+            const probe = document.createElement('div');
+            probe.style.color = 'var(--ntt-panel-surface)';
+            document.body.append(probe);
+            const value = getComputedStyle(probe).color;
+            probe.remove();
+            return value;
+        });
+        assert.match(panelBg, /^rgb\(\d+, \d+, \d+\)$/, `--ntt-panel-surface phải phân giải ra màu, thấy ${panelBg}`);
+        assert.equal(lc, panelBg, `left drawer ${dark ? 'dark' : 'light'} phải dùng --ntt-panel-surface ${panelBg}, thấy ${lc}`);
+        assert.equal(rc, panelBg, `right drawer ${dark ? 'dark' : 'light'} phải dùng --ntt-panel-surface ${panelBg}, thấy ${rc}`);
+        if (!dark) assert.equal(panelBg, 'rgb(255, 255, 255)', `panel sáng phải trắng, thấy ${panelBg}`);
+        if (dark) assert.notEqual(panelBg, 'rgb(255, 255, 255)', `panel tối không được trắng (${panelBg})`);
         assert.equal(lc, rc, 'hai drawer cùng nền panel');
         assert.equal(await comp(L, 'borderTopLeftRadius'), await comp(R, 'borderTopLeftRadius'), 'hai drawer cùng bo góc');
         assert.equal(await comp(L, 'borderRightWidth'), await comp(R, 'borderLeftWidth'), 'viền bên trong đối xứng');
         assert.equal(await comp(L, 'borderRightWidth'), '1px', 'left drawer viền bên trong 1px');
         assert.equal(await comp(L, 'borderTopWidth'), '0px', 'left drawer không có border-top');
         assert.equal(await comp(R, 'borderTopWidth'), '0px', 'right drawer không có border-top');
-        if (dark) assert.notEqual(lc, 'rgb(255, 255, 255)', 'dark drawer không trắng');
+        // (kiểm dark/light đã ở đo --ntt-panel-surface ở trên)
         await page.locator('#close-left').click(); await page.locator('#close-right').click();
     }
     for (const dark of [false, true]) {

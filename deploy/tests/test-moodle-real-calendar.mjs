@@ -32,7 +32,34 @@ try {
                     children: el.children.length, innerHTMLLength: el.innerHTML.length,
                     bodyId: document.body.id, path: location.pathname};
         }).catch(()=>'không đọc được phần tử');
-        throw new Error(`CalendarQuickView không hiển thị (hostCount=${hostCount}) ${JSON.stringify(why)}`);
+        // readMonth() của island trả null vì MỘT trong các điều kiện dưới; in hết để vòng CI sau
+        // kết luận được ngay, không phải đoán (rect h=0 nghĩa là island render <div/> rỗng, không phải CSS che).
+        const diag = await page.evaluate(() => {
+            const root = document.querySelector('[data-template="core_calendar/month_detailed"]');
+            const wrapper = root ? root.querySelector('.calendarwrapper[data-view="month"]') : null;
+            const table = wrapper ? wrapper.querySelector('table.calendarmonth') : null;
+            const days = table ? Array.from(table.querySelectorAll('td[data-region="day"]')) : [];
+            const year = Number(wrapper && wrapper.dataset.year), month = Number(wrapper && wrapper.dataset.month);
+            const first = days[0];
+            return {
+                root: Boolean(root),
+                wrapperInRoot: Boolean(wrapper),
+                wrapperInDoc: document.querySelectorAll('.calendarwrapper[data-view="month"]').length,
+                wrapperAttrs: wrapper ? Array.from(wrapper.attributes).map(a => `${a.name}="${a.value}"`).join(' ') : null,
+                table: Boolean(table), tableClass: table ? table.className : null,
+                year, month,
+                expectedDays: Number.isInteger(year) && Number.isInteger(month) ? new Date(Date.UTC(year, month, 0)).getUTCDate() : null,
+                dayRegionCells: days.length,
+                dayAttrCells: table ? table.querySelectorAll('td[data-day]').length : 0,
+                firstDay: first ? first.dataset.day : null,
+                firstCol: first ? Array.from(first.parentElement.children).indexOf(first) : null,
+                firstStamp: first ? first.dataset.dayTimestamp : null,
+                islandInRoot: root ? root.querySelectorAll('.ntt-calendar-island').length : null,
+                islandRect: (() => { const i = document.querySelector('.ntt-calendar-island'); if (!i) return null;
+                    const r = i.getBoundingClientRect(); return {w: Math.round(r.width), h: Math.round(r.height)}; })(),
+            };
+        }).catch(() => 'không đọc được DOM');
+        throw new Error(`CalendarQuickView không hiển thị (hostCount=${hostCount}) ${JSON.stringify(why)} ${JSON.stringify(diag)}`);
     }
     await page.waitForFunction(() => document.querySelector('[data-react-component="@moodle/lms/theme_ntt/CalendarQuickView"]')?.dataset.reactMounted === '1');
     const wrapper=page.locator('.maincalendar .calendarwrapper[data-view="month"]');
