@@ -86,8 +86,18 @@ try {
         region.insertAdjacentHTML('beforebegin', '<div class="secondary-navigation"><nav class="navigation secondarynav-tabbar"><a class="mds-nav-pill active" aria-current="page" href="#tab" id="quiz-tab">Quiz</a></nav></div>');
         region.insertAdjacentHTML('beforeend', '<div class="card" id="attempt-card"><div class="card-header border-bottom-0" id="attempt-header">Attempt 1</div><table class="table generaltable quizreviewsummary" id="summary"><tbody><tr><th class="cell" scope="row">Status</th><td class="cell">In progress</td></tr></tbody></table></div>');
     });
-    for (const sel of ['#region-main','.secondary-navigation .navigation','#quiz-tab','#attempt-card','#attempt-header','#summary th','#summary td']) assert.equal(await color(page,sel),expected,`quiz view ${sel}`);
-    assert.notEqual(await color(page,'#quiz-tab','borderBottomWidth'),'0px','selected tab has a border');
+    // c4af88caf: #quiz-tab (.mds-nav-pill.active) KHÔNG nằm trong danh sách "trong suốt" được nữa —
+    // ntt-nav-pill-active() tô nền --ntt-primary-soft (light #e8f1fa, dark rgba(102,147,183,.18)).
+    // Lần thứ 4 họ expectation "tab đang chọn trong suốt + gạch chân" xuất hiện (đã sửa ở
+    // real-quiz-grade, report-pages, real-report-pages).
+    for (const sel of ['#region-main','.secondary-navigation .navigation','#attempt-card','#attempt-header','#summary th','#summary td']) assert.equal(await color(page,sel),expected,`quiz view ${sel}`);
+    assert.equal(await color(page,'#quiz-tab'), await tokenColor(page,'--ntt-primary-soft'),
+        'tab đang chọn là pill nền --ntt-primary-soft');
+    // 'selected tab has a border' đòi border-bottom != 0 — thiết kế mới bỏ hẳn gạch chân
+    // (ntt-nav-pill-base đặt border: none). Kiểm lại theo hợp đồng hiện hành: pill bo góc, chữ đậm.
+    assert.equal(await color(page,'#quiz-tab','borderBottomWidth'),'0px','pill không còn gạch chân dưới');
+    assert.notEqual(await color(page,'#quiz-tab','borderTopLeftRadius'),'0px','tab đang chọn bo góc kiểu pill');
+    assert.equal(await color(page,'#quiz-tab','fontWeight'),'600','tab đang chọn chữ 600');
     assert.notEqual(await color(page,'#attempt-card','borderTopLeftRadius'),'0px','attempt card has rounded border');
     await page.locator('#quiz-tab').focus(); await page.keyboard.press('Tab'); await page.keyboard.press('Shift+Tab');
     assert.notEqual(await color(page,'#quiz-tab','outlineStyle'),'none','keyboard focus on navigation remains visible');
