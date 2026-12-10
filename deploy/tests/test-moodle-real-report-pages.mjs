@@ -19,7 +19,18 @@ try {
  assert.equal(await page.locator('[data-action=report-create]').count(),1,'new report Moodle action remains');
  // The mounted navigation must be React's measured landmark, with Moodle's
  // actual links. Compare the border boxes rather than a synthetic viewport width.
- step='report React nav and geometry';
+ // Đọc token màu NỀN (giữ alpha): dùng background-color, không dùng `color`.
+async function tokenSoft(page) {
+    return page.evaluate(() => {
+        const probe = document.createElement('span');
+        probe.style.backgroundColor = 'var(--ntt-primary-soft)';
+        document.body.append(probe);
+        const value = getComputedStyle(probe).backgroundColor;
+        probe.remove();
+        return value;
+    });
+}
+step='report React nav and geometry';
  await page.waitForFunction(()=>document.querySelector('.secondarynav-tabbar.secondarynav-measured nav .mds-nav-pill'));
  assert.ok(await page.locator('.secondarynav-tabbar nav a[href]').count(),'React navigation links');
  for(const width of [1440,390]) for(const dark of [false,true]) for(const rtl of [false,true]) {
@@ -43,8 +54,16 @@ try {
     assert.ok(Math.abs(result.left) <= 24,
         `độ lệch mỗi mép phải nằm trong một gutter: ${JSON.stringify({width,dark,rtl,result})}`);
     console.log(`GEOMETRY ${JSON.stringify({width,dark,rtl,result})}`);
-    assert.ok(result.pill,'active React tab');assert.match(result.pill.bg,transparent);
-    assert.equal(result.pill.radius,'0px');assert.equal(result.pill.border,'2px');
+    assert.ok(result.pill,'active React tab');
+    // Cùng họ expectation cũ như test-moodle-real-quiz-grade (a0858f113 đã sửa bên đó): "tab đang chọn
+    // trong suốt + gạch chân 2px" là thiết kế GẠCH CHÂN. ntt-nav-pill-active() hiện là nền
+    // --ntt-primary-soft, border:none, bo góc, chữ 600. tokenSoft() đọc qua background-color vì dark
+    // dùng rgba(...) và computed `color` sẽ mất alpha (3970bf453).
+    const soft = await tokenSoft(page);
+    assert.ok(result.pill.bg === soft,
+        `tab đang chọn phải nền pill ${soft}, thấy ${result.pill.bg}: ${JSON.stringify({width,dark,rtl})}`);
+    assert.equal(result.pill.border, '0px', `tab đang chọn không còn gạch chân: ${JSON.stringify({width,dark,rtl,result})}`);
+    assert.notEqual(result.pill.radius, '0px', `pill phải bo góc: ${JSON.stringify({width,dark,rtl,result})}`);
     assert.ok(result.navLeft>=-1 && result.navRight<=width+1,`nav fits viewport: ${JSON.stringify({width,dark,rtl,result})}`);
  }
  await page.setViewportSize({width:1440,height:900});

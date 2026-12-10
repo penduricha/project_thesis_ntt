@@ -81,15 +81,18 @@ try {
     // _mixins.scss hiện định nghĩa ntt-nav-pill-active(): nền --ntt-primary-soft, border:none (chỉ đổi
     // border-color nên không vẽ), bo góc $ntt-radius, chữ 600, và chú thích ghi rõ "KHÔNG underline".
     // Kiểm lại theo hợp đồng mới, đọc màu từ token của trang.
+    // Đọc qua background-color chứ KHÔNG qua `color`: 3970bf453 cho thấy dark đặt
+    // --ntt-primary-soft: rgba(102,147,183,0.18), mà computed value của `color` không giữ alpha =>
+    // probe màu cho ra giá trị sai/mất alpha. background-color giữ nguyên rgba.
     const soft = await page.evaluate(() => {
         const probe = document.createElement('span');
-        probe.style.color = 'var(--ntt-primary-soft)';
+        probe.style.backgroundColor = 'var(--ntt-primary-soft)';
         document.body.append(probe);
-        const value = getComputedStyle(probe).color;
+        const value = getComputedStyle(probe).backgroundColor;
         probe.remove();
         return value;
     });
-    assert.match(soft, /^rgb\(\d+, \d+, \d+\)$/, `--ntt-primary-soft phải ra màu, thấy ${soft}`);
+    assert.match(soft, /^rgba?\(\d+, \d+, \d+(, [\d.]+)?\)$/, `--ntt-primary-soft phải phân giải ra màu, thấy ${soft}`);
     for(const sel of ['.mds-nav-pill.active','.mds-nav-pill--selected']) {
         const style=await page.locator(sel).evaluate(el=>{const s=getComputedStyle(el);return {bg:s.backgroundColor,radius:s.borderTopLeftRadius,border:s.borderBottomWidth,weight:s.fontWeight,indicator:el.querySelector('.mds-nav-pill__indicator') && getComputedStyle(el.querySelector('.mds-nav-pill__indicator')).display}});
         assert.equal(style.bg, soft, `${sel}: tab đang chọn phải là nền pill --ntt-primary-soft ${soft}, thấy ${style.bg}`);
