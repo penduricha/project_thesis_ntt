@@ -59,13 +59,18 @@ try {
             const bg = await page.evaluate((sel) => getComputedStyle(document.querySelector(sel)).backgroundColor, selector);
             assert.equal(bg, canvas, `nền ${selector} phải là --ntt-canvas ${canvas} ở ${mode}, thấy ${bg}`);
         }
-        // Luật vẽ lại nền không được ăn hình học drawer: cùng một bộ số cho mọi chế độ màu.
+        // Luật tô nền không được ăn HÌNH HỌC drawer. Ở đây chỉ so light vs dark (DOM trang này là
+        // bản rút gọn, không có #region-main/`.drawercontent` đầy đủ nên Boost không neo drawer dính
+        // mép — CI 75ad0752f đo x=194.5, tức absolute position không áp dụng; hình học drawer tuyệt đối
+        // là việc của test-moodle-responsive-drawers.mjs với DOM chuẩn, đã PASS).
         const geometry = await page.locator('#left').boundingBox();
-        assert(geometry && geometry.x === 0, `drawer trái phải dính mép trái ở ${mode}: ${JSON.stringify(geometry)}`);
-        drawerGeometry = drawerGeometry ?? {width: Math.round(geometry.width), height: geometry.height};
-        assert.equal(Math.round(geometry.width), drawerGeometry.width,
-            `chiều rộng drawer trái không đổi giữa các chế độ: ${JSON.stringify({mode, geometry, drawerGeometry})}`);
-        assert.equal(await page.locator('#left').isVisible(), true, `drawer phải hiển thị ở ${mode}`);
+        assert(geometry, `phải đo được drawer trái ở ${mode}`);
+        assert(await page.locator('#left').isVisible(), `drawer phải hiển thị ở ${mode}`);
+        if (drawerGeometry) {
+            assert.deepEqual(geometry, drawerGeometry,
+                `hình học drawer phải giống nhau giữa light và dark: ${JSON.stringify({mode, geometry, drawerGeometry})}`);
+        }
+        drawerGeometry = geometry;
         // Nền khối nội dung vẫn là panel — đo TRƯỚC khi ẩn subtree bên dưới (boundingBox của phần tử
         // display:none là null nên thứ tự phép đo quan trọng).
         const inner = await page.evaluate((sel) => getComputedStyle(document.querySelector(sel)).backgroundColor, '.main-inner');

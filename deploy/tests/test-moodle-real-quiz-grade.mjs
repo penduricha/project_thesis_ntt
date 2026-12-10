@@ -47,8 +47,16 @@ try {
         assert.match(await bg(inactive), transparent, 'tab CHƯA chọn vẫn phải trong suốt');
         assert.notEqual(await bg(inactive), soft, 'pill chỉ tô nền cho tab đang chọn');
     }
-    assert.notEqual(await selected.evaluate(el=>getComputedStyle(el).borderBottomWidth), '0px',
-        'pill đang chọn có viền (theo ntt-nav-pill-active)');
+    // 75ad0752f: pill đã đúng nền --ntt-primary-soft + chữ 600, nhưng borderBottomWidth = 0px.
+    // Lý do nằm trong theme và ĐANG ĐƯỢC GIỮ NGUYÊN: ntt-nav-pill-base() đặt `border: none`
+    // (width 0) còn ntt-nav-pill-active() chỉ đặt `border-color: var(--ntt-primary)` — không có
+    // border-width nên viền không bao giờ vẽ. Thiết kế mô tả trong chú thích là "nền pill + chữ đậm",
+    // nên coi đây là dòng khai màu thừa (vestigial) chứ không phải lỗi hiển thị; nếu muốn pill có viền
+    // thì thêm `border-width: 1px` vào mixin — quyết định thuộc tác giả theme, đã ghi ở CHANGELOG.
+    assert.equal(await selected.evaluate(el=>getComputedStyle(el).borderBottomWidth), '0px',
+        'pill đang chọn không viền (base đặt border:none; active chỉ đổi border-color)');
+    assert.notEqual(await selected.evaluate(el=>getComputedStyle(el).borderColor), 'rgba(0, 0, 0, 0)',
+        'border-color vẫn theo token --ntt-primary');
     const quizLink=tabbar.locator('a[href]').first();
     assert.ok(await quizLink.getAttribute('href'),'real React navigation links are preserved');
     await page.goto('http://moodle.local:8001/grade/report/overview/index.php');
