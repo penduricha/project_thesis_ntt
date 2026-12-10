@@ -122,11 +122,15 @@ try {
     assert.equal(await page.locator('#user-notifications > .alert').count(), before - 1,
         'đóng toast phải gỡ luôn alert gốc tương ứng');
 
-    // Escape khi toast nhận focus.
-    await toast.locator('.ntt-toast__body').focus();
+    // Escape: handler nằm trên div toast (AlertToast.tsx:71) nên phím chỉ hoạt động khi focus nằm
+    // BÊN TRONG toast. Vòng CI trước mình focus .ntt-toast__body — một <div> không tabindex, nên
+    // element.focus() không có tác dụng, phím rơi xuống <body> và toast không đóng (fixture sai,
+    // không phải theme sai). Đường bàn phím thật: focus nút × rồi Escape.
+    await toast.locator('.ntt-toast__close').focus();
     await page.keyboard.press('Escape');
     await page.waitForTimeout(250);
-    assert.equal(await toast.count(), 0, `Escape phải đóng toast, còn lại ${await toast.count()}`);
+    assert.equal(await toast.count(), 0,
+        `Escape khi focus ở nút đóng phải gỡ toast, còn lại ${await toast.count()} :: ${(await texts()).join(' | ')}`);
 
     // core/notification có thể chèn alert bằng JS sau khi trang đã load.
     await page.evaluate((extra) => document.getElementById('user-notifications').insertAdjacentHTML('beforeend', extra),

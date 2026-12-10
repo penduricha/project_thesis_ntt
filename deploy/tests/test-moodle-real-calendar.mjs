@@ -30,8 +30,18 @@ try {
         })).catch(() => null);
         throw new Error(`CalendarQuickView KHÔNG mount (hostCount=${hostCount}, data-react-mounted=${mounted}, ${JSON.stringify(scripts)})`);
     }
+    // Đảo lại giả thuyết cũ. Từ commit cc095c63, island PORTAL nút bật bảng ngày vào hàng tiêu đề
+    // `.header.d-flex` (CalendarQuickView.tsx:48-63, 100-102) — nên bản thân host RỖNG và cao 0 THEO
+    // THIẾT KẾ. Vòng CI 70c66c01a đo đúng như vậy: hostHtml = '<div class="ntt-calendar-quick"></div>',
+    // rect h=0, blockers[] rỗng, và bảng guards cho thấy readMonth() THỎA MÃN mọi điều kiện
+    // (daysOk, stampOk, continuityOk, weekStartsOn=1) => month !== null, island đã render.
+    // Vậy thứ phải hiển thị là NÚT toggle (ở header nếu portal thành công, hoặc inline nếu không có slot),
+    // không phải cái host.
+    const toggleBtn = page
+        .locator('[data-template="core_calendar/month_detailed"] > .header.d-flex button')
+        .or(host.locator('.ntt-calendar-quick > button')).first();
     try {
-        await host.waitFor({state: 'visible', timeout: 15000});
+        await toggleBtn.waitFor({state: 'visible', timeout: 15000});
     } catch (e) {
         // Bản cũ chỉ để lại TimeoutError. In rõ ai đang che phần tử để annotation đủ để sửa.
         const why=await host.evaluate(el=>{
@@ -44,7 +54,7 @@ try {
                 }
             }
             const r = el.getBoundingClientRect();
-            return {blockers: blockers.slice(0,4), rect: {w: Math.round(r.width), h: Math.round(r.height)},
+            return {blockers: blockers.slice(0,4), hostRect: {w: Math.round(r.width), h: Math.round(r.height)},
                     children: el.children.length, innerHTMLLength: el.innerHTML.length,
                     bodyId: document.body.id, path: location.pathname};
         }).catch(()=>'không đọc được phần tử');
@@ -95,14 +105,15 @@ try {
                 })(),
             };
         }).catch(() => 'không đọc được DOM');
-        throw new Error(`CalendarQuickView không hiển thị (hostCount=${hostCount}) ${JSON.stringify(why)} ${JSON.stringify(diag)}`);
+        throw new Error(`CalendarQuickView: island đã mount nhưng không tìm thấy nút bật bảng ngày `
+            + `(hostCount=${hostCount}) ${JSON.stringify(why)} ${JSON.stringify(diag)}`);
     }
     await page.waitForFunction(() => document.querySelector('[data-react-component="@moodle/lms/theme_ntt/CalendarQuickView"]')?.dataset.reactMounted === '1');
     const wrapper=page.locator('.maincalendar .calendarwrapper[data-view="month"]');
     await wrapper.locator('td[data-region=day]').first().waitFor();
     const panel=await page.locator('#page > .main-inner').evaluate(el=>getComputedStyle(el).backgroundColor);
     assert.equal(await page.locator('#region-main').evaluate(el=>getComputedStyle(el).backgroundColor),panel,'calendar canvas matches panel');
-    const toggle=host.locator('.ntt-calendar-quick > button');
+    const toggle=toggleBtn;
     await toggle.waitFor();
     await toggle.click();
     await host.locator('.rdp-root').waitFor();
