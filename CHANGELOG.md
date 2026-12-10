@@ -75,6 +75,34 @@ chỉ ghi "đã sửa X".
 | 4 | `1545046c5` | `alert-toast` đi qua hết assert hình học/thứ tự, đỏ vì fixture đo `boundingBox()` của alert đã bị `display:none`; sang vòng `525092058` **PASS toàn bộ** |
 | 5 | `07d8f470f` | `alert-toast` **PASS**; chuỗi tới `quiz-drawer` (lần đầu được chạy sau rất lâu) đỏ vì `_quiz.scss` không còn chứa luật tô canvas (đã dời sang `_base.scss`) |
 | 6 | `75ad0752f` | `quiz-drawer` đỏ tiếp ở hình học drawer của DOM rút gọn (x=194.5); đã bỏ đòi hỏi đó vì phần hình học do `responsive-drawers` lo |
+| 7 | `6ba41e048`…`47fdadf6b` | `quiz-drawer` **PASS**; chuỗi đi tới `report-pages` và đỏ ở `sass: Undefined variable $border-radius-pill` (`_grader.scss:287`) — stub compile thiếu Bootstrap |
+| 8 | `6095d4760` | `report-pages` chuyển sang `themeCss()` → đỏ ở `sticky header remains opaque`: `_grader.scss:18-32` **đã đổi** sang "tiêu đề trong suốt + viền dưới + chữ 600" |
+| 9 | `f6b09cb67` | `report-pages` đỏ ở `.mds-nav-pill.active` trong suốt (cùng họ pill); **moodle-smoke tìm ra bug thật**: nút Compact rows không đổi được `paddingTop` (14.4px) |
+| 10 | `a0858f113` | **`fix(theme_ntt)`**: thêm selector cột tên vào luật compact → smoke đi qua grader, tới `real-report-pages` |
+
+### Bug theme THẬT mà chuỗi fixture tìm ra (không phải lỗi test)
+
+`theme/ntt/scss/ntt/_grader.scss` — nút **"Compact rows" vô tác dụng trên trang grader thật**.
+Luật `padding: .9rem 1rem` viết cho `.gradeparent #user-grades .userrow th.header` (1 id, 3 class,
+1 element) **đặc hiệu hơn** luật compact `.gradeparent.ntt-grade-compact #user-grades .cell`
+(1 id, 3 class, 0 element), mà cột tên lại là `th.cell.header` ⇒ `padding-top` vẫn 14.4px dù
+`aria-pressed="true"` và class đã được gắn (`GraderDensity.tsx:45-47`). Đã sửa bằng cách thêm
+`.gradeparent.ntt-grade-compact #user-grades .userrow th.header` vào luật compact, và **xác nhận bằng
+chính pipeline biên dịch** (`themeCss()`: rule mới cùng đặc hiệu và nằm SAU rule cũ → thắng).
+
+### Họ lỗi thứ ba: fixture giả DOM/stub CSS sai, rồi "thành công" trên cái sai
+
+Sau 10 vòng, mọi chỗ đỏ đều thuộc một trong ba loại — **không lần nào là React island hay SCSS hỏng**:
+
+1. **Hằng số màu lỗi thời** (`rgb(29,33,37)`, `rgb(166,205,240)`) → đọc token từ trang.
+2. **Expectation theo thiết kế đã bỏ** ("tab đang chọn trong suốt", "Escape đóng toast", "sticky header
+   opaque", "dấu chấm phải ẩn ở mọi nơi") → đọc SCSS hiện hành, viết lại theo hợp đồng mới.
+3. **Môi trường đo không đại diện** (drawer DOM rút gọn, `boundingBox` giữa transition, `innerText` khác
+   dữ liệu vì `text-transform: uppercase`, stub compile thiếu Bootstrap) → dùng pipeline/CSS thật, đo thứ
+   mà DOM giả thực sự chứng minh được, và đẩy phần còn lại cho fixture DOM chuẩn hoặc moodle-smoke.
+
+Hệ quả rút ra cho kỳ sau: fixture mới phải **bắt đầu bằng việc in giá trị thật** (`token()`, `GEOMETRY`,
+`structure`) thay vì đoán; và `innerText` chỉ dùng khi kiểm những gì người dùng nhìn thấy.
 
 ### Hai quan sát về theme từ fixture mới (KHÔNG tự sửa — quyết định thuộc tác giả)
 
