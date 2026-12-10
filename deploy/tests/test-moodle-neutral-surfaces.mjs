@@ -122,7 +122,7 @@ try {
     // thông báo vẫn giữ kiểu Moodle; sáng/tối, 390/1440px, LTR/RTL.
     // Cùng lý do: bản stub cần $navbar-height/$line-height-base khai tay, tức fixture kiểm CSS giả.
     const baseCss = css;
-    const standardHtml = (dir) => `<!doctype html><html dir="${dir}"><head><meta name="viewport" content="width=device-width"><style>${boost}</style><style>${tokens}${baseCss}</style></head><body class="path-mod-forum pagelayout-standard"><div class="main-inner"><main id="region-main" role="main"><section class="card mb-4"><div class="card-body">Nội dung thẻ</div></section><input class="form-control" placeholder="Tìm kiếm"><input class="form-control" disabled placeholder="Bị khóa"><button class="btn btn-primary">Mức chính</button><button class="btn btn-secondary">Mức phụ</button><div class="alert alert-info">Thông tin</div></main></div></body></html>`;
+    const standardHtml = (dir) => `<!doctype html><html dir="${dir}"><head><meta name="viewport" content="width=device-width"><style>${boost}</style><style>${baseCss}</style></head><body class="path-mod-forum pagelayout-standard"><div class="main-inner"><main id="region-main" role="main"><section class="card mb-4"><div class="card-body">Nội dung thẻ</div></section><input class="form-control" placeholder="Tìm kiếm"><input class="form-control" disabled placeholder="Bị khóa"><button class="btn btn-primary">Mức chính</button><button class="btn btn-secondary">Mức phụ</button><div class="alert alert-info">Thông tin</div></main></div></body></html>`;
     for (const width of [390, 1440]) for (const dark of [false, true]) for (const dir of ['ltr', 'rtl']) {
         const std = await browser.newPage();
         await std.setViewportSize({width, height: 900});
