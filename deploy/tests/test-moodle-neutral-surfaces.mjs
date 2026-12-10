@@ -2,6 +2,7 @@
 // it does not simulate a real Moodle quiz submission or course editing backend.
 import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
+import {MEDIA_STUBS} from './scss_prelude.mjs';
 import {createRequire} from 'node:module';
 for (const key of ['PLAYWRIGHT_MODULE','CHROMIUM_PATH','SASS_MODULE']) if (!process.env[key]) throw new Error(`Set ${key}`);
 const sass = createRequire(import.meta.url)(process.env.SASS_MODULE);
