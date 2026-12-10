@@ -90,16 +90,31 @@ try {
     await toast.first().waitFor({state: 'visible', timeout: 8000});
     const texts = async () => (await toast.allTextContents()).map(text => text.trim().replace(/\s+/g, ' '));
     assert.equal(await page.locator('#ntt-toast-stack').count(), 1, 'island phải tạo đúng một vùng chứa toast trong <body>');
-    assert.deepEqual(await texts(), ['Bookmark deleted.', 'Cannot read that file.'],
-        `cả hai flash phải thành toast, đúng thứ tự Moodle in ra :: ${(await texts()).join(' | ')}`);
+    assert.equal(await toast.count(), 2, `cả hai flash phải thành toast :: ${(await texts()).join(' | ')}`);
+    // Thứ tự phải kiểm bằng HÌNH ẢNH (y), không bằng DOM: mỗi island tự append portal của nó vào stack
+    // theo thứ tự module chạy xong, còn thứ tự Moodle được giữ bằng CSS `order` (AlertToast.tsx:73
+    // set item.order = index của alert, Toast render style={{order}}). Vòng CI 1545046c5 đỏ đúng chỗ
+    // này: allTextContents() trả ['Cannot read that file.', 'Bookmark deleted.'] trong khi hai toast
+    // xếp đúng thứ tự trên màn hình.
+    const laid = [];
     for (const index of [0, 1]) {
         const box = await toast.nth(index).boundingBox();
         assert(box, `toast ${index} phải nhìn thấy được`);
-        assert(box.x + box.width >= 1280 - 40, `toast ${index} phải sát mép phải: right=${Math.round(box.x + box.width)}/1280`);
-        assert(box.y >= 55 && box.y < 300, `toast ${index} phải ở góc trên, dưới thanh 60px: y=${Math.round(box.y)}`);
-        assert.equal(await toast.nth(index).getAttribute('role'), index === 0 ? 'status' : 'alert',
-            `toast ${index} phải có role theo mức độ (${index === 0 ? 'status' : 'alert'})`);
+        laid.push({index, y: Math.round(box.y), right: Math.round(box.x + box.width),
+            text: (await toast.nth(index).innerText()).trim().replace(/\s+/g, ' '),
+            role: await toast.nth(index).getAttribute('role')});
     }
+    laid.sort((a, b) => a.y - b.y);
+    assert.deepEqual(laid.map(item => item.text), ['Bookmark deleted.', 'Cannot read that file.'],
+        `thứ tự hiển thị (theo y) phải đúng thứ tự Moodle in alert :: ${JSON.stringify(laid)}`);
+    for (const item of laid) {
+        assert(item.right >= 1280 - 40, `toast "${item.text}" phải sát mép phải: right=${item.right}/1280`);
+        assert(item.y >= 55 && item.y < 300, `toast "${item.text}" phải ở góc trên, dưới thanh 60px: y=${item.y}`);
+    }
+    assert.equal(laid[0].role, 'status', `toast success phải role=status :: ${JSON.stringify(laid)}`);
+    assert.equal(laid[1].role, 'alert', `toast danger phải role=alert :: ${JSON.stringify(laid)}`);
+    const success = toast.filter({hasText: /Bookmark deleted/});
+    const danger = toast.filter({hasText: /Cannot read that file/});
     assert.equal(await page.locator('#user-notifications > .alert.ntt-alert-toasted').count(), 2,
         'alert flash phải được đánh dấu .ntt-alert-toasted');
     assert.equal(await page.locator('#user-notifications > .alert:visible').count(), 0,
@@ -111,12 +126,12 @@ try {
     assert(! (await texts()).some(text => text.includes('Alert inline ngoài')),
         `alert inline không bị đưa lên toast :: ${(await texts()).join(' | ')}`);
 
-    assert.equal(await toast.nth(0).locator('.ntt-toast__timer').count(), 1, 'toast success phải có thanh đếm tự ẩn');
-    assert.equal(await toast.nth(1).locator('.ntt-toast__timer').count(), 0, 'toast danger không được tự ẩn');
+    assert.equal(await success.locator('.ntt-toast__timer').count(), 1, 'toast success phải có thanh đếm tự ẩn');
+    assert.equal(await danger.locator('.ntt-toast__timer').count(), 0, 'toast danger không được tự ẩn');
 
     // Đóng bằng nút ×: gỡ cả toast lẫn alert gốc (không để lại bản ẩn vô hình trong DOM).
     const before = await page.locator('#user-notifications > .alert').count();
-    await toast.nth(1).locator('.ntt-toast__close').click();
+    await danger.locator('.ntt-toast__close').click();
     await page.waitForTimeout(250);
     assert.equal(await toast.count(), 1, `nhấn × phải gỡ toast, còn lại ${await toast.count()} :: ${(await texts()).join(' | ')}`);
     assert.equal(await page.locator('#user-notifications > .alert').count(), before - 1,
@@ -126,7 +141,7 @@ try {
     // BÊN TRONG toast. Vòng CI trước mình focus .ntt-toast__body — một <div> không tabindex, nên
     // element.focus() không có tác dụng, phím rơi xuống <body> và toast không đóng (fixture sai,
     // không phải theme sai). Đường bàn phím thật: focus nút × rồi Escape.
-    await toast.locator('.ntt-toast__close').focus();
+    await success.locator('.ntt-toast__close').focus();
     await page.keyboard.press('Escape');
     await page.waitForTimeout(250);
     assert.equal(await toast.count(), 0,
@@ -143,7 +158,8 @@ try {
     await page.emulateMedia({reducedMotion: 'reduce'});
     await page.reload({waitUntil: 'load'});
     await toast.first().waitFor({state: 'visible', timeout: 8000});
-    const timerName = await toast.nth(0).locator('.ntt-toast__timer').evaluate(el => getComputedStyle(el).animationName);
+    const timerName = await toast.filter({hasText: /Bookmark deleted/}).locator('.ntt-toast__timer')
+        .evaluate(el => getComputedStyle(el).animationName);
     assert.equal(timerName, 'none', `prefers-reduced-motion phải tắt thanh đếm, thấy animation-name=${timerName}`);
     await page.emulateMedia({reducedMotion: 'no-preference'});
 
