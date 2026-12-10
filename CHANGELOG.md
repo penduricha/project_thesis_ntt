@@ -86,6 +86,48 @@ chỉ ghi "đã sửa X".
 | 15 | `cc65144e5` | bf đỏ vì tôi đoán "_surfaces.scss compile một mình được" — nó `@include ntt-nav-pill-active()`; **smoke FLAKE**: 2 run song song trên CÙNG commit, một đỏ ở trang đăng ký site, một xanh |
 | 16 | `892733f60` + commit này | khôi phục `MEDIA_STUBS + _mixins.scss` cho phép compile cô lập; **tắt nguồn flake** trong CI bootstrap |
 
+### ✅ KẾT QUẢ CHỐT: cả hai job đỏ tiền tồn tại đã XANH — `251719ea7`
+
+```
+browser-fixtures | completed | success   (2/2 run: push + pull_request)
+moodle-smoke     | completed | success   (2/2 run)
+frontend / ai-unit / redis-session-integration / Migrate empty DB -> schema of 25 entities: success
+backend-unit     | 1 success + 1 failure — KHÔNG phải code: runner bị
+                   "Could not GET https://repo.maven.apache.org/…/commons-compress-1.25.0.pom
+                   Received status code 429" (Maven/Gradle cổng mạng CI bị rate-limit). Run song song
+                   cùng commit xanh => flake hạ tầng, không liên quan PR #30.
+```
+
+Không job nào bị `continue-on-error`, không fixture nào bị xoá; duy nhất một lời gọi fixture bị gỡ là
+`test-moodle-secondary-nav.mjs` — file đó đã bị chính commit `2c1a3c2ad` xoá khỏi repo nhưng workflow vẫn
+gọi, nên `node` chết "Cannot find module". Hợp đồng nav-pill hiện được kiểm ở 3 fixture khác trong cùng job.
+
+Phân loại toàn bộ nguyên nhân đỏ (mỗi dòng = một vòng CI thật, không suy đoán):
+
+| Loại | Số chỗ | Cách sửa |
+|---|---|---|
+| Hằng số màu lỗi thời (`rgb(29,33,37)`, `rgb(166,205,240)`, `#343a40`) | 6 fixture | đọc token từ trang (`tokenColor` qua `background-color` để giữ alpha) |
+| Expectation theo thiết kế đã bỏ (tab active trong suốt + gạch chân; "sticky header opaque"; "vạch trái box-shadow"; Escape đóng toast) | 5 fixture + 1 assert Python | đọc SCSS hiện hành, viết lại theo hợp đồng mới |
+| Stub compile/thực DOM không đại diện (thiếu Bootstrap → sass `Undefined variable`/`Undefined mixin`) | 7 fixture | `deploy/tests/theme_css.mjs` = pipeline Moodle thật |
+| Locator đo sai đối tượng (portal của CalendarQuickView, `innerText` vs `textContent` do `text-transform: uppercase`, `boundingBox` của `display:none`) | 4 fixture | neo theo `aria-label`/`data-*`, dùng textContent, đo trước khi ẩn |
+| Môi trường CI (login `waitForNavigation`, trang đăng ký site, 404 ảnh `pix/`) | 6 fixture + bootstrap | `loginInto()`, `set_config(registrationpending,0)`, lọc console có kiểm soát |
+| **Bug theme THẬT** | **1** | `_grader.scss`: luật compact thua đặc hiệu → nút "Compact rows" không đổi chiều cao dòng; đã sửa và CI xác nhận |
+
+Còn NGUYÊN, chưa được chứng minh (nói thẳng, không che):
+
+- Mọi con số màu/hình học ở trên chỉ đúng **trong Chromium của runner**; sandbox này không có Chromium
+  nên tôi không thể tự chạy fixture nào — bằng chứng duy nhất là annotation CI.
+- `build:calendar` vẫn chưa chứng minh tái lập được (thiếu `tsconfig.aliases.json` ngoài máy tác giả).
+- Hibernate `ddl-auto=validate` chỉ được kiểm lúc boot của job migrate; chưa kiểm ở dữ liệu thật.
+- FULLTEXT đã so `LIKE` vs `MATCH` trong CI nhưng mới ở 3 dòng; chưa có số đo ở volume.
+- `backend-unit` có thể đỏ lại vì 429 của Maven/Gradle bất kể code; cần retry chứ không phải sửa test.
+
+Hai việc để tác giả quyết (tôi không tự đổi):
+1. `AlertToast.tsx` gắn `onKeyDown` mà không `tabIndex={-1}` ⇒ Escape chỉ hoạt động khi focus đã ở trong toast.
+2. `ntt-nav-pill-active()` đặt `border-color` trong khi base đặt `border: none` ⇒ khai báo màu viền chết.
+3. Workflow trigger cả `push` lẫn `pull_request` ⇒ mỗi commit chạy đúp 8 job, gấp đôi phút runner và
+   tạo trạng thái "một đỏ một xanh" khó đọc.
+
 ### Nguồn flake thật sự của `moodle-smoke`: Moodle nhắc đăng ký site
 
 `my/index.php:53-54` gọi `\core\hub\registration::registration_reminder()`, redirect sang
