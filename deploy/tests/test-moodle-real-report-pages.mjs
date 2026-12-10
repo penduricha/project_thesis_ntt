@@ -42,7 +42,7 @@ step='report React nav and geometry';
         const content=document.querySelector('.reportbuilder-wrapper').getBoundingClientRect();
         const pill=document.querySelector('.secondarynav-tabbar .mds-nav-pill.active, .secondarynav-tabbar .mds-nav-pill--selected');
         const s=pill && getComputedStyle(pill);
-        return {left:nav.left-content.left,right:nav.right-content.right,navLeft:nav.left,navRight:nav.right,pill:s&&{bg:s.backgroundColor,radius:s.borderBottomLeftRadius,border:s.borderBottomWidth}};
+        return {left:nav.left-content.left,right:nav.right-content.right,navLeft:nav.left,navRight:nav.right,pill:s&&{bg:s.backgroundColor,radius:s.borderTopLeftRadius,weight:s.fontWeight,border:s.borderBottomWidth}};
     });
     // Hợp đồng HÌNH HỌC đúng, rút từ số đo thật trên Moodle (899f22481):
     // navLeft=56, navRight=1384 trong khi wrapper 71..1369  =>  left=-15, right=+15, ĐỐI XỨNG.
@@ -63,7 +63,9 @@ step='report React nav and geometry';
     assert.ok(result.pill.bg === soft,
         `tab đang chọn phải nền pill ${soft}, thấy ${result.pill.bg}: ${JSON.stringify({width,dark,rtl})}`);
     assert.equal(result.pill.border, '0px', `tab đang chọn không còn gạch chân: ${JSON.stringify({width,dark,rtl,result})}`);
+    // borderBottomLeftRadius vô nghĩa với thiết kế mới (không còn gạch chân); đọc borderTopLeftRadius.
     assert.notEqual(result.pill.radius, '0px', `pill phải bo góc: ${JSON.stringify({width,dark,rtl,result})}`);
+    assert.equal(result.pill.weight, '600', `tab đang chọn chữ 600: ${JSON.stringify({width,dark,rtl,result})}`);
     assert.ok(result.navLeft>=-1 && result.navRight<=width+1,`nav fits viewport: ${JSON.stringify({width,dark,rtl,result})}`);
  }
  await page.setViewportSize({width:1440,height:900});
