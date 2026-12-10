@@ -59,11 +59,29 @@ try {
         return {left:nav.left-content.left,right:nav.right-content.right};
     });
     assert.ok(Math.abs(geometry.left)<1 && Math.abs(geometry.right)<1,`nav/content edges: ${JSON.stringify({width,dark,rtl,geometry})}`);
+    // CI f6b09cb67: fixture mong pill đang chọn TRONG SUỐT + gạch chân 2px — đúng là thiết kế cũ.
+    // _mixins.scss hiện định nghĩa ntt-nav-pill-active(): nền --ntt-primary-soft, border:none (chỉ đổi
+    // border-color nên không vẽ), bo góc $ntt-radius, chữ 600, và chú thích ghi rõ "KHÔNG underline".
+    // Kiểm lại theo hợp đồng mới, đọc màu từ token của trang.
+    const soft = await page.evaluate(() => {
+        const probe = document.createElement('span');
+        probe.style.color = 'var(--ntt-primary-soft)';
+        document.body.append(probe);
+        const value = getComputedStyle(probe).color;
+        probe.remove();
+        return value;
+    });
+    assert.match(soft, /^rgb\(\d+, \d+, \d+\)$/, `--ntt-primary-soft phải ra màu, thấy ${soft}`);
     for(const sel of ['.mds-nav-pill.active','.mds-nav-pill--selected']) {
-        const style=await page.locator(sel).evaluate(el=>{const s=getComputedStyle(el);return {bg:s.backgroundColor,radius:s.borderBottomLeftRadius,border:s.borderBottomWidth,indicator:el.querySelector('.mds-nav-pill__indicator') && getComputedStyle(el.querySelector('.mds-nav-pill__indicator')).display}});
-        assert.match(style.bg,transparent);assert.equal(style.radius,'0px');assert.equal(style.border,'2px');
-        if(style.indicator) assert.equal(style.indicator,'none');
+        const style=await page.locator(sel).evaluate(el=>{const s=getComputedStyle(el);return {bg:s.backgroundColor,radius:s.borderTopLeftRadius,border:s.borderBottomWidth,weight:s.fontWeight,indicator:el.querySelector('.mds-nav-pill__indicator') && getComputedStyle(el.querySelector('.mds-nav-pill__indicator')).display}});
+        assert.equal(style.bg, soft, `${sel}: tab đang chọn phải là nền pill --ntt-primary-soft ${soft}, thấy ${style.bg}`);
+        assert.equal(style.border, '0px', `${sel}: thiết kế mới bỏ hẳn gạch chân dưới`);
+        assert.equal(style.weight, '600', `${sel}: tab đang chọn chữ 600`);
+        assert.notEqual(style.radius, '0px', `${sel}: pill phải bo góc, không vuông`);
+        if(style.indicator) assert.equal(style.indicator,'none', `${sel}: dấu chấm 4px của Boost phải bị ẩn`);
     }
+    assert.match(await color('.mds-nav-pill:not(.active):not(.mds-nav-pill--selected)'), transparent,
+        'tab CHƯA chọn vẫn trong suốt');
     await page.locator('#new').click(); assert.equal(await page.evaluate(()=>window.clicked),2);
     await page.evaluate(()=>document.body.id='page-user-preferences');
     assert.match(await color('#region-main'),transparent);assert.match(await color('#pref-card'),transparent);
