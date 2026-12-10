@@ -60,13 +60,19 @@ const pageHtml = (withScript) => `<!doctype html><html lang="en"><head><meta nam
 <div class="alert alert-info mt-3">Alert inline ngoài vùng flash</div>
 </div></div></div></div></div>
 ${withScript ? `<script type="module">import '@moodle/lms/core/react_autoinit';</script>` : ''}</body></html>`;
+const served = new Map();
 const server = createServer(async (req, res) => {
     if (req.url === '/' || req.url === '/nojs') {
         res.writeHead(200, {'content-type': 'text/html; charset=utf-8'});
         return res.end(pageHtml(req.url === '/'));
     }
-    if (!files[req.url]) {res.writeHead(404); return res.end();}
-    try {res.writeHead(200, {'content-type': 'text/javascript'}); res.end(await readFile(resolve(root, files[req.url])));} catch (e) {res.destroy(e);}
+    if (!files[req.url]) {served.set(req.url, 404); res.writeHead(404); return res.end();}
+    try {
+        const body = await readFile(resolve(root, files[req.url]));
+        served.set(req.url, 200);
+        res.writeHead(200, {'content-type': 'text/javascript'});
+        res.end(body);
+    } catch (e) {served.set(req.url, 500); res.destroy(e);}
 });
 // NTT_FIXTURE_DRY=1: dựng trang và kiểm các bundle tồn tại, không mở browser (dùng ở sandbox không có
 // Chromium; CI không đặt biến này).
@@ -84,9 +90,17 @@ try {
     const page = await browser.newPage({viewport: {width: 1280, height: 800}});
     const errors = [];
     page.on('pageerror', error => errors.push(`pageerror: ${error.message}`));
-    page.on('console', message => { if (message.type() === 'error') errors.push(`console: ${message.text()}`); });
+    // Bỏ qua 'Failed to load resource': CSS thật của theme trỏ tới ảnh/phông của Moodle
+    // (pix/, font/) mà stub server này không phục vụ — 404 loại đó là sản phẩm của fixture, không phải
+    // lỗi theme. Module JS thì kiểm tường minh bên dưới (mọi path phải 200).
+    page.on('console', message => {
+        if (message.type() === 'error' && !/Failed to load resource/.test(message.text())) errors.push(`console: ${message.text()}`);
+    });
     await page.goto(`${url}/`, {waitUntil: 'load'});
     const toast = page.locator('.ntt-toast');
+    await toast.first().waitFor({state: 'visible', timeout: 8000});
+    const notLoaded = Object.keys(files).filter(path => served.get(path) !== 200);
+    assert.deepEqual(notLoaded, [], `bundle React/island phải tải được hết, thiếu: ${notLoaded.join(', ')}`);
     await toast.first().waitFor({state: 'visible', timeout: 8000});
     const texts = async () => (await toast.allTextContents()).map(text => text.trim().replace(/\s+/g, ' '));
     assert.equal(await page.locator('#ntt-toast-stack').count(), 1, 'island phải tạo đúng một vùng chứa toast trong <body>');
