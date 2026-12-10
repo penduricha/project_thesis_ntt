@@ -19,6 +19,7 @@ try {
     // textContent/rows — tức đúng những trường cần để phân biệt "bảng không có dòng nào" với
     // "có dòng nhưng CSS che". Đặt số đếm trước, text cắt còn 40 ký tự.
     const graderText = await table.innerText();
+    const graderRaw = await table.textContent();
     const structure = await page.evaluate(() => ({
         rows: document.querySelectorAll('#user-grades tr').length,
         userRows: document.querySelectorAll('#user-grades tr.userrow').length,
@@ -34,7 +35,11 @@ try {
             return c ? `${(c.textContent || '').trim().slice(0, 24)}/${(c.innerText || '').trim().slice(0, 24)}` : 'no-cell';
         }),
     })).catch(() => null);
-    assert.match(graderText, /GradeStudent/,
+    // bf98244f8/31fa1d27e trả lời: ô đầu tiên của .userrow có textContent "CGCI GradeStudent" nhưng
+    // innerText "CGCI GRADESTUDENT…" — theme dùng text-transform: uppercase nên innerText khác hẳn
+    // chuỗi trong dữ liệu. Kiểm bằng textContent (nội dung) + regex không phân biệt hoa thường;
+    // text-transform đã có assert riêng ở chỗ khác nếu cần.
+    assert.match(graderRaw ?? '', /GradeStudent/i,
         `bảng grader thiếu học viên CI ${JSON.stringify(structure)} inner="${graderText.replace(/\s+/g, ' ').slice(0, 40)}"`);
     const cell = table.locator('tr.userrow .cell').first();
     assert.match(await page.locator('#region-main').evaluate(el => getComputedStyle(el).backgroundColor), /^rgba\(\d+, \d+, \d+, 0\)$/, 'grader region is transparent');

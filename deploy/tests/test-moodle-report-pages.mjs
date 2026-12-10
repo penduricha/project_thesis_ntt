@@ -41,8 +41,9 @@ try {
     // (.heading .cell {background-color: transparent; border:0; border-bottom: 1px solid var(--ntt-border);
     // font-weight: 600}) — CI 6095d4760 đỏ vì fixture mong cái theme đã cố tình bỏ. Kiểm đúng hợp đồng mới:
     // trong thật + CÓ viền dưới + chữ 600 (mất cả ba thì hàng tiêu đề hoà vào nền, đó mới là lỗi).
-    const heading = page.locator('.heading th:first-child');
-    assert.equal(await color(heading), 'rgba(0, 0, 0, 0)', 'hàng tiêu đề grader phải trong suốt theo thiết kế');
+    const headingSel = '.heading th:first-child';
+    const heading = page.locator(headingSel);
+    assert.equal(await color(headingSel), 'rgba(0, 0, 0, 0)', 'hàng tiêu đề grader phải trong suốt theo thiết kế');
     assert.equal(await heading.evaluate(el => getComputedStyle(el).borderBottomWidth), '1px',
         'tiêu đề phân biệt bằng viền dưới 1px var(--ntt-border)');
     assert.equal(await heading.evaluate(el => getComputedStyle(el).fontWeight), '600', 'tiêu đề chữ đậm 600');
