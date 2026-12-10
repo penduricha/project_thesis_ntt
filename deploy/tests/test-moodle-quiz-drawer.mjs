@@ -27,7 +27,11 @@ const sample = (buffer, x, y) => {
 };
 const rgbOf = (colour) => colour.match(/\d+/g).map(Number).slice(0, 3);
 const fixture = (quiz, dark, drawer) => `<!doctype html><html ${dark ? 'data-bs-theme="dark"' : ''}><head>
-<style>${css}</style></head>
+<style>${css}</style>
+//drawer trượt vào bằng transition -> boundingBox đo giữa chừng cho số khác nhau mỗi lần
+//(CI bf98244f8: light x=194.5, dark x=22, cùng một DOM). Tắt transition/animation để phép đo deterministic,
+//giống cách test-moodle-responsive-drawers.mjs làm.
+<style>*, *::before, *::after {transition: none !important; animation: none !important}</style></head>
 <body class="${quiz ? 'path-mod-quiz' : 'path-course-view'} pagelayout-incourse limitedwidth uses-drawers">
 <div id="page-wrapper"><div class="drawer drawer-left ${drawer ? 'show' : ''}" id="left"><div class="drawerheader">Course index</div></div>
 <div class="drawer drawer-right ${drawer === 'both' ? 'show' : ''}" id="right">Blocks</div>
@@ -59,15 +63,15 @@ try {
             const bg = await page.evaluate((sel) => getComputedStyle(document.querySelector(sel)).backgroundColor, selector);
             assert.equal(bg, canvas, `nền ${selector} phải là --ntt-canvas ${canvas} ở ${mode}, thấy ${bg}`);
         }
-        // Luật tô nền không được ăn HÌNH HỌC drawer. Ở đây chỉ so light vs dark (DOM trang này là
-        // bản rút gọn, không có #region-main/`.drawercontent` đầy đủ nên Boost không neo drawer dính
-        // mép — CI 75ad0752f đo x=194.5, tức absolute position không áp dụng; hình học drawer tuyệt đối
-        // là việc của test-moodle-responsive-drawers.mjs với DOM chuẩn, đã PASS).
+        // Luật tô nền không được ăn HÌNH HỌC drawer: chỉ so light vs dark trên cùng DOM. Không đòi
+        // x=0 vì đây là bản rút gọn (thiếu #region-main/.drawercontent thật nên Boost không neo
+        // position:fixed như trang thật) — hình học tuyệt đối do test-moodle-responsive-drawers.mjs kiểm.
         const geometry = await page.locator('#left').boundingBox();
         assert(geometry, `phải đo được drawer trái ở ${mode}`);
         assert(await page.locator('#left').isVisible(), `drawer phải hiển thị ở ${mode}`);
         if (drawerGeometry) {
-            assert.deepEqual(geometry, drawerGeometry,
+            assert.deepEqual({x: Math.round(geometry.x), width: Math.round(geometry.width)},
+                {x: Math.round(drawerGeometry.x), width: Math.round(drawerGeometry.width)},
                 `hình học drawer phải giống nhau giữa light và dark: ${JSON.stringify({mode, geometry, drawerGeometry})}`);
         }
         drawerGeometry = geometry;

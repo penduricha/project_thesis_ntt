@@ -15,11 +15,21 @@ try {
     await table.waitFor({state:'visible'});
     // CI đỏ ở dòng này mà message chỉ có /GradeStudent/ -> không phân biệt được bảng RỖNG (login
     // chưa tới trang, course chưa có học viên) với bảng có nội dung nhưng CSS che. In đủ cả hai.
+    // Message phải NGẮN: GitHub cắt annotation khoảng 200 ký tự, bản 160+160 ký tự trước đó mất phần
+    // textContent/rows — tức đúng những trường cần để phân biệt "bảng không có dòng nào" với
+    // "có dòng nhưng CSS che". Đặt số đếm trước, text cắt còn 40 ký tự.
     const graderText = await table.innerText();
-    const graderRaw = await table.textContent();
+    const structure = await page.evaluate(() => ({
+        rows: document.querySelectorAll('#user-grades tr').length,
+        userRows: document.querySelectorAll('#user-grades tr.userrow').length,
+        cells: document.querySelectorAll('#user-grades td.cell, #user-grades th.cell').length,
+        rawLen: (document.querySelector('#user-grades')?.textContent ?? '').trim().length,
+        frozen: document.querySelectorAll('#frozen-header-container, .frozen-container').length,
+        hiddenRows: Array.from(document.querySelectorAll('#user-grades tr.userrow'))
+            .filter(r => getComputedStyle(r).display === 'none').length,
+    })).catch(() => null);
     assert.match(graderText, /GradeStudent/,
-        `bảng grader phải hiện học viên CI | innerText="${graderText.slice(0, 160)}" `
-        + `textContent="${(graderRaw ?? '').slice(0, 160)}" rows=${await table.locator('tr').count()} url=${page.url()}`);
+        `bảng grader thiếu học viên CI ${JSON.stringify(structure)} inner="${graderText.replace(/\s+/g, ' ').slice(0, 40)}"`);
     const cell = table.locator('tr.userrow .cell').first();
     assert.match(await page.locator('#region-main').evaluate(el => getComputedStyle(el).backgroundColor), /^rgba\(\d+, \d+, \d+, 0\)$/, 'grader region is transparent');
     assert.match(await table.locator('tr.userrow td.cell:not(.overridden):not(.ajaxoverridden)').first().evaluate(el => getComputedStyle(el).backgroundColor), /^rgba\(\d+, \d+, \d+, 0\)$/, 'ordinary grade cells are transparent');
