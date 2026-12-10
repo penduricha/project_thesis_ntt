@@ -27,6 +27,12 @@ try {
         frozen: document.querySelectorAll('#frozen-header-container, .frozen-container').length,
         hiddenRows: Array.from(document.querySelectorAll('#user-grades tr.userrow'))
             .filter(r => getComputedStyle(r).display === 'none').length,
+        // Dòng có thật (rows=4, userRows=1, cells=13 ở bf98244f8) nhưng innerText không chứa tên =>
+        // phải thấy tên nằm ở đâu: ô đầu tiên của mỗi userrow, cả textContent lẫn innerText.
+        firstCells: Array.from(document.querySelectorAll('#user-grades tr.userrow')).map(r => {
+            const c = r.querySelector('td.cell, th.cell');
+            return c ? `${(c.textContent || '').trim().slice(0, 24)}/${(c.innerText || '').trim().slice(0, 24)}` : 'no-cell';
+        }),
     })).catch(() => null);
     assert.match(graderText, /GradeStudent/,
         `bảng grader thiếu học viên CI ${JSON.stringify(structure)} inner="${graderText.replace(/\s+/g, ' ').slice(0, 40)}"`);

@@ -2,23 +2,21 @@
 // asserted alongside light/dark, mobile/desktop and RTL; real Moodle is in CI.
 import assert from 'node:assert/strict';
 import {createRequire} from 'node:module';
-import {MEDIA_STUBS} from './scss_prelude.mjs';
 import {readFile} from 'node:fs/promises';
 for (const key of ['PLAYWRIGHT_MODULE','CHROMIUM_PATH','SASS_MODULE']) if (!process.env[key]) throw new Error(`Set ${key}`);
 const {chromium} = await import(process.env.PLAYWRIGHT_MODULE);
 const sass = createRequire(import.meta.url)(process.env.SASS_MODULE);
 const root = 'php_moodle_503/moodle-latest-503/moodle/public';
 const read = path => readFile(`${root}/${path}`,'utf8');
-const [boost, original, grader, pages] = await Promise.all([
-    read('theme/boost/style/moodle.css'),read('grade/report/grader/styles.css'),
-    read('theme/ntt/scss/ntt/_grader.scss'),read('theme/ntt/scss/ntt/_report-pages.scss'),
-]);
-const mixins=await readFile(`${root}/theme/ntt/scss/ntt/_mixins.scss`, 'utf8');
-const css=sass.compileString(`$prefix:bs-;\n${MEDIA_STUBS}\n${mixins}\n${grader}\n${pages}`, {logger: {warn() {}}}).css;
-const html=`<!doctype html><html><head><meta name="viewport" content="width=device-width"><style>${boost}</style><style>${original}</style><style>
-:root{--ntt-border:#ccd3dd;--ntt-border-strong:#888;--ntt-panel-surface:#fff;--ntt-text:#222;--ntt-text-muted:#555;--ntt-primary:#00549f;--ntt-on-primary-soft:#00549f}
-[data-bs-theme=dark]{--ntt-panel-surface:#212529;--ntt-text:#fff;--ntt-border:#888;--ntt-border-strong:#aaa;--ntt-on-primary-soft:#afdbff}
-${css}</style></head><body id="page-course-view-topics"><header id="page-header" class="header-maxwidth"><div class="page-header-headings"><h1>Course</h1></div></header>
+// CSS theme thật qua pipeline Moodle (xem deploy/tests/theme_css.mjs). Vòng CI 47fdadf6b đỏ ở đây vì
+// stub compile không có biến Bootstrap (_grader.scss:287 cần $border-radius-pill, _tokens.scss cần
+// $primary) — cùng gốc với mọi fixture trước: giả lập Bootstrap bằng biến khai tay.
+const original = await read('grade/report/grader/styles.css');
+const {themeCss} = await import('./theme_css.mjs');
+const css = themeCss();
+// CSS plugin grader đặt TRƯỚC stylesheet theme: fixture này kiểm phần ghi đè của theme. Trang thật
+// phát <link> plugin sau stylesheet theme; thứ tự đó do moodle-smoke kiểm trên trang grader thật.
+const html=`<!doctype html><html><head><meta name="viewport" content="width=device-width"><style>${original}</style><style>${css}</style><style>*, *::before, *::after {transition: none !important; animation: none !important}</style></head><body id="page-course-view-topics"><header id="page-header" class="header-maxwidth"><div class="page-header-headings"><h1>Course</h1></div></header>
 <div id="page" class="drawers"><div class="main-inner"><div class="secondary-navigation"><nav class="navigation secondarynav-tabbar"><a class="mds-nav-pill active" href="#course">Course</a><a class="mds-nav-pill mds-nav-pill--selected" href="#more"><span class="mds-nav-pill__indicator"></span>More</a></nav></div><div id="region-main"><div role="main">
 <div class="tertiary-navigation"><div class="d-flex"><button id="filter">Filter</button></div></div>
 <div class="gradeparent"><table id="user-grades" class="table"><thead><tr class="heading"><th class="cell header">Student</th><th class="cell">Quiz</th></tr></thead>
