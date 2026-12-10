@@ -87,6 +87,136 @@
     }
 }
 
+// ---- Thông báo flash của Moodle ("Bookmark deleted.", "Post added.", ...) -----------------------------------------
+// 1) Căn bề ngang: mọi khối trong #region-main (tiêu đề, thẻ, bảng) cách mép khung 15px, riêng <span id="user-notifications">
+//    tràn hết bề ngang nên alert rộng hơn thẻ bên dưới mỗi bên 15px. Cho nó cùng khoảng cách.
+#region-main > #user-notifications {
+    display: block;
+    padding-inline: 15px;
+}
+
+// 2) React island AlertToast (theme_ntt/AlertToast) đưa thông báo lên góc trên bên phải và ẩn alert inline.
+//    Tránh nháy: alert inline ẩn đi và chỉ tự hiện lại sau 2s nếu island không tiếp quản (JS lỗi/không tải được).
+@keyframes ntt-alert-fallback {
+    to {
+        visibility: visible;
+    }
+}
+
+#user-notifications > .alert:has(+ .ntt-alert-host) {
+    animation: ntt-alert-fallback 0s 2s forwards;
+    visibility: hidden;
+}
+
+#user-notifications > .alert.ntt-alert-toasted {
+    display: none;
+}
+
+.ntt-toast-stack {
+    display: flex;
+    flex-direction: column;
+    gap: .625rem;
+    inset-block-start: calc(#{$navbar-height} + .75rem);
+    inset-inline-end: 1rem;
+    max-width: calc(100vw - 2rem);
+    pointer-events: none; // chỉ từng thông báo nhận chuột, vùng trống vẫn bấm xuyên qua được
+    position: fixed;
+    width: 26rem;
+    z-index: 1090; // trên thanh điều hướng, drawer và hộp thoại
+
+    &:empty {
+        display: none;
+    }
+}
+
+@keyframes ntt-toast-in {
+    from {
+        opacity: 0;
+        transform: translateX(1rem);
+    }
+
+    to {
+        opacity: 1;
+        transform: none;
+    }
+}
+
+@keyframes ntt-toast-timer {
+    from {
+        transform: scaleX(1);
+    }
+
+    to {
+        transform: scaleX(0);
+    }
+}
+
+.ntt-toast.alert {
+    align-items: flex-start;
+    // Nổi trên nội dung nên nền phải đặc: màu alert (có thể trong suốt ở chế độ tối) đặt lên nền bề mặt.
+    background-color: var(--ntt-surface);
+    background-image: linear-gradient(var(--#{$prefix}alert-bg), var(--#{$prefix}alert-bg));
+    box-shadow: $ntt-shadow-pop;
+    display: flex;
+    gap: .75rem;
+    margin: 0;
+    overflow: hidden;
+    padding: .875rem 1rem;
+    pointer-events: auto;
+    position: relative;
+
+    @media (prefers-reduced-motion: no-preference) {
+        animation: ntt-toast-in .2s ease-out;
+    }
+
+    .ntt-toast__icon {
+        flex: 0 0 1.25rem;
+        margin-top: .125rem;
+    }
+
+    .ntt-toast__body {
+        flex: 1 1 auto;
+        min-width: 0;
+        overflow-wrap: anywhere;
+
+        > :last-child,
+        p:last-child {
+            margin-bottom: 0;
+        }
+    }
+
+    // Nút đóng của Bootstrap mặc định nằm tuyệt đối trong .alert-dismissible: đưa về dòng chảy flex.
+    .ntt-toast__close {
+        flex: 0 0 auto;
+        margin: -.25rem -.5rem 0 0;
+        padding: .5rem;
+        position: static;
+    }
+
+    // Thanh đếm ngược tự ẩn (chỉ có ở success/info); dừng khi rê chuột hoặc tiêu điểm bàn phím nằm trong thông báo.
+    // Người chọn "giảm chuyển động" không có animation nên thông báo không tự ẩn.
+    .ntt-toast__timer {
+        animation: ntt-toast-timer linear forwards;
+        background-color: currentcolor;
+        bottom: 0;
+        height: 3px;
+        inset-inline: 0;
+        opacity: .35;
+        position: absolute;
+        transform-origin: left center;
+
+        @media (prefers-reduced-motion: reduce) {
+            animation: none;
+            display: none;
+        }
+    }
+
+    &:hover .ntt-toast__timer,
+    &:focus-within .ntt-toast__timer {
+        animation-play-state: paused;
+    }
+}
+
 // Thông báo nổi (toast).
 .toast {
     border-radius: $ntt-radius;
