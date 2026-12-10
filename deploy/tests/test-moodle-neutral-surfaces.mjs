@@ -137,8 +137,19 @@ try {
         assert.equal(await color(std, 'body'), expectedSurface, `body ${width} ${dark} ${dir}`);
         assert.equal(await color(std, '#region-main'), 'rgba(0, 0, 0, 0)', `region-main ${width} ${dark} ${dir}`);
         assert.equal(await color(std, '.main-inner'), 'rgba(0, 0, 0, 0)', `main-inner ${width} ${dark} ${dir}`);
-        // Thẻ trắng ở sáng; chế độ tối giữ thẻ tối của Boost (không đổi trạng thái thành phần).
-        assert.equal(await color(std, '.card'), dark ? 'rgb(52, 58, 64)' : 'rgb(255, 255, 255)', `card ${width} ${dark} ${dir}`);
+        // 769cdf083: literal 'rgb(52, 58, 64)' = #343a40 là --bs-secondary-bg của Boost committed CSS
+        // (theme/boost/style/moodle.css, khối [data-bs-theme=dark]) — nhưng pipeline NTT đổi chính token
+        // đó: pre.scss:44 $mds-color-gray-800: #2d3d55 nên dark --bs-secondary-bg = #2d3d55 và thẻ tối
+        // COMPUTE ra 'rgb(45, 61, 85)'. Kiểm theo token của trang, không chép màu Boost.
+        const cardBg = await color(std, '.card');
+        assert.match(cardBg, /^rgb\(\d+, \d+, \d+\)$/, `thẻ phải có nền đặc, thấy ${cardBg} (${width} ${dark} ${dir})`);
+        if (dark) {
+            assert.equal(cardBg, await tokenColor(std, '--bs-secondary-bg'),
+                `thẻ tối phải theo --bs-secondary-bg của theme (${width} ${dark} ${dir})`);
+            assert.notEqual(cardBg, expectedSurface, 'thẻ tối phải khác nền body để còn nhìn thấy ranh giới');
+        } else {
+            assert.equal(cardBg, 'rgb(255, 255, 255)', `thẻ sáng trắng (${width} ${dark} ${dir})`);
+        }
         assert.equal(await color(std, '.form-control:not(:disabled)'), expectedSurface, `form-control ${width} ${dark} ${dir}`);
         // Ô nhập bị khóa là trạng thái, không phải trang trí: giữ nền xám của thiết kế.
         assert.equal(await color(std, '.form-control:disabled'), expectedDisabled, `disabled input ${width} ${dark} ${dir}`);
