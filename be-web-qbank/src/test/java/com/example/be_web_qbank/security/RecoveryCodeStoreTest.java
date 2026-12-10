@@ -1,5 +1,6 @@
 package com.example.be_web_qbank.security;
 
+import com.example.be_web_qbank.enums.AccountStatus;
 import com.example.be_web_qbank.model.jpa.Admin;
 import com.example.be_web_qbank.model.jpa.TotpCredential;
 import com.example.be_web_qbank.repository.jpa.AdminRepository;
@@ -28,6 +29,7 @@ class RecoveryCodeStoreTest {
     private void activeCredential() {
         Admin admin = new Admin();
         admin.setTotpEnabled(true);
+        admin.setAccountStatus(AccountStatus.ACTIVE);
         TotpCredential c = new TotpCredential();
         c.setCredentialId(42L);
         when(admins.findForTotpUpdate(7L)).thenReturn(admin);

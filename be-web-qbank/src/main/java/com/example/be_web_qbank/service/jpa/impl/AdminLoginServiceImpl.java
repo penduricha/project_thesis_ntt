@@ -76,8 +76,9 @@ public class AdminLoginServiceImpl {
 
         // Reserve atomically before BCrypt. Counts all attempts, including successful ones;
         // no concurrent success can erase reservations from other in-flight attempts.
-        // Use the socket peer, not an untrusted X-Forwarded-For header. Behind a proxy this is
-        // a shared limit, so keep it conservative and configure trusted forwarding upstream.
+        // Controllers pass ClientIpResolver's result: trust X-Real-IP only from the exact
+        // configured NGINX peer (which overwrites it); otherwise this remains the socket peer.
+        // Never consume arbitrary X-Forwarded-For values here.
         String peer = ip == null ? "unknown" : ip;
         long ipWait = limiter.reserve("ip", peer, 300, Duration.ofMinutes(1));
         if (ipWait > 0) return LoginOutcome.locked(ipWait);

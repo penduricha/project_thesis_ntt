@@ -20,8 +20,11 @@ await context.route('**/api/web/**', async route => {
       status = 426; body = { success: false, code:'WEB_CLIENT_UPGRADE_REQUIRED' }
     } else body = { success:true, data: gate ? afterGate : beforeGate }
   } else if (path.endsWith('/admin/auth/login/auto/access-token')) {
-    const accepted = gate ? bearer === afterGate.accessToken : [old.accessToken, beforeGate.accessToken].includes(bearer)
-    status = accepted ? 200 : 401; body = { success:accepted, data:accepted ? {adminId:7} : null }
+    if (req.method() !== 'POST') { status = 405; body = { success:false, code:'METHOD_NOT_ALLOWED' } }
+    else {
+      const accepted = gate ? bearer === afterGate.accessToken : [old.accessToken, beforeGate.accessToken].includes(bearer)
+      status = accepted ? 200 : 401; body = { success:accepted, data:accepted ? {adminId:7} : null }
+    }
   } else if (path.endsWith('/admin/information/basic')) body = { data:{ adminId:7, adminName:'Test', role:'ADMIN' } }
   else if (path.endsWith('/admin/information/detail')) body = { data:{} }
   await route.fulfill({ status, contentType:'application/json', body:JSON.stringify(body) })
@@ -52,19 +55,21 @@ try {
   assert.deepEqual(exposed, { accessReadable:true, refreshReadable:true }, 'same-origin JavaScript can read the IDB token pair')
   const legacyTab = await context.newPage()
   await legacyTab.goto(base + '#/login')
-  const legacyCheck = () => legacyTab.evaluate(async () => (await fetch('/api/web/admin/auth/login/auto/access-token', { headers:{ Authorization:'Bearer ' + localStorage.getItem('accessToken') } })).status)
-  assert.equal(await legacyCheck(), 200, 'mock gate off: old tab still works')
+  const legacyCheck = () => legacyTab.evaluate(async () => (await fetch('/api/web/admin/auth/login/auto/access-token', { method:'POST', headers:{ Authorization:'Bearer ' + localStorage.getItem('accessToken') } })).status)
+  assert.equal(await legacyCheck(), 200, 'mock gate off: stored legacy access token remains accepted via POST')
+  const legacyGet = await legacyTab.evaluate(async () => (await fetch('/api/web/admin/auth/login/auto/access-token', { headers:{ Authorization:'Bearer ' + localStorage.getItem('accessToken') } })).status)
+  assert.equal(legacyGet, 405, 'credential-bearing auto-login rejects GET')
   assert.equal(await page.evaluate(pair => localStorage.getItem('accessToken') === pair.accessToken && localStorage.getItem('refreshToken') === pair.refreshToken, old), true)
   gate = true
   assert.equal(await legacyCheck(), 401, 'mock gate on: old marker rejected')
   const oldLogin = await legacyTab.evaluate(async () => (await fetch('/api/web/admin/auth/login', { method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({adminId:'7', password:'x'}) })).status)
   assert.equal(oldLogin, 426)
   // Sessions issued before the gate, including new code, also require login again.
-  const beforeStatus = await page.evaluate(async token => (await fetch('/api/web/admin/auth/login/auto/access-token', {headers:{Authorization:'Bearer ' + token}})).status, beforeGate.accessToken)
+  const beforeStatus = await page.evaluate(async token => (await fetch('/api/web/admin/auth/login/auto/access-token', {method:'POST', headers:{Authorization:'Bearer ' + token}})).status, beforeGate.accessToken)
   assert.equal(beforeStatus, 401)
   const result = await page.evaluate(async () => (await import('/src/auth/transactionalRuntime.js')).coordinatorForSession().login({adminId:'7', password:'x'}))
   assert.equal(result.success, true)
-  const afterStatus = await page.evaluate(async token => (await fetch('/api/web/admin/auth/login/auto/access-token', {headers:{Authorization:'Bearer ' + token}})).status, afterGate.accessToken)
+  const afterStatus = await page.evaluate(async token => (await fetch('/api/web/admin/auth/login/auto/access-token', {method:'POST', headers:{Authorization:'Bearer ' + token}})).status, afterGate.accessToken)
   assert.equal(afterStatus, 200)
   console.log('Chromium + mock HTTP: JS-readable IDB confirmed; legacy gate-off/on and required re-login demonstrated')
 } finally { await context.close(); await browser.close() }

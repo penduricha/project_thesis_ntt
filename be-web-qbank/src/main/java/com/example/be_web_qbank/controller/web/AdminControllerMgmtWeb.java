@@ -2,6 +2,7 @@ package com.example.be_web_qbank.controller.web;
 
 import com.example.be_web_qbank.security.AuthSessionStore;
 import com.example.be_web_qbank.security.AuthenticationRateLimiter;
+import com.example.be_web_qbank.security.ClientIpResolver;
 import com.example.be_web_qbank.security.SessionLogoutService;
 import com.example.be_web_qbank.dto.AdminLoginDTO;
 import com.example.be_web_qbank.dto.LoginOutcome;
@@ -11,6 +12,7 @@ import com.example.be_web_qbank.service.jpa.impl.AdminLoginServiceImpl;
 import com.example.be_web_qbank.service.redis.impl.AdminTokenServiceImpl;
 import com.example.be_web_qbank.service.jpa.impl.AdminServiceImpl;
 import jakarta.servlet.http.HttpServletRequest;
+import jakarta.validation.Valid;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
@@ -38,6 +40,7 @@ public class AdminControllerMgmtWeb {
     private final AuthSessionStore sessions;
     private final SessionLogoutService logoutService;
     private final AuthenticationRateLimiter rateLimiter;
+    private final ClientIpResolver clientIpResolver;
 
     @Value("${app.auth.transactional-web-required:false}")
     private boolean transactionalWebRequired;
@@ -46,20 +49,24 @@ public class AdminControllerMgmtWeb {
     private AdminJwtTokenProvider adminJwtTokenProvider;
 
 
-    public AdminControllerMgmtWeb(AdminServiceImpl adminService, AdminTokenServiceImpl adminTokenService, AdminLoginServiceImpl adminLoginService, AuthSessionStore sessions, SessionLogoutService logoutService, AuthenticationRateLimiter rateLimiter) {
+    public AdminControllerMgmtWeb(AdminServiceImpl adminService, AdminTokenServiceImpl adminTokenService,
+                                  AdminLoginServiceImpl adminLoginService, AuthSessionStore sessions,
+                                  SessionLogoutService logoutService, AuthenticationRateLimiter rateLimiter,
+                                  ClientIpResolver clientIpResolver) {
         this.adminService = adminService;
         this.adminTokenService = adminTokenService;
         this.adminLoginService = adminLoginService;
         this.sessions = sessions;
         this.logoutService = logoutService;
         this.rateLimiter = rateLimiter;
+        this.clientIpResolver = clientIpResolver;
     }
 
     @PostMapping("/auth/logout")
     public ResponseEntity<?> logoutAdmin(@RequestBody Map<String, Object> adminRequestLogout,
                                          HttpServletRequest http) {
 
-        String remoteAddr = http.getRemoteAddr();
+        String remoteAddr = clientIpResolver.resolve(http);
         long wait = rateLimiter.reserve("web-logout", remoteAddr == null ? "unknown" : remoteAddr, 10, Duration.ofMinutes(1));
         if (wait > 0) {
             return ResponseEntity.status(HttpStatus.TOO_MANY_REQUESTS)
@@ -102,8 +109,8 @@ public class AdminControllerMgmtWeb {
         return null;
     }
 
-    // Ưu tiên POST (giữ GET tương thích ngược với client cũ).
-    @RequestMapping(value = "/auth/login/auto/access-token", method = {RequestMethod.POST, RequestMethod.GET})
+    // POST-only keeps bearer credentials out of URL-based logging and cache semantics.
+    @PostMapping("/auth/login/auto/access-token")
     public ResponseEntity<?> loginAdminAutoBySendAccessToken(
             @RequestHeader(value = "Authorization", required = false) String authHeader) throws RuntimeException {
 
@@ -152,8 +159,8 @@ public class AdminControllerMgmtWeb {
         return ResponseEntity.ok(responseSuccess);
     }
 
-    // Ưu tiên POST vì xoay refresh token làm thay đổi trạng thái phiên; giữ GET tương thích ngược client cũ.
-    @RequestMapping(value = "/auth/login/auto/refresh-token", method = {RequestMethod.POST, RequestMethod.GET})
+    // POST-only: rotating a refresh token mutates session state and must not be a GET.
+    @PostMapping("/auth/login/auto/refresh-token")
     public ResponseEntity<?> loginAdminAutoBySendRefreshToken(
             @RequestHeader(value = "Authorization", required = false) String authHeader) throws RuntimeException {
 
@@ -286,8 +293,8 @@ public class AdminControllerMgmtWeb {
     //  - Đã bật 2FA, mã sai/hết hạn  -> success=false, data.code="TOTP_INVALID"
     //  - Nhập sai quá nhiều lần      -> success=false, data.code="LOCKED", data.retryAfterSeconds
     @PostMapping({"/auth/login", "/auth/login/totp"}) // /auth/login/totp giữ lại cho client cũ
-    public ResponseEntity<?> loginAdmin(@RequestBody AdminLoginDTO req, HttpServletRequest http) {
-        String remoteAddr = http.getRemoteAddr();
+    public ResponseEntity<?> loginAdmin(@Valid @RequestBody AdminLoginDTO req, HttpServletRequest http) {
+        String remoteAddr = clientIpResolver.resolve(http);
         long wait = rateLimiter.reserve("web-login", remoteAddr == null ? "unknown" : remoteAddr, 5, Duration.ofMinutes(1));
         if (wait > 0) {
             return ResponseEntity.status(HttpStatus.TOO_MANY_REQUESTS)
@@ -302,7 +309,7 @@ public class AdminControllerMgmtWeb {
             return ResponseEntity.status(HttpStatus.UPGRADE_REQUIRED)
                     .body(Map.of("success", false, "code", "WEB_CLIENT_UPGRADE_REQUIRED", "message", "Update the web client and sign in again."));
         }
-        LoginOutcome outcome = adminLoginService.login(req, http.getRemoteAddr(), http.getHeader("User-Agent"));
+        LoginOutcome outcome = adminLoginService.login(req, remoteAddr, http.getHeader("User-Agent"));
         if (outcome.status() == LoginStatus.LOCKED) {
             return ResponseEntity.status(HttpStatus.TOO_MANY_REQUESTS)
                     .header("Retry-After", String.valueOf(Math.max(1, outcome.retryAfterSeconds())))

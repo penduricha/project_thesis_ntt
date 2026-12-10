@@ -21,7 +21,7 @@ class WebClientRolloutTest {
         AdminLoginServiceImpl login = mock(AdminLoginServiceImpl.class);
         var controller = new AdminControllerMgmtWeb(mock(AdminServiceImpl.class), mock(AdminTokenServiceImpl.class),
                 login, mock(AuthSessionStore.class), mock(SessionLogoutService.class),
-                mock(AuthenticationRateLimiter.class));
+                mock(AuthenticationRateLimiter.class), new ClientIpResolver(""));
         var request = mock(AdminLoginDTO.class);
         var http = mock(HttpServletRequest.class);
         when(http.getRemoteAddr()).thenReturn("peer");
@@ -40,7 +40,7 @@ class WebClientRolloutTest {
         AdminLoginServiceImpl login = mock(AdminLoginServiceImpl.class);
         AdminControllerMgmtWeb controller = new AdminControllerMgmtWeb(mock(AdminServiceImpl.class),
                 mock(AdminTokenServiceImpl.class), login, mock(AuthSessionStore.class), mock(SessionLogoutService.class),
-                mock(AuthenticationRateLimiter.class));
+                mock(AuthenticationRateLimiter.class), new ClientIpResolver(""));
         AdminLoginDTO request = mock(AdminLoginDTO.class);
         HttpServletRequest http = mock(HttpServletRequest.class);
         when(http.getRemoteAddr()).thenReturn("127.0.0.1");

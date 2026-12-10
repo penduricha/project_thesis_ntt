@@ -69,14 +69,14 @@ public class Admin implements Serializable {
     @Column(name = "totp_enabled")
     private Boolean totpEnabled = false;
 
-    // PENDING (mới đăng ký, chờ OTP) -> ACTIVE -> LOCKED / DISABLED.
+    // PENDING (chưa được kích hoạt tường minh) -> ACTIVE -> LOCKED / DISABLED.
     @Enumerated(EnumType.STRING)
     @Column(length = 20, name = "account_status")
     private AccountStatus accountStatus = AccountStatus.PENDING;
 
-    /** Legacy PENDING/null accounts remain usable until an activation policy is agreed. */
+    /** Only activated accounts may authenticate; null/legacy and pending states fail closed. */
     public boolean isLoginAllowed() {
-        return accountStatus != AccountStatus.LOCKED && accountStatus != AccountStatus.DISABLED;
+        return accountStatus == AccountStatus.ACTIVE;
     }
 
     @Column(columnDefinition = "datetime(6)", name = "password_changed_at")

@@ -44,7 +44,7 @@ class SubjectScopeTest {
 
     @Test void assignedScopeAppliesToQuestionTaskSuggestionAndDraft() {
         TransactionSynchronizationManager.setActualTransactionActive(true);
-        Admin lecturer = new Admin(); lecturer.setRole(Role.LECTURER);
+        Admin lecturer = new Admin(); lecturer.setRole(Role.LECTURER); lecturer.setAccountStatus(AccountStatus.ACTIVE);
         when(admins.findForScopeAccess(7L)).thenReturn(lecturer);
         when(assignments.assignedSubjectIds(7L)).thenReturn(List.of(10L));
         var access = scope.forActor(7L);
@@ -69,11 +69,11 @@ class SubjectScopeTest {
 
     @Test void noAssignmentsIsNotAllAndAdminDoesNotNeedAssignmentTable() {
         TransactionSynchronizationManager.setActualTransactionActive(true);
-        Admin lecturer = new Admin(); lecturer.setRole(Role.LECTURER);
+        Admin lecturer = new Admin(); lecturer.setRole(Role.LECTURER); lecturer.setAccountStatus(AccountStatus.ACTIVE);
         when(admins.findForScopeAccess(7L)).thenReturn(lecturer);
         when(assignments.assignedSubjectIds(7L)).thenReturn(List.of());
         assertThrows(QBankException.class, () -> scope.forActor(7L).requireSubject(10L));
-        Admin admin = new Admin(); admin.setRole(Role.ADMIN);
+        Admin admin = new Admin(); admin.setRole(Role.ADMIN); admin.setAccountStatus(AccountStatus.ACTIVE);
         when(admins.findForScopeAccess(1L)).thenReturn(admin);
         var access = scope.forActor(1L);
         assertTrue(access.admin()); access.requireSubject(999L);
@@ -81,7 +81,7 @@ class SubjectScopeTest {
     }
     @Test void freshLookupObservesRevocationAndRejectsTasksWithoutQuestion() {
         TransactionSynchronizationManager.setActualTransactionActive(true);
-        Admin lecturer = new Admin(); lecturer.setRole(Role.LECTURER);
+        Admin lecturer = new Admin(); lecturer.setRole(Role.LECTURER); lecturer.setAccountStatus(AccountStatus.ACTIVE);
         when(admins.findForScopeAccess(7L)).thenReturn(lecturer);
         when(assignments.assignedSubjectIds(7L)).thenReturn(List.of(10L), List.of());
         scope.forActor(7L).requireSubject(10L);

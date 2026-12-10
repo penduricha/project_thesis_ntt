@@ -10,7 +10,7 @@ import java.io.Serializable;
 import java.time.Instant;
 
 /**
- * Phiên Web đang hoạt động. Key: wsess:{sid}, TTL 30 ngày (= refresh token).
+ * Active Web session. Key: wsess:{sid}; server-side lifetime is capped at the 7-day refresh-token window.
  * Tương ứng 1-1 với model.jpa.WebSession (cùng sid = sessionId).
  * Đặt tên ActiveWebSession để không trùng tên với entity JPA.
  */
@@ -18,7 +18,7 @@ import java.time.Instant;
 @Setter
 @NoArgsConstructor
 @AllArgsConstructor
-@RedisHash(value = "active_web_sessions", timeToLive = 2_592_000)
+@RedisHash(value = "active_web_sessions", timeToLive = 604_800)
 public class ActiveWebSession implements Serializable {
 
     @Serial

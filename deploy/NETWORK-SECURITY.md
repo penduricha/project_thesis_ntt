@@ -1,17 +1,22 @@
 # Cấu hình mạng và bảo mật: dev và đường tới production
 
-**Trạng thái:** Compose mặc định vẫn là môi trường phát triển, **không sẵn sàng production**. Chưa deploy, chưa cấp chứng chỉ, chưa cấp quyền CSDL, chưa cấu hình firewall hay thay đổi volume hiện hữu. Không thực hiện các bước có tác động tới CSDL thật khi chưa có backup, staging và phê duyệt.
+**Trạng thái:** các thay đổi hardening trong repo chưa được triển khai production. Chưa cấp chứng chỉ, chưa thay grants/schema trên volume hiện hữu, chưa cấu hình firewall và chưa có end-to-end runtime test cho production. Không tác động vào DB thật nếu chưa backup, staging và phê duyệt DBA.
 
-**Cập nhật WIP:** worker Compose tích hợp hiện dùng cùng `MARIADB_DBS` với backend; dữ liệu trong database demo cũ không tự di chuyển. `fe_web_admin` đã được khôi phục từ source lịch sử nhưng chưa xác minh session/2FA với backend mới; không public admin cũ hoặc bật web auth gate cho đến khi hoàn tất audit và E2E. AI fencing, web/mobile session atomicity và các kiểm soát production vẫn chưa xong. Xem `docs/reviews/remediation-non-php-wip.md`.
+**Base Compose là development-only, không sẵn sàng production.** NGINX HTTP chỉ chạy qua profile `dev-http`, bind loopback; `deploy/up.sh` chỉ chấp nhận `DEPLOYMENT_MODE=development`. Base Compose không publish DB/Redis/worker và không bật AI egress. Ứng dụng yêu cầu tài khoản DB riêng, hai Redis instance có secret khác nhau, và Hibernate mặc định `validate`. Không có Compose production/TLS đầy đủ trong repo.
 
 ## Thay đổi trong repo
 
-- `MARIADB_HOST` và `REDIS_HOST` độc lập trong cả ba project Spring. Nếu hai biến mới chưa được cấu hình, `IP_ADDRESS` cũ vẫn được dùng; worker vẫn có mặc định `127.0.0.1`. Compose gán lần lượt `mariadb` và `redis`.
-- Compose cơ sở không publish port MariaDB, Redis, AI worker hay Spring. HTTP NGINX dev mặc định bind `127.0.0.1`. Phải đặt mật khẩu Redis; `.env.example` không chứa mật khẩu mẫu, seed mặc định tắt. Tên miền `qbank.local` và `admin.local` cần được ánh xạ về host trong môi trường dev; NGINX chọn hostname chứ không phân biệt server block theo host port. Không truy cập bằng `localhost`/IP và kỳ vọng tự chọn qbank/admin.
-- Nếu cần debug từ **chính host**: `docker compose -f deploy/docker-compose.yml -f deploy/docker-compose.debug.yml up -d`. Overlay bind các cổng DB/Redis/worker vào loopback; kiểm tra firewall và phiên bản Docker, không dùng overlay trong production.
-- `CHAT_WS_ALLOWED_ORIGINS` cấu hình danh sách origin WebSocket, ví dụ `https://qbank.example.org`. `APP_CORS_ALLOWED_ORIGINS` cấu hình CORS HTTP riêng của backend web: chỉ nhận origin chính xác, mục có `*` bị bỏ; danh sách rỗng không mở lại localhost. Chú ý cấu hình WS và CORS của AI worker vẫn dùng origin patterns: người vận hành phải cấu hình các origin cụ thể, không dùng wildcard. CORS/Origin không thay authorization. Thay đổi CORS backend web chưa được chạy JUnit/Spring thật.
-- Log truy cập NGINX không ghi query string, Referer hay X-Forwarded-For từ client. NGINX ghi đè XFF bằng `$remote_addr`, xóa `Forwarded` cho proxy QBank/admin và PHP-FPM Moodle; WS Spring chỉ có một `Connection: upgrade`. Login web/mobile có location rate-limit. CSP của QBank đang ở chế độ **Report-Only**, không ngăn XSS.
-- Vue production mặc định dùng `/api/web`; URL tuyệt đối chỉ được HTTPS và không chứa userinfo/query/fragment. Production từ chối khởi động khi `VITE_DEMO_MODE=true`; dùng dev server nếu cần chế độ demo. Các kiểm tra này thực hiện khi ứng dụng khởi tạo, không phải xác minh ở bước compile.
+- Backend, AI worker và Moodle dùng DB user riêng; không dùng MariaDB root từ ứng dụng. Local `deploy/up.sh` tạo grant DDL schema-scoped cho backend dev và grant table/column allow-list cho AI worker. Không dùng grant bootstrap của dev trong production. `MARIADB_ROOT_HOST=localhost` chỉ áp dụng cho volume mới; volume cũ cần DBA kiểm tra grants riêng.
+- Backend Redis (`redis`) và AI Redis (`ai_redis`) là hai instance, volume, password và network khác nhau; Redis logical DB index không được coi là security boundary. Worker không nối mạng Redis backend.
+- `data`, `ai_data`, `moodle_data` và `worker_api` là network internal. Backend ↔ worker RPC đi qua `worker_api`; AI worker không có Internet route mặc định. `docker-compose.ai-egress.yml` là opt-in nhưng chỉ thêm general bridge, không chặn đích/port và không phải firewall.
+- NGINX `dev-http` profile bind cố định `127.0.0.1`; không TLS. Profile không chạy mặc định. Production cần TLS edge riêng, kiểm tra certificate, tất cả vhost, firewall và proxy trust; mẫu QBank không bao phủ toàn stack.
+- Mobile server-side session/refresh lifetime là 7 ngày. Legacy mobile reservations cũ được cap xuống tối đa 7 ngày ở lần đăng nhập mobile tiếp theo; token không được gia hạn nhờ lần cap này.
+- WebSocket ticket chứa expiry đã xác minh từ ACCESS JWT; TTL ticket không vượt token expiry, handshake kiểm tra lại và registry đóng socket tại token expiry. Cache-control `no-store` áp dụng auth responses; auto-access/refresh chỉ dùng POST. Auth POST body bị giới hạn 8 KiB trước parse; password/TOTP/device fields có max length riêng.
+- `ACTIVE` là trạng thái duy nhất được phép đăng nhập, dùng token và được tìm thấy trong chat/assignment. `PENDING`, `null`, `LOCKED`, `DISABLED` fail closed. Rà source không thấy endpoint/service chuyển `PENDING` sang `ACTIVE`; tài khoản mới mặc định `PENDING`, còn seed local được đặt `ACTIVE` tường minh. Không có auto-activation hay bulk update an toàn trong repo. Kích hoạt tài khoản thật cần quy trình operator/DBA được duyệt, rà từng account và kiểm thử ngoài ứng dụng trước rollout.
+- Hibernate mặc định `validate`. Chỉ overlay `docker-compose.dev.yml` bật `update` cho local development. `validate` không tự tạo schema; chạy migrations trước.
+- Login rate limiter lấy IP từ `X-Real-IP` chỉ khi TCP peer khớp chính xác địa chỉ NGINX được cấu hình (`APP_TRUSTED_PROXY_IPS`). NGINX ghi đè header; mọi peer khác dùng địa chỉ socket. Không trust arbitrary XFF.
+
+Các thay đổi Java/Spring và Compose vẫn cần test/build/runtime validation; các mục ở đây mô tả code/config, không chứng minh production deployment an toàn.
 
 ## Proxy và địa chỉ người dùng
 
@@ -32,18 +37,18 @@ Access log đã bỏ query, nhưng **error log của NGINX**, LB/CDN, APM và lo
 
 Mẫu chưa được kiểm thử với NGINX SSL module/certificates trong môi trường hiện tại. Đường Spring↔worker trong Compose vẫn là HTTP trong mạng Docker; nếu qua host/mạng không tin cậy cần TLS/mTLS giữa dịch vụ.
 
-## MariaDB và Redis production — công việc còn lại
+## MariaDB và Redis — ranh giới hiện tại và công việc production
 
-- **Compose dev vẫn fallback vào user `root` và `MARIADB_ROOT_HOST=%`. Không dùng cấu hình này trong production.** Có thể chỉ định `BE_MARIADB_USERNAME`/`BE_MARIADB_PASSWORD` và `AI_MARIADB_USERNAME`/`AI_MARIADB_PASSWORD` riêng; người quản trị phải provision user, credential và grant tương ứng từ trước. Mật khẩu root có thể tách qua `MARIADB_ROOT_PASSWORD`.
-- Với volume MariaDB mới, `MARIADB_ROOT_HOST=localhost` tránh tạo `root@%`; đây chỉ là biến khởi tạo, **không thu hồi user/quyền hay thay mật khẩu trên volume đã tồn tại**. Backup, tạo tài khoản ứng dụng riêng theo từng database, cấp DML tối thiểu được kiểm thử, migration thực hiện bằng tài khoản có quyền phù hợp; chuyển client, xác minh, rồi DBA mới xem xét thu hồi tài khoản/quyền cũ. Moodle có cấu hình và nhu cầu DB riêng, không tự thay đổi ở đây.
-- Đặt `APP_SEED_ENABLED=false`, rà soát schema/migrations và chạy `JPA_DDL_AUTO=validate`, `AI_JPA_DDL_AUTO=validate` sau khi schema sẵn sàng. `validate` không tự tạo schema; không áp lên dữ liệu thật khi chưa test. Tạo secret ngẫu nhiên khác nhau, quản lý/rotate ngoài repo; biến môi trường vẫn có thể lộ với người có quyền Docker.
-- Redis hiện yêu cầu password nhưng dùng chung user `default`: **chưa có Redis ACL tách dịch vụ**. Logical DB không phải ranh giới bảo mật. Cần thiết kế ACL/key pattern và quyền lệnh dựa trên các chức năng thật, test session, Pub/Sub, Lua, queue và outage trước khi áp production. Xác minh port từ bên ngoài và kiểm soát Docker host/IPv6.
+- Compose yêu cầu `BE_MARIADB_USERNAME/PASSWORD`, `AI_MARIADB_USERNAME/PASSWORD` và `MOODLE_DB_USER/PASS`; không có app fallback sang root. Root host bị hard-code `localhost` cho volume mới, và DB không publish port. **Volume cũ không được tự sửa:** `MARIADB_ROOT_HOST=localhost` không thu hồi `root@'%'`, quyền cũ hay đổi password. Backup, `SHOW GRANTS`, chuyển users trên staging và chỉ DBA mới được thu hồi grants cũ.
+- `deploy/provision-db-users.sh bootstrap-dev` là local-only, tạo backend account với DDL giới hạn schema để `docker-compose.dev.yml` dùng `JPA_DDL_AUTO=update`, Moodle account riêng và AI user chưa có grants. Sau khi backend tạo schema local, `grant-ai` cấp quyền cụ thể theo bảng/cột. Không dùng bootstrap dev trên production; production DBA tạo user/secret theo quy trình riêng và áp `be-web-qbank/sql/2026-11-19-04-grants.sql` sau khi xác minh migration/schema.
+- Hibernate defaults to `validate` trong `be-web-qbank`, `be-server-ai` và Compose; only the local dev overlay enables backend `update`. `validate` không tạo schema. Chạy migrations và kiểm tra entity/schema trên staging trước deploy; không dựa vào Hibernate để sửa production.
+- Backend `redis` và worker `ai_redis` là các instance/networks/volumes/password khác nhau. Cả hai dùng user `default` với password trong instance riêng; Redis ACL theo key/command chưa được cấu hình. Nếu topology production gộp hoặc mở các instance, thiết kế ACL riêng, test key patterns, Pub/Sub, Lua, queue và outage; logical DB index không thay thế ACL.
 
 ## AI worker outbound
 
-Mạng `data` mặc định internal; worker có thể không gọi được Colab. `docker-compose.ai-egress.yml` là overlay **opt-in**, gắn thêm bridge egress; bridge này **không giới hạn đích/port** và không phải firewall. Không bật cho production cho đến khi người vận hành thiết lập egress gateway/firewall có chính sách deny-by-default, chỉ cho DNS cần thiết và TCP/443 tới node AI được duyệt, không cho IP private/metadata nếu không cần, và test cả IPv4/IPv6/DNS rebinding. Với Cloudflare tunnel, IP thay đổi: dùng gateway/proxy có khả năng kiểm soát hostname/SNI hoặc giải pháp egress tương đương, không giả định suffix trong app là một firewall.
+Base Compose nối `ai_worker` vào `ai_data` và internal `worker_api`; không có Internet gateway. `docker-compose.ai-egress.yml` là overlay **opt-in**, chỉ thêm bridge egress tổng quát, không giới hạn đích/port và không phải firewall. Không bật nếu chưa có egress gateway/firewall deny-by-default, chỉ cho DNS cần thiết và TCP/443 tới node được duyệt; chặn IP private/metadata nếu không cần; kiểm thử IPv4/IPv6, DNS rebinding và mọi route. Với Cloudflare tunnel, IP thay đổi: dùng proxy/gateway hiểu hostname/SNI hoặc giải pháp tương đương.
 
-Chỉ khi đã cấu hình kiểm soát nói trên mới thêm `-f deploy/docker-compose.ai-egress.yml` vào lệnh Compose. Test DNS/TLS từ worker và thử đích không được phép phải thất bại; kiểm tra kết quả API AI, timeout và hồi phục khi mạng ngắt. Lưu ý node AI có thể nhận dữ liệu câu hỏi: duyệt nhà cung cấp và phân loại dữ liệu trước.
+Worker có thể gửi nội dung câu hỏi tới node AI; phê duyệt nhà cung cấp và phân loại dữ liệu trước. Sau khi dựng egress controls, kiểm tra DNS/TLS từ worker, xác nhận đích không được duyệt thất bại, timeout và phục hồi khi mạng gián đoạn. Egress overlay không phải production config.
 
 ## Xác minh và hạn chế
 
@@ -57,48 +62,18 @@ Chỉ khi đã cấu hình kiểm soát nói trên mới thêm `-f deploy/docker
 - Code plugin `local_nttchat` từ feature đã được giữ nguyên. Compose hiện **không** khởi chạy `local/nttchat/cli/ws_server.php` và vhost Moodle chưa proxy `/nttchat-ws`; không khẳng định WebSocket Moodle hoạt động trong stack này. Plugin mô tả cơ chế polling dự phòng, nhưng chưa kiểm thử Moodle runtime.
 - Trước khi bật WS Moodle cần thiết kế service và mạng riêng, origin cụ thể, WSS, xác thực, Redis và proxy tin cậy; tránh publish cổng WS/Redis ra ngoài và không giả định Redis DB index là ranh giới bảo mật. Cấu hình ví dụ trong README plugin dùng host-local loopback, không thể copy nguyên xi vào Compose. Chưa triển khai hoặc sửa cấu hình thực tế.
 
-## WIP: giới hạn request và IP proxy
+## Auth/session controls in current source — still need runtime validation
 
-- Trên vhost QBank và admin dev, và mẫu TLS QBank, NGINX giới hạn body import ở
-  16 MiB trước khi chuyển tới Spring (bao gồm body streaming/chunked khi NGINX
-  buffer); giới hạn chung còn 32 MiB. Cần áp dụng cùng chính sách tại **mọi**
-  ingress khác. Spring giờ cũng giới hạn body import ở 16 MiB sau xác thực và
-  trước JSON parsing, kể cả Content-Length không xác định; các route khác không
-  được bảo vệ bởi giới hạn này. NGINX chặn sớm hơn; vẫn cần chặn đường bypass
-  bằng firewall/mạng. Test chunked đã chạy với NGINX và upstream giả; chưa test
-  bộ lọc Spring thực tế hoặc TLS. Giới hạn byte khác giới hạn
-  2 MiB ký tự ở service và có thể cần điều chỉnh sau test dữ liệu thực.
-- Sau xác thực JWT, filter QBank cấp quota Redis theo admin + hành động, mỗi phút:
-  import 5, AI check 20, danh sách/tìm kiếm 120, ghi câu hỏi khác 60. 429 có
-  `Retry-After`; Redis lỗi là 503. Import đồng thời tối đa 2 **trên mỗi JVM**,
-  không phải giới hạn chung nhiều instance và không giới hạn queue AI tồn đọng.
-  Chỉ bảo vệ các route được liệt kê, không thay WAF hay quota cho toàn API.
-  Tune dựa trên tải, test nhiều người dùng và nhiều replica; theo dõi 429/503,
-  độ sâu queue và latency, không tự động retry import vì có thể commit từng dòng.
-- Spring mặc định `SERVER_FORWARD_HEADERS_STRATEGY=none`: bỏ qua XFF. Sau NGINX,
-  audit và bộ giới hạn login theo peer sẽ thấy IP proxy và nhiều người dùng có
-  thể chung bucket 300/phút. Đừng chỉ bật `native`: Spring/Tomcat phải chỉ tin
-  **địa chỉ proxy cụ thể**, không mặc định tin dải private chung Docker. Cần
-  topology/cấu hình RemoteIpValve và CIDR cụ thể, firewall chặn mọi đường tới
-  Spring từ client và container không tin cậy, rồi test giả header IPv4/IPv6.
-  Nếu có CDN/LB, cấu hình NGINX real_ip chỉ tin CIDR đã xác minh và khóa origin
-  chỉ cho LB truy cập; không áp một cấu hình proxy chung cho mọi topology.
-- Login web/mobile trả 429 + `Retry-After` khi giới hạn tài khoản từ service;
-  payload `LOCKED` cũ vẫn giữ. Các bộ đếm theo tài khoản có thể bị lợi dụng gây
-  gián đoạn, chưa được thiết kế lại. Kiểm tra tương thích mọi client trước rollout,
-  nhất là Flutter chưa chạy test và frontend admin mock. NGINX có thể tự trả 429
-  khác payload khi bucket theo IP đầy.
-- 429/413 là từ chối; client không lặp lại tự động. Khi nhận `Retry-After`, đợi
-  ít nhất số giây được chỉ định trước khi người dùng thử lại; không retry liên tục
-  khi 503, dùng backoff/jitter cho các lượt đọc phù hợp. Với import timeout hoặc
-  lỗi không xác định kết quả, đối chiếu các dòng đã ghi trước khi quyết định thử lại.
-  Import có budget 15 giây tính từ khi bắt đầu service: không bắt đầu transaction
-  cho dòng tiếp theo sau budget, trả `IMPORT_TIME_BUDGET`, kèm các dòng đã commit.
-  Đây không phải hard deadline: không dừng JDBC/transaction đang chạy, không bao gồm
-  thời gian nhận/parse body, không bảo đảm hoàn tất trong 15 giây. Proxy/read timeout
-  không có nghĩa backend đã hủy xử lý; semaphore có thể giữ đến khi request kết thúc.
-  Filter buffer tối đa 16 MiB cộng overhead cho mỗi import, tối đa 2 import/JVM;
-  phải kiểm thử heap, client chậm, chunked và disconnect với Tomcat thật.
+- Mobile/web server-side session reservation TTL is seven days, matching the seven-day refresh JWT/Redis lifetime. The mobile `OPEN` Lua transition caps legacy 30-day reservation keys to at most seven days when a valid mobile login encounters the existing reservation; it does not mint or extend a token. The separate experimental takeover Lua caps its requested TTL at seven days and remains a primitive, not an endpoint.
+- Auto access/refresh endpoints are POST-only. Refresh rotates state; old GET calls no longer map. Auth responses and one-use `/mobile/chat/ws-ticket` responses receive `Cache-Control: no-store` plus legacy no-cache headers. Frontend clients were changed to POST; test all shipped clients before rollout.
+- Authentication POST bodies are limited to 8 KiB in Spring before MVC/Jackson parsing, including unknown-length/chunked requests. Login DTO password and TOTP fields have explicit maximum lengths (128/16 characters; mobile device/platform fields are capped too). NGINX dev vhosts and the QBank TLS example also cap auth request bodies to 8 KiB before proxying. Other ingress paths still need equivalent controls.
+- `ClientIpResolver` accepts one numeric `X-Real-IP` only from an exact configured proxy peer in `APP_TRUSTED_PROXY_IPS`; NGINX overwrites the value with `$remote_addr`. Other peers ignore forwarded headers. Base Compose pins the NGINX edge IP. Behind CDN/LB, `$remote_addr` will be the upstream proxy unless NGINX `real_ip` is configured for that exact provider CIDR and origin access is locked down; never infer trusted addresses from arbitrary XFF.
+- Login throttling combines NGINX edge limits with Redis reservations by resolved IP and admin account. Behind a shared upstream proxy, IP quotas can still aggregate users until the proxy topology is explicitly trusted and tested. Redis errors fail closed for the application limiter.
+- WebSocket one-use tickets are bound to the verified ACCESS-token expiry; ticket TTL cannot authorize a handshake after that expiry. Established sockets are scheduled to close at token expiry and are revalidated on server sends/sweeps. The access expiry is five minutes; test close timing, refresh/reconnect behavior and multi-instance topology on real Spring/Redis/NGINX.
+- `ACTIVE` is the only login-eligible status; `PENDING`, `null`, `LOCKED` and `DISABLED` deny login and are excluded from auth/chat/assignment access. Source review found no endpoint/service that transitions `PENDING` to `ACTIVE`; new accounts default to `PENDING`, while local seed accounts are explicitly `ACTIVE`. There is no auto-activation or safe bulk update in this repo. Real account activation requires an approved, account-by-account operator/DBA process outside the application before rollout.
+- Hibernate defaults to `validate`; local `docker-compose.dev.yml` alone opts backend into `update`. `validate` is not a migration runner. Ensure migrations are applied before startup.
+
+The source and unit tests are not a substitute for container, browser, MariaDB/Redis, proxy-spoof, outage, and production topology tests. See the checklist below and do not treat this as a deployment approval.
 
 ## Quyết định topology hiện tại
 
@@ -114,14 +89,8 @@ Người dùng xác nhận **chưa triển khai** và dự kiến NGINX trực t
    80→443, SNI, HTTPS/WSS, tên host lạ và quyền file. Mẫu chỉ là QBank, không cấu
    hình các vhost khác. WAF/DDoS vẫn cần giải pháp và quy tắc riêng, đo false
    positive và giới hạn trước khi enforcement; NGINX mặc định không phải WAF.
-3. Provision DB users/grants và Redis ACL ngoài repo dựa trên quan sát lệnh/key
-   thực tế; backup + thử restore trước chuyển đổi. Tắt `default` và quyền cũ sau
-   khi mọi client đã chuyển/test, không thay trực tiếp volume production. Rotate
-   token bị lộ tại nhà phát hành và rà soát log; không đăng token vào hội thoại.
-4. Với NGINX trực tiếp, nó ghi đè XFF bằng peer thực; Spring vẫn mặc định không
-   tin XFF. Nếu cần IP thật trong Spring, cấu hình RemoteIpValve chỉ tin IP/CIDR
-   NGINX cụ thể và xác minh không có container/client nào giả được nguồn tin cậy.
-   Giám sát chia sẻ bucket, 429 và thông số NAT trước khi thay giới hạn login.
+3. DBA provision DB users/grants từ migration `be-web-qbank/sql/2026-11-19-04-grants.sql` trên schema đúng, kiểm tra `SHOW GRANTS` và denied access, backup + thử restore trước chuyển đổi. Redis ACL command/key chưa được cài; base Compose dựa vào instance AI riêng, không chia Redis. Không sửa grants trên volume production khi chưa có phê duyệt.
+4. Với NGINX trực tiếp, proxy ghi đè `X-Real-IP`/XFF. `ClientIpResolver` chỉ nhận `X-Real-IP` nếu TCP peer khớp chính xác `APP_TRUSTED_PROXY_IPS`; không bật `SERVER_FORWARD_HEADERS_STRATEGY=native` như cách thay thế. Nếu có CDN/LB, cấu hình NGINX `real_ip` chỉ tin CIDR đã xác minh và khóa origin; test giả mạo IPv4/IPv6, shared-NAT behavior, 429 và mọi đường bypass tới Spring.
 
 ### CSP QBank — thử enforce có kiểm soát, chưa bật production
 

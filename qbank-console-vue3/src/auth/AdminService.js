@@ -134,7 +134,7 @@ export class AdminService {
         try {
             response = await this.springConfigHeader
                 .getAPIClientWithHeadersToken(expectedRefresh)
-                .get(ENDPOINTS.AUTO_LOGIN_REFRESH_TOKEN);
+                .post(ENDPOINTS.AUTO_LOGIN_REFRESH_TOKEN, null);
         } catch (error) {
             // Once dispatched, *any* failure can follow a successful rotation:
             // timeout, lost response, proxy 5xx, and 401 are all ambiguous.
@@ -166,7 +166,7 @@ export class AdminService {
     async #loginWithAccessToken(accessToken) {
         const response = await this.springConfigHeader
             .getAPIClientWithHeadersToken(accessToken)
-            .get(ENDPOINTS.AUTO_LOGIN_ACCESS_TOKEN);
+            .post(ENDPOINTS.AUTO_LOGIN_ACCESS_TOKEN, null);
 
         if (response.status !== HTTP_OK) {
             return false;

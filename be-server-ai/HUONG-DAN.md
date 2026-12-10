@@ -1,47 +1,39 @@
-# be-server-ai (Server 2 — AI Worker tích hợp MariaDB + Redis cho qbank-console-vue3)
+# be-server-ai (AI worker tích hợp MariaDB + Redis cho QBank)
 
-`be-server-ai` là dịch vụ AI Worker **tích hợp chính thức** (dựa trên lõi `server-ai-worker`),
-chỉ hoạt động **nội bộ server-to-server** phía sau `be-web-qbank` để phục vụ `qbank-console-vue3`.
+`be-server-ai` là worker server-to-server nằm sau `be-web-qbank`. Đây là module Compose tích hợp; không gộp với `server-ai-worker/`, vốn là demo độc lập.
 
-> **Phân tách vai trò hai module (Phương án 1):**
-> - **`be-server-ai/`** *(module này)*: bản tích hợp production nối chung MariaDB `ntt_university` (3 bảng ER v4: `ntt_ai_tasks`, `ntt_ai_suggestions`, `ntt_issue_types`) và Redis DB 2 (`ai:queue:*`, `ai:task:*`, `ai:cache:nl:*`, `ai:node:*`). Đã gỡ toàn bộ bảng/API/trang HTML demo (`ntt_demo_*`, `demo-eval.html`, `node-colab.html`, `/tasks/burst`).
-> - **`server-ai-worker/`**: project **demo độc lập** kết nối Google Colab ↔ local chạy LLM và chạy bộ đánh giá/thử thách (1.000 + 2.000 câu tổng hợp) trên CSDL cô lập `ntt_demo_llm`.
+## 1. Ranh giới và quyền
 
-*(Lưu ý: gói Java nội bộ vẫn giữ `com.example.server_ai_worker` để dễ đối chiếu/đồng bộ bản vá với `server-ai-worker`.)*
+- **MariaDB:** dùng riêng `AI_MARIADB_USERNAME` / `AI_MARIADB_PASSWORD`; không chạy bằng `root`. Worker đọc/ghi các task, đọc `ntt_issue_types`, và thêm `ntt_ai_suggestions`. DBA phải áp quyền tối thiểu từ `be-web-qbank/sql/2026-11-19-04-grants.sql` sau khi kiểm tra schema thật; các migration (gồm `2026-12-01-ai-claim-fencing.sql`) phải được áp trước khi worker chạy.
+- **Redis:** Compose cấp hẳn instance/volume/password riêng `ai_redis`, không dùng Redis session/auth của backend. Worker hiện có quyền trên instance AI chuyên dụng; **Redis ACL command/key scope chưa cấu hình**, nên không nối instance này vào Redis dùng chung trong production. `REDIS_DBS` chỉ là namespace, không phải biên bảo mật.
+- **Mạng:** AI worker chỉ ở `ai_data` và mạng `worker_api` internal. Backend gọi worker qua `worker_api`; worker không thể truy cập backend Redis và không có Internet egress trong base Compose.
+- `docker-compose.ai-egress.yml` là tùy chọn opt-in, nhưng chỉ thêm bridge egress tổng quát, không giới hạn hostname/port. Không bật nếu chưa có egress gateway/firewall deny-by-default đã được kiểm thử.
+- `JPA_DDL_AUTO` mặc định `validate`; schema do migration/DBA quản lý. Không cấp DDL cho worker và không đặt `update` trên dữ liệu dùng thật.
+- Mọi endpoint `/api/web/ai/**` yêu cầu `X-Internal-Token` đúng; token chỉ server-to-server, không gửi trình duyệt. Internal token không mã hóa lưu lượng — chỉ dùng trên mạng tin cậy hoặc bổ sung TLS/mTLS nếu rời ranh giới tin cậy.
 
-## 1. Kiến trúc & tính năng chính
-
-- **Tích hợp MariaDB (`ntt_university`)**:
-  - Đọc/ghi trực tiếp 3 bảng `ntt_ai_tasks` (hỗ trợ `claim_token` fencing chống stale worker qua `AiTaskCommitter`), `ntt_ai_suggestions`, `ntt_issue_types`.
-  - Mặc định `JPA_DDL_AUTO=validate` — yêu cầu áp dụng trước các migration trong `be-web-qbank/sql/` (bao gồm `2026-12-01-ai-claim-fencing.sql`).
-  - Không còn entity `ntt_demo_*` nên không sinh bảng rác vào CSDL chính.
-- **Tích hợp Redis (DB 2 mặc định)**:
-  - Dùng `StringRedisTemplate` trực tiếp (`ai:task:*`, `ai:cache:nl:*`, `ai:node:*`, `ai:pending-recovery:*`), không tạo keyspace `Set` thừa từ `@RedisHash`.
-- **Bảo mật fail-closed**:
-  - Mọi endpoint `/api/web/ai/**` yêu cầu header `X-Internal-Token` khớp `AI_INTERNAL_TOKEN` (so sánh constant-time, từ chối JWT người dùng).
-  - Không mở cổng public trong `deploy/docker-compose.yml`; quản trị viên cấu hình node Colab trực tiếp trong **`qbank-console-vue3` → Cài đặt LLM** (đi qua proxy `ROLE_ADMIN` tại `be-web-qbank`: `/api/web/admin/ai/nodes/**`).
-- **Mạng egress ra Colab**:
-  - Trong `deploy/docker-compose.yml`, container `ai_worker` gắn vào mạng `data` (gọi MariaDB/Redis, nhận request từ `be-web-qbank`, cách ly khỏi `nginx`) và mạng `ai_egress` (cho phép outbound HTTPS tới `https://*.trycloudflare.com`).
+`deploy/up.sh` chỉ bootstrap tài khoản/grants development cục bộ: backend nhận DDL giới hạn schema trên DB bỏ đi, sau đó AI account được giới hạn theo bảng/cột. Không dùng bootstrap dev làm quy trình production. DB volume cũ cần DBA kiểm tra quyền hiện hữu; thay `MARIADB_ROOT_HOST` không thu hồi grants cũ.
 
 ## 2. Chạy cục bộ
 
-1. Sao chép `.env.example` thành `.env` trong `be-server-ai/` và điền thông số MariaDB (`ntt_university`), Redis (DB 2) và `AI_INTERNAL_TOKEN` (giống `be-web-qbank`, tối thiểu 16 ký tự):
-   ```bash
-   cp .env.example .env
-   ```
-2. Đảm bảo đã chạy đầy đủ SQL migrations trong `be-web-qbank/sql/` (gồm `2026-12-01-ai-claim-fencing.sql`).
-3. Khởi động dịch vụ:
+1. Tạo DB user riêng `ntt_s2` hoặc tên khác, secret ngẫu nhiên riêng, và chỉ áp grant worker cần thiết. Không dùng `root`.
+2. Chạy Redis riêng cho AI (hoặc user ACL đã thử đủ lệnh/key/channel). Không chỉ dựa vào DB index để tách quyền.
+3. Sao chép `.env.example` thành `.env`; điền DB username/password, Redis username/password, `AI_INTERNAL_TOKEN` (>= 16 ký tự) và URL node nếu cần. Startup guard bắt buộc các credential DB/Redis và internal token ở mọi profile; không commit `.env`.
+4. Đảm bảo đã áp đủ SQL migrations trong `be-web-qbank/sql/` trước khi khởi động.
+5. Chạy bằng JDK 17+ và kiểm thử:
    ```bash
    ./gradlew bootRun
-   ```
-4. Chạy unit test:
-   ```bash
    ./gradlew test --no-daemon
    ```
 
-## 3. Endpoint nội bộ (chỉ `be-web-qbank` gọi kèm `X-Internal-Token`)
+Để chạy toàn bộ stack local, dùng `bash deploy/up.sh`; helper kiểm tra `DEPLOYMENT_MODE=development`, bind HTTP NGINX vào loopback, provision tài khoản dev và giữ AI worker không có Internet egress. Không dùng base Compose/profile `dev-http` như cấu hình production.
 
-- `POST /api/web/ai/tasks` — tạo tác vụ `question_check` hoặc `nl_search` (bắt buộc `createdBy > 0`).
+## 3. Endpoint nội bộ
+
+Chỉ `be-web-qbank` gọi kèm `X-Internal-Token`:
+
+- `POST /api/web/ai/tasks` — tạo `question_check` hoặc `nl_search` (bắt buộc `createdBy > 0`).
 - `GET /api/web/ai/tasks`, `GET /api/web/ai/tasks/{id}`, `GET /api/web/ai/tasks/{id}/status` — truy vấn tác vụ.
-- `GET /api/web/ai/issue-types`, `GET /api/web/ai/overview` — danh mục nhãn lỗi & tổng quan worker.
-- `GET /api/web/ai/nodes`, `PUT /api/web/ai/nodes/{name}`, `DELETE /api/web/ai/nodes/{name}`, `POST /api/web/ai/nodes/check` — quản lý 5 slot `colab-1..colab-5` trong `NodePool` (không bao giờ trả token về client).
+- `GET /api/web/ai/issue-types`, `GET /api/web/ai/overview` — danh mục nhãn lỗi và tình trạng worker.
+- Các route quản lý node AI chỉ được gọi qua proxy `ROLE_ADMIN` ở `be-web-qbank`; worker không trả token node cho client.
+
+Trước khi public hệ thống, kiểm tra grants bằng `SHOW GRANTS`, thử các thao tác bị cấm, test Redis tách biệt, network deny-by-default, secrets, TLS và runtime trên staging. Source/config review không thay thế các kiểm thử này.

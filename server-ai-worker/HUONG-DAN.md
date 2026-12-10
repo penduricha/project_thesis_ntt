@@ -2,9 +2,9 @@
 
 > **Phân tách vai trò hai module (Phương án 1):**
 > - **`server-ai-worker/`** *(module này)*: project Spring Boot **DEMO độc lập** kết nối Google Colab ↔ local chạy LLM, đi kèm trang `/api/node-colab.html`, `/api/demo-eval.html`, `code-py.txt` và bộ đánh giá tổng hợp (1.000 + 2.000 câu) trên CSDL cô lập `ntt_demo_llm`.
-> - **`be-server-ai/`**: project Spring Boot **tích hợp chính thức** (MariaDB `ntt_university` + Redis DB 2, đã gỡ phần demo `ntt_demo_*`) được Docker Compose build và nối vào `be-web-qbank` / `qbank-console-vue3`.
+> - **`be-server-ai/`**: project Spring Boot **tích hợp** (MariaDB `ntt_university` với account riêng + Redis instance/volume riêng cho AI, không dựa vào DB index để cách ly) được Docker Compose build và nối vào `be-web-qbank` / `qbank-console-vue3`.
 
-Module worker AI độc lập được xây dựng sạch sẽ từ `server-ai-demo`, giữ tương thích test trực tiếp trên MariaDB `ntt_demo_llm` (`ddl-auto: update`), đồng thời nâng cấp toàn diện pipeline AI, độ tin cậy, kiểm soát ảo giác và chuẩn hóa dữ liệu theo ER v4.
+Module worker AI độc lập được xây dựng sạch sẽ từ `server-ai-demo`, chạy thử trên MariaDB `ntt_demo_llm` tách biệt, đồng thời nâng cấp pipeline AI, độ tin cậy, kiểm soát ảo giác và chuẩn hóa dữ liệu theo ER v4. Hibernate mặc định `validate`; chỉ bật `update` rõ ràng trên database demo dùng một lần.
 
 ## 1. Những nâng cấp chính so với `server-ai-demo`
 
@@ -29,12 +29,18 @@ Module worker AI độc lập được xây dựng sạch sẽ từ `server-ai-d
 
 ## 2. Chạy thử độc lập với `ntt_demo_llm`
 
-1. Sao chép `.env.example` thành `.env` ngay trong `server-ai-worker/` và điền thông số MariaDB + Redis + `AI_INTERNAL_TOKEN`:
+1. Sao chép `.env.example` thành `.env` trong `server-ai-worker/`; tạo user DB demo riêng (`ai_demo` mặc định trong mẫu), password ngẫu nhiên, Redis username/password riêng và `AI_INTERNAL_TOKEN`. Guard yêu cầu cả bốn thuộc tính DB/Redis cùng internal token kể cả dev/test/local; không dùng MariaDB `root` hoặc Redis phiên/auth của ứng dụng khác.
    ```bash
    cp .env.example .env
    ```
-   (Mặc định `JPA_DDL_AUTO=update` sẽ tự tạo bảng trên `ntt_demo_llm` khi chạy độc lập.)
-2. Đảm bảo MariaDB đang chạy (database `ntt_demo_llm` đã được tạo: `CREATE DATABASE IF NOT EXISTS ntt_demo_llm CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;`) và Redis đang chạy.
+   Tạo database và cấp schema-scoped quyền cho local demo user, ví dụ khi kết nối từ cùng máy:
+   ```sql
+   CREATE DATABASE IF NOT EXISTS ntt_demo_llm CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
+   CREATE USER 'ai_demo'@'127.0.0.1' IDENTIFIED BY '<unique-random-secret>';
+   GRANT ALL PRIVILEGES ON ntt_demo_llm.* TO 'ai_demo'@'127.0.0.1';
+   ```
+   `GRANT ALL` chỉ dành cho database demo bỏ đi vì `JPA_DDL_AUTO=update` cần DDL. Mặc định `JPA_DDL_AUTO=validate`; chỉ đặt `update` tường minh cho DB demo disposable. Không dùng user/grants này trên production.
+2. Đảm bảo Redis là instance demo riêng (hoặc ACL identity đã kiểm thử với đủ lệnh/key); Redis DB number không phải ranh giới bảo mật. Điền `REDIS_PASSWORD` trong `.env`.
 3. Chạy project bằng JDK 17+:
    ```bash
    ./gradlew bootRun

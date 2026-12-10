@@ -24,6 +24,9 @@ app:
     # DO NOT enable until the transactional frontend migration and coordinated
     # backend rollout are complete; legacy WEB clients will be forced to upgrade.
     transactional-web-required: ${APP_AUTH_TRANSACTIONAL_WEB_REQUIRED:false}
+  security:
+    # Exact TCP peer IPs only. Configure the NGINX edge address; never trust an entire CIDR.
+    trusted-proxy-ips: ${APP_TRUSTED_PROXY_IPS:}
   jwt:
     # BẮT BUỘC phải set JWT_SECRET trong môi trường. Không có giá trị mặc định rỗng.
     secret: ${JWT_SECRET}
@@ -107,9 +110,9 @@ spring:
   jpa:
     open-in-view: false
     hibernate:
-      # CSDL có sẵn và do bạn quản lý bằng script SQL: khi production đã chạy đủ script SQL, đặt JPA_DDL_AUTO=validate trong .env.
-      # Giữ mặc định "update" để tương thích dev local chưa chạy hết script ALTER/chat mới.
-      ddl-auto: ${JPA_DDL_AUTO:update}
+      # Safe default: validate the migrated schema without modifying it. The local-only
+      # docker-compose.dev.yml overlay explicitly opts into update for development.
+      ddl-auto: ${JPA_DDL_AUTO:validate}
     # Tắt show-sql: trùng với org.hibernate.SQL và in ra console không qua logger.
     show-sql: false
     properties:

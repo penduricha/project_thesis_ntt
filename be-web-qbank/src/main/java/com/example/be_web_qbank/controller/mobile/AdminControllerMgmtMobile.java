@@ -2,8 +2,10 @@ package com.example.be_web_qbank.controller.mobile;
 
 import com.example.be_web_qbank.security.AuthSessionStore;
 import com.example.be_web_qbank.security.AuthenticationRateLimiter;
+import com.example.be_web_qbank.security.ClientIpResolver;
 import com.example.be_web_qbank.security.SessionLogoutService;
 import com.example.be_web_qbank.dto.AdminLoginDTO;
+import com.example.be_web_qbank.dto.MobileAdminLoginRequest;
 import com.example.be_web_qbank.dto.LoginOutcome;
 import com.example.be_web_qbank.enums.LoginStatus;
 import com.example.be_web_qbank.model.redis.SessionLoginMobile;
@@ -12,6 +14,7 @@ import com.example.be_web_qbank.service.jpa.impl.AdminLoginServiceImpl;
 import com.example.be_web_qbank.service.jpa.impl.AdminServiceImpl;
 import com.example.be_web_qbank.service.redis.impl.AdminTokenServiceImpl;
 import jakarta.servlet.http.HttpServletRequest;
+import jakarta.validation.Valid;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
@@ -38,6 +41,7 @@ public class AdminControllerMgmtMobile {
     private final AuthSessionStore sessions;
     private final SessionLogoutService logoutService;
     private final AuthenticationRateLimiter rateLimiter;
+    private final ClientIpResolver clientIpResolver;
 
     private final AdminJwtTokenProvider adminJwtTokenProvider;
 
@@ -46,7 +50,7 @@ public class AdminControllerMgmtMobile {
                                      AdminTokenServiceImpl adminTokenService,
                                      AuthSessionStore sessions, SessionLogoutService logoutService,
                                      AdminJwtTokenProvider adminJwtTokenProvider,
-                                     AuthenticationRateLimiter rateLimiter) {
+                                     AuthenticationRateLimiter rateLimiter, ClientIpResolver clientIpResolver) {
         this.adminService = adminService;
         this.adminLoginService = adminLoginService;
         this.adminTokenService = adminTokenService;
@@ -54,6 +58,7 @@ public class AdminControllerMgmtMobile {
         this.logoutService = logoutService;
         this.adminJwtTokenProvider = adminJwtTokenProvider;
         this.rateLimiter = rateLimiter;
+        this.clientIpResolver = clientIpResolver;
     }
 
     // ===================== LOGIN =====================
@@ -85,9 +90,9 @@ public class AdminControllerMgmtMobile {
     //      }
     //    }
     @PostMapping("/auth/login")
-    public ResponseEntity<?> loginAdminMobile(@RequestBody Map<String, Object> adminRequestLogin,
+    public ResponseEntity<?> loginAdminMobile(@Valid @RequestBody MobileAdminLoginRequest loginRequest,
                                               HttpServletRequest httpRequest) throws RuntimeException {
-        String remoteAddr = httpRequest.getRemoteAddr();
+        String remoteAddr = clientIpResolver.resolve(httpRequest);
         long wait = rateLimiter.reserve("mobile-login", remoteAddr == null ? "unknown" : remoteAddr, 5, Duration.ofMinutes(1));
         if (wait > 0) {
             return ResponseEntity.status(HttpStatus.TOO_MANY_REQUESTS)
@@ -95,10 +100,10 @@ public class AdminControllerMgmtMobile {
                     .body(errorBody("Quá nhiều lần đăng nhập. Vui lòng thử lại sau."));
         }
 
-        Long adminId = toLong(adminRequestLogin.get("adminId"));
-        String password = toStringOrNull(adminRequestLogin.get("password"));
-        String deviceName = toStringOrNull(adminRequestLogin.get("deviceName"));
-        String platform = toStringOrNull(adminRequestLogin.get("platform"));
+        Long adminId = loginRequest.adminId();
+        String password = loginRequest.password();
+        String deviceName = loginRequest.deviceName();
+        String platform = loginRequest.platform();
 
         if (adminId == null || password == null || password.isBlank()) {
             return ResponseEntity.badRequest()
@@ -109,10 +114,10 @@ public class AdminControllerMgmtMobile {
         //    Trước đây ở đây chỉ kiểm mật khẩu nên token cấp ra dùng được cả trên Web, bỏ qua 2FA.
         //    Chưa bật 2FA thì totpCode bị bỏ qua. Mọi lỗi xác thực đều dừng ở đây, chưa chạm tới phiên mobile,
         //    nên người chưa qua đủ các lớp xác thực không dò được trạng thái phiên.
-        AdminLoginDTO loginRequest = new AdminLoginDTO(adminId, password);
-        loginRequest.setTotpCode(toStringOrNull(adminRequestLogin.get("totpCode")));
+        AdminLoginDTO credentials = new AdminLoginDTO(adminId, password);
+        credentials.setTotpCode(loginRequest.totpCode());
         LoginOutcome outcome = adminLoginService.loginMobile(
-                loginRequest, httpRequest.getRemoteAddr(), httpRequest.getHeader("User-Agent"), deviceName, platform);
+                credentials, remoteAddr, httpRequest.getHeader("User-Agent"), deviceName, platform);
         if (outcome.status() == LoginStatus.MOBILE_CONFLICT) {
             Optional<SessionLoginMobile> existing = sessions.mobileInfo(adminId);
             return ResponseEntity.status(HttpStatus.CONFLICT).body(buildAlreadyLoggedInWarning(existing.orElse(null)));
@@ -133,7 +138,7 @@ public class AdminControllerMgmtMobile {
     public ResponseEntity<?> logoutAdminMobile(@RequestBody Map<String, Object> adminRequestLogout,
                                                HttpServletRequest httpRequest) {
 
-        String remoteAddr = httpRequest.getRemoteAddr();
+        String remoteAddr = clientIpResolver.resolve(httpRequest);
         long wait = rateLimiter.reserve("mobile-logout", remoteAddr == null ? "unknown" : remoteAddr, 10, Duration.ofMinutes(1));
         if (wait > 0) {
             return ResponseEntity.status(HttpStatus.TOO_MANY_REQUESTS)
@@ -167,8 +172,8 @@ public class AdminControllerMgmtMobile {
     }
 
     // ===================== AUTO LOGIN BẰNG ACCESS TOKEN =====================
-    // Ưu tiên POST (giữ GET tương thích ngược với client mobile cũ).
-    @RequestMapping(value = "/auth/login/auto/access-token", method = {RequestMethod.POST, RequestMethod.GET})
+    // POST-only keeps bearer credentials out of URL-based logging and cache semantics.
+    @PostMapping("/auth/login/auto/access-token")
     public ResponseEntity<?> loginAdminMobileAutoBySendAccessToken(
             @RequestHeader(value = "Authorization", required = false) String authHeader) throws RuntimeException {
 
@@ -212,8 +217,8 @@ public class AdminControllerMgmtMobile {
     }
 
     // ===================== AUTO LOGIN BẰNG REFRESH TOKEN =====================
-    // Ưu tiên POST vì xoay refresh token làm thay đổi trạng thái phiên; giữ GET tương thích ngược client cũ.
-    @RequestMapping(value = "/auth/login/auto/refresh-token", method = {RequestMethod.POST, RequestMethod.GET})
+    // POST-only: rotating a refresh token mutates session state and must not be a GET.
+    @PostMapping("/auth/login/auto/refresh-token")
     public ResponseEntity<?> loginAdminMobileAutoBySendRefreshToken(
             @RequestHeader(value = "Authorization", required = false) String authHeader) throws RuntimeException {
 
@@ -380,20 +385,6 @@ public class AdminControllerMgmtMobile {
             }
         }
         return body;
-    }
-
-    private Long toLong(Object value) {
-        if (value instanceof Number number) {
-            return number.longValue();
-        }
-        if (value instanceof String text && !text.isBlank()) {
-            try {
-                return Long.parseLong(text.trim());
-            } catch (NumberFormatException e) {
-                return null;
-            }
-        }
-        return null;
     }
 
     private String toStringOrNull(Object value) {

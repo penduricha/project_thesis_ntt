@@ -15,6 +15,7 @@ import org.springframework.web.socket.server.HandshakeInterceptor;
 
 import com.example.be_web_qbank.chat.ChatProperties;
 
+import java.time.Instant;
 import java.util.Map;
 import java.util.Optional;
 
@@ -29,6 +30,7 @@ public class ChatHandshakeInterceptor implements HandshakeInterceptor {
 
     public static final String ATTR_ADMIN_ID = "chat.adminId";
     public static final String ATTR_IDENTITY = "chat.identity";
+    public static final String ATTR_ACCESS_EXPIRES_AT = "chat.accessExpiresAt";
 
     private final WsTicketService ticketService;
     private final ChatSessionRegistry registry;
@@ -53,21 +55,26 @@ public class ChatHandshakeInterceptor implements HandshakeInterceptor {
         HttpServletRequest http = servletRequest.getServletRequest();
         String ticket = http.getParameter("ticket");
 
-        Optional<AuthSessionStore.Identity> identity;
+        Optional<WsTicketService.Ticket> ticketResult;
         try {
-            identity = ticketService.consume(ticket);
+            ticketResult = ticketService.consume(ticket);
         } catch (ChatException e) {
             log.warn("Chat WS: từ chối bắt tay 503 (Redis không đọc được vé): {}", e.getMessage());
             response.setStatusCode(HttpStatus.SERVICE_UNAVAILABLE);
             return false;
         }
-        if (identity.isEmpty()) {
+        if (ticketResult.isEmpty()) {
             log.info("Chat WS: từ chối bắt tay 401 (vé sai, đã dùng hoặc hết hạn), Origin={}",
                     http.getHeader("Origin"));
             response.setStatusCode(HttpStatus.UNAUTHORIZED);
             return false;
         }
-        AuthSessionStore.Identity auth = identity.get();
+        WsTicketService.Ticket ticketData = ticketResult.get();
+        if (!ticketData.accessExpiresAt().isAfter(Instant.now())) {
+            response.setStatusCode(HttpStatus.UNAUTHORIZED);
+            return false;
+        }
+        AuthSessionStore.Identity auth = ticketData.identity();
         AuthSessionStore.State state = sessions.state(auth);
         if (state != AuthSessionStore.State.ACTIVE) {
             response.setStatusCode(state == AuthSessionStore.State.UNAVAILABLE ? HttpStatus.SERVICE_UNAVAILABLE : HttpStatus.UNAUTHORIZED);
@@ -81,6 +88,7 @@ public class ChatHandshakeInterceptor implements HandshakeInterceptor {
         }
         attributes.put(ATTR_ADMIN_ID, auth.adminId());
         attributes.put(ATTR_IDENTITY, auth);
+        attributes.put(ATTR_ACCESS_EXPIRES_AT, ticketData.accessExpiresAt());
         return true;
     }
 

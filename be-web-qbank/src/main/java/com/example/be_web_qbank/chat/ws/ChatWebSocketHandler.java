@@ -37,7 +37,9 @@ public class ChatWebSocketHandler extends TextWebSocketHandler {
     @Override
     public void afterConnectionEstablished(WebSocketSession session) {
         AuthSessionStore.Identity identity = (AuthSessionStore.Identity) session.getAttributes().get(ChatHandshakeInterceptor.ATTR_IDENTITY);
-        if (identity == null) {
+        Object expiryValue = session.getAttributes().get(ChatHandshakeInterceptor.ATTR_ACCESS_EXPIRES_AT);
+        if (identity == null || !(expiryValue instanceof Instant accessExpiresAt)
+                || !accessExpiresAt.isAfter(Instant.now())) {
             closeQuietly(session, CloseStatus.POLICY_VIOLATION);
             return;
         }
@@ -47,7 +49,7 @@ public class ChatWebSocketHandler extends TextWebSocketHandler {
         // Spring tự đóng phiên (mã 1008 SESSION_NOT_RELIABLE) và ném SessionLimitExceededException.
         WebSocketSession decorated = new ConcurrentWebSocketSessionDecorator(
                 session, ws.getSendTimeLimitMs(), ws.getSendBufferBytes());
-        ChatConnection connection = new ChatConnection(identity, decorated);
+        ChatConnection connection = new ChatConnection(identity, accessExpiresAt, decorated);
         session.getAttributes().put(ChatConnection.ATTR, connection);
 
         if (!registry.register(connection)) {

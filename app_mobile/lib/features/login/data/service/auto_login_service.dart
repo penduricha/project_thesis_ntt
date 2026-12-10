@@ -4,9 +4,9 @@ import '../../../../core/storage/auth_storage.dart';
 import '../../../../core/network/spring_config_header.dart';
 import '../model/auto_login_result.dart';
 
-/// Gọi 2 API auto login của Spring Boot (token gửi trong header Bearer):
-///  - GET /api/mobile/admin/auth/login/auto/access-token
-///  - GET /api/mobile/admin/auth/login/auto/refresh-token
+/// Calls Spring auto-login APIs with credentials in the Authorization header:
+///  - POST /api/mobile/admin/auth/login/auto/access-token
+///  - POST /api/mobile/admin/auth/login/auto/refresh-token
 ///
 /// adminId không cần gửi: server lấy từ chính token. Client có validateStatus < 500
 /// nên 401 được đọc như phản hồi bình thường thay vì ném lỗi.
@@ -20,7 +20,7 @@ class AutoLoginService {
   final Dio _dio;
 
   Future<AutoLoginResult> loginByAccessToken(String accessToken) async {
-    final response = await _get(_accessTokenPath, accessToken);
+    final response = await _post(_accessTokenPath, accessToken);
     if (response == null) return const AutoLoginFailure();
     return _map(response, onSuccess: (_) => const AutoLoginSuccess());
   }
@@ -30,7 +30,7 @@ class AutoLoginService {
     String refreshToken, {
     required int adminId,
   }) async {
-    final response = await _get(_refreshTokenPath, refreshToken);
+    final response = await _post(_refreshTokenPath, refreshToken);
     if (response == null) return const AutoLoginFailure();
     return _map(
       response,
@@ -50,9 +50,9 @@ class AutoLoginService {
     );
   }
 
-  Future<Response<Map<String, dynamic>>?> _get(String path, String token) async {
+  Future<Response<Map<String, dynamic>>?> _post(String path, String token) async {
     try {
-      return await _dio.get<Map<String, dynamic>>(
+      return await _dio.post<Map<String, dynamic>>(
         path,
         options: Options(headers: {'Authorization': 'Bearer $token'}),
       );

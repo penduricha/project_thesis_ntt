@@ -4,6 +4,7 @@ import static org.junit.jupiter.api.Assertions.*;
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.util.Base64;
+import java.util.Map;
 import javax.crypto.Mac;
 import javax.crypto.spec.SecretKeySpec;
 
@@ -52,34 +53,38 @@ class AiAuthFilterTest {
         assertFalse(authentication.getAuthorities().stream().anyMatch(a -> a.getAuthority().equals("ROLE_ADMIN")));
     }
 
-    @Test void guardRequiresInternalCredentialOutsideDevEvenWhenJwtIsConfigured() {
+    @Test void guardRequiresInternalAndExplicitDatabaseRedisCredentialsInEveryProfile() {
         AiProperties props = new AiProperties(); props.getSecurity().setJwtSecret(SECRET);
-        MockEnvironment prod = new MockEnvironment();
-        prod.setActiveProfiles("prod");
-        prod.setProperty("spring.datasource.password", "strong-db-pass");
-        prod.setProperty("spring.data.redis.password", "strong-redis-pass");
-        AiSecurityGuard guard = new AiSecurityGuard(props, prod);
+        MockEnvironment test = new MockEnvironment(); test.setActiveProfiles("test");
+        AiSecurityGuard guard = new AiSecurityGuard(props, test);
         assertThrows(IllegalStateException.class, guard::validateOnStartup);
+
         props.getSecurity().setInternalToken(INTERNAL);
-        guard.validateOnStartup();
+        assertThrows(IllegalStateException.class, guard::validateOnStartup);
+        test.setProperty("spring.datasource.username", "ai_worker");
+        test.setProperty("spring.datasource.password", "strong-db-pass");
+        test.setProperty("spring.data.redis.username", "default");
+        test.setProperty("spring.data.redis.password", "strong-redis-pass");
+        assertDoesNotThrow(guard::validateOnStartup);
     }
 
-    @Test void guardRequiresDatabaseAndRedisPasswordsOutsideDevProfiles() {
+    @Test void guardRejectsEachMissingDatabaseOrRedisCredentialInEveryProfile() {
         AiProperties props = new AiProperties();
         props.getSecurity().setInternalToken(INTERNAL);
+        Map<String, String> credentials = Map.of(
+                "spring.datasource.username", "ai_worker",
+                "spring.datasource.password", "strong-db-pass",
+                "spring.data.redis.username", "default",
+                "spring.data.redis.password", "strong-redis-pass");
 
-        MockEnvironment prodMissingDb = new MockEnvironment();
-        prodMissingDb.setActiveProfiles("prod");
-        prodMissingDb.setProperty("spring.data.redis.password", "strong-redis-pass");
-        assertThrows(IllegalStateException.class, () -> new AiSecurityGuard(props, prodMissingDb).validateOnStartup());
-
-        MockEnvironment prodMissingRedis = new MockEnvironment();
-        prodMissingRedis.setActiveProfiles("prod");
-        prodMissingRedis.setProperty("spring.datasource.password", "strong-db-pass");
-        assertThrows(IllegalStateException.class, () -> new AiSecurityGuard(props, prodMissingRedis).validateOnStartup());
-
-        MockEnvironment testEnv = new MockEnvironment();
-        testEnv.setActiveProfiles("test");
-        assertDoesNotThrow(() -> new AiSecurityGuard(props, testEnv).validateOnStartup());
+        for (String missing : credentials.keySet()) {
+            MockEnvironment environment = new MockEnvironment();
+            environment.setActiveProfiles("local");
+            credentials.forEach((key, value) -> {
+                if (!key.equals(missing)) environment.setProperty(key, value);
+            });
+            assertThrows(IllegalStateException.class,
+                    () -> new AiSecurityGuard(props, environment).validateOnStartup(), missing);
+        }
     }
 }

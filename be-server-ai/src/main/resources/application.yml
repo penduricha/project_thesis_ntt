@@ -33,19 +33,17 @@ spring:
     redis:
       host: ${REDIS_HOST:${IP_ADDRESS:127.0.0.1}}
       port: ${REDIS_PORT:6379}
-      username: ${REDIS_USERNAME:default}
-      # BUOC PHAU CAU HINH REDIS_PASSWORD O Moi MOI TRUONG. KHONG DE TRONG.
-      password: ${REDIS_PASSWORD:}
-      database: ${REDIS_DBS:2}
+      username: ${REDIS_USERNAME}
+      password: ${REDIS_PASSWORD}
+      database: ${REDIS_DBS}
       connect-timeout: 2000ms
       # Lettuce áp dụng timeout này cho cả lệnh chặn BRPOP; giữ ai.orchestrator.queue-block (5s) nhỏ hơn 10s.
       timeout: 10s
 
   datasource:
     url: jdbc:mariadb://${MARIADB_HOST:${IP_ADDRESS:127.0.0.1}}:${MARIADB_PORT:3306}/${MARIADB_DBS:ntt_university}
-    username: ${MARIADB_USERNAME:root}
-    # BUOC PHAU CAU HINH MARIADB_PASSWORD O Moi MOI TRUONG. KHONG DE TRONG.
-    password: ${MARIADB_PASSWORD:}
+    username: ${MARIADB_USERNAME}
+    password: ${MARIADB_PASSWORD}
     driver-class-name: org.mariadb.jdbc.Driver
     hikari:
       connection-timeout: 5000
