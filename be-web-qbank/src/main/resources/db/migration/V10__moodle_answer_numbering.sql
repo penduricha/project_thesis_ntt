@@ -1,3 +1,10 @@
+-- ============================================================================================
+-- V10 — migration Flyway, nguồn: sql/2026-11-23-answer-numbering-moodle-6-gia-tri.sql
+-- Chuyển từ script chạy tay sang schema có version ngày 2026-12-07.
+-- Chạy tự động lúc ứng dụng khởi động (khi FLYWAY_ENABLED=true) hoặc bởi CI job db-migration.
+-- Không sửa tay file này sau khi đã áp dụng ở môi trường thật: thêm migration mới.
+-- ============================================================================================
+
 -- =====================================================================================
 --  Vá enum answer_numbering của ntt_moodle_profiles
 --  Ngày:    2026-11-23

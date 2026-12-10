@@ -33,7 +33,14 @@ assert '/login/logout.php' not in body, 'guest unexpectedly authenticated'
 # not a browser layout or a real quiz attempt.
 status, _, theme_css = get('/theme/styles.php?theme=ntt&rev=-1&type=all')
 assert status == 200, ('NTT stylesheet HTTP status', status)
-assert '#theme_boost-drawers-courseindex.drawer-left.show' in theme_css, 'NTT drawer SCSS missing from compiled theme'
+# f4beba957: assertion này ĐỎ vì từ commit cc095c63 theme đã đổi sang selector có tổ tiên:
+#   body.uses-drawers:has(#page.drawers) #page-wrapper #theme_boost-drawers-courseindex.drawer.drawer-left.show { left: 0; ... }
+# (xem $ntt-shell/$ntt-drawer-left-id trong _layout-shell.scss). Chuỗi cũ
+# '#theme_boost-drawers-courseindex.drawer-left.show' không còn xuất nguyên văn — kiểm cả hai dạng,
+# cộng thêm margin của #page khi mở drawer, tức phần mà bài test thật sự muốn bảo vệ.
+assert '#theme_boost-drawers-courseindex' in theme_css, 'NTT course-index drawer SCSS missing from compiled theme'
+assert '.drawer.drawer-left.show' in theme_css, 'NTT drawer-open rule missing from compiled theme'
+assert 'show-drawer-right' in theme_css, 'NTT #page drawer margin rule missing from compiled theme'
 assert 'ntt-primary' in theme_css, 'NTT tokens missing from compiled theme'
 
 status, url, body = get('/login/index.php')

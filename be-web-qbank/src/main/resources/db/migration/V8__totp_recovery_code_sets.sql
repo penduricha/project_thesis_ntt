@@ -1,3 +1,10 @@
+-- ============================================================================================
+-- V8 — migration Flyway, nguồn: sql/2026-11-23-totp-recovery-code-sets.sql
+-- Chuyển từ script chạy tay sang schema có version ngày 2026-12-07.
+-- Chạy tự động lúc ứng dụng khởi động (khi FLYWAY_ENABLED=true) hoặc bởi CI job db-migration.
+-- Không sửa tay file này sau khi đã áp dụng ở môi trường thật: thêm migration mới.
+-- ============================================================================================
+
 -- Staged recovery-code storage; REVIEW AND TEST ON A SEPARATE DATABASE FIRST.
 -- This migration is not run automatically by the application. No database is created here.
 -- Back up and validate existing admin/credential column types before applying.

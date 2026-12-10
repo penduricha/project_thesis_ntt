@@ -3,6 +3,7 @@
 import assert from 'node:assert/strict';
 import {createServer} from 'node:http';
 import {createRequire} from 'node:module';
+import {MEDIA_STUBS} from './scss_prelude.mjs';
 import {readFile} from 'node:fs/promises';
 import {resolve} from 'node:path';
 for (const key of ['PLAYWRIGHT_MODULE', 'CHROMIUM_PATH', 'SASS_MODULE']) if (!process.env[key]) throw new Error(`Set ${key}`);
@@ -13,7 +14,7 @@ const dev = process.env.MOODLE_JS_DEV === '1';
 const boost = await readFile(`${root}/public/theme/boost/style/moodle.css`, 'utf8');
 const scss = await readFile(`${root}/public/theme/ntt/scss/ntt/_private-files.scss`, 'utf8');
 const tables = await readFile(`${root}/public/theme/ntt/scss/ntt/_tables.scss`, 'utf8');
-const css = sass.compileString(`$prefix: bs-; $ntt-radius: 8px;\n${tables}\n${scss}`).css;
+const css = sass.compileString(`$prefix: bs-; $ntt-radius: 8px;\n${MEDIA_STUBS}\n${tables}\n${scss}`, {logger: {warn() {}}}).css;
 const files = {
     '/react.js': 'lib/bundles/react/react.js',
     '/jsx.js': dev ? 'lib/bundles/react/jsx-dev-runtime.js' : 'lib/bundles/react/jsx-runtime.js',

@@ -10,10 +10,11 @@ const {chromium} = await import(process.env.PLAYWRIGHT_MODULE);
 const sass = createRequire(import.meta.url)(process.env.SASS_MODULE);
 const root = resolve('php_moodle_503/moodle-latest-503/moodle');
 const dev = process.env.MOODLE_JS_DEV === '1';
-const boost = await readFile(`${root}/public/theme/boost/style/moodle.css`, 'utf8');
-const scss = await readFile(`${root}/public/theme/ntt/scss/ntt/_drawers.scss`, 'utf8');
-const css = sass.compileString(`$prefix: bs-; $ntt-radius: 8px; $drawer-right-width: 315px;
-@mixin media-breakpoint-down($name) { @media (max-width: 991.98px) { @content; } }\n${scss}`).css;
+// CSS thật của theme, biên dịch đúng pipeline Moodle (theme/ntt/lib.php:35-54).
+// Bản cũ ghép theme/boost/style/moodle.css + _drawers.scss biên dịch với $drawer-right-width: 315px —
+// tức fixture kiểm độ rộng 315px trong khi trang thật dùng 345px (pre.scss đặt TRƯỚC preset).
+const {themeCss} = await import('./theme_css.mjs');
+const css = themeCss();
 const files = {
     '/react.js': 'lib/bundles/react/react.js',
     '/jsx.js': dev ? 'lib/bundles/react/jsx-dev-runtime.js' : 'lib/bundles/react/jsx-runtime.js',
@@ -32,10 +33,9 @@ const imports = {
     '@moodle/lms/core/profiler': '/profiler.js', '@moodle/lms/core/pending': '/pending.js',
     '@moodle/lms/theme_ntt/DrawerCurrent': '/drawer.js',
 };
-const html = `<!doctype html><html><head><meta charset="utf-8"><style>${boost}</style><style>
-:root{--ntt-surface:#fff;--ntt-border:#dde3ea;--ntt-on-primary-soft:#004b87;--ntt-text-muted:#596579;}
-[data-bs-theme=dark]{--ntt-surface:#212529;--ntt-on-primary-soft:#a6cdf0;--ntt-text-muted:#c0c7ce;}
-${css}</style><script type="importmap">${JSON.stringify({imports})}</script>
+// Một stylesheet duy nhất = CSS thật của theme. Ba dòng :root/[data-bs-theme] cũ là mấy biến khai
+// tay để bù phần Bootstrap mà stub không có; với pipeline thật thì token do _tokens.scss sinh ra.
+const html = `<!doctype html><html><head><meta charset="utf-8"><style>${css}</style><script type="importmap">${JSON.stringify({imports})}</script>
 <script>window.M={cfg:{jsrev:${dev ? -1 : 1}},util:{js_pending(){},js_complete(){}}};</script></head>
 <body class="uses-drawers"><div id="page-wrapper"><div id="theme_boost-drawers-courseindex" class="drawer drawer-left show">
 <div class="drawerheader"><div class="drawerheadertop"><div class="drawerheading">TOEIC Learning</div><button id="close">Close</button></div>
@@ -85,7 +85,22 @@ try {
         assert.equal(await clicked.evaluate(el => getComputedStyle(el).backgroundColor), 'rgba(0, 0, 0, 0)');
         assert.equal(await clicked.evaluate(el => getComputedStyle(el).borderInlineStartWidth), '0px',
             'current page has no decorative border');
-        assert.equal(await clicked.locator('a').evaluate(el => getComputedStyle(el).color), dark ? 'rgb(166, 205, 240)' : 'rgb(0, 75, 135)');
+        // Màu chữ của mục đang xem phải đúng token --ntt-on-primary-soft của trang ở chế độ đó.
+        // Vòng CI này đỏ vì fixture mong 'rgb(166, 205, 240)' = #a6cdf0 — giá trị mình TỰ Khai trong
+        // style inline cũ của fixture; từ khi nạp CSS thật, token tối là dark-readable($primary, $min:4.6)
+        // = rgb(140, 174, 201) (_tokens.scss:60). Test phải đọc token, không đoán số.
+        const onSoft = await page.evaluate(() => {
+            const probe = document.createElement('span');
+            probe.style.color = 'var(--ntt-on-primary-soft)';
+            (document.querySelector('.ntt-drawer-current') ?? document.body).append(probe);
+            const value = getComputedStyle(probe).color;
+            probe.remove();
+            return value;
+        });
+        assert.match(onSoft, /^rgb\(\d+, \d+, \d+\)$/, `--ntt-on-primary-soft phải phân giải ra màu, thấy ${onSoft}`);
+        assert.equal(await clicked.locator('a').evaluate(el => getComputedStyle(el).color), onSoft,
+            `chữ mục đang xem phải dùng --ntt-on-primary-soft=${onSoft} ở chế độ ${dark ? 'tối' : 'sáng'}`);
+        if (!dark) assert.equal(onSoft, 'rgb(0, 75, 135)', `sáng: --ntt-on-primary-soft phải là $ntt-primary #004b87, thấy ${onSoft}`);
         assert.equal(await clicked.evaluate(el => getComputedStyle(el).fontWeight), '700');
         assert.notEqual(await clicked.locator('a').evaluate(el => getComputedStyle(el).color), 'rgb(255, 255, 255)');
         await page.locator('#section .courseindex-section-title').click();

@@ -3,7 +3,7 @@ package com.example.be_web_qbank.controller.web;
 import com.example.be_web_qbank.security.jwt.user.AdminJwtTokenProvider;
 import com.example.be_web_qbank.security.AuthSessionStore;
 import com.example.be_web_qbank.security.EnrollmentGenerationStore;
-import com.example.be_web_qbank.service.redis.impl.AdminTokenServiceImpl;
+import com.example.be_web_qbank.service.redis.AdminTokenService;
 import com.example.be_web_qbank.service.redis.impl.EnrollSessionServiceImpl;
 import com.example.be_web_qbank.service.redis.impl.EnrollSessionServiceImpl.StartedEnrollment;
 import com.example.be_web_qbank.service.redis.impl.TotpAlreadyEnabledException;
@@ -27,11 +27,11 @@ public class EnrollSessionControllerWeb {
 
     private final EnrollSessionServiceImpl enrollSessionService;
     private final AdminJwtTokenProvider adminJwtTokenProvider;
-    private final AdminTokenServiceImpl adminTokenService;
+    private final AdminTokenService adminTokenService;
 
     public EnrollSessionControllerWeb(EnrollSessionServiceImpl enrollSessionService,
                                       AdminJwtTokenProvider adminJwtTokenProvider,
-                                      AdminTokenServiceImpl adminTokenService) {
+                                      AdminTokenService adminTokenService) {
         this.enrollSessionService = enrollSessionService;
         this.adminJwtTokenProvider = adminJwtTokenProvider;
         this.adminTokenService = adminTokenService;

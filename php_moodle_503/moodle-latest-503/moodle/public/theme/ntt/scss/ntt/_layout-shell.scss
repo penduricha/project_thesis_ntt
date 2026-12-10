@@ -126,6 +126,17 @@ $ntt-shell: "body.uses-drawers:has(#page.drawers) #page-wrapper";
         }
     }
 
+    // LỀ TRANG KHI MỞ DRAWER: theme KHÔNG cần rule riêng.
+    // Kiểm bằng cách biên dịch đúng pipeline Moodle (pre.scss -> preset Boost/Bootstrap -> post.scss,
+    // xem deploy/tests/theme_css.mjs): pre.scss khai $drawer-right-width: 345px TRƯỚC preset, nên chính
+    // Boost phát ra `#page.drawers.show-drawer-right { margin-right: 345px }` và
+    // `#page.drawers.show-drawer-left.show-drawer-right { margin-left: 285px; margin-right: 345px }`.
+    // Viết lại rule trùng ở đây chỉ tổ tăng đặc hiệu mà không đổi hành vi.
+    // (Bản trước của file này có một rule như vậy, kèm chú thích nói Boost chỉ chừa 315px trong khi
+    // drawer rộng 345px -> 30px che nội dung. Kết luận đó SAI: 315px chỉ là con số trong
+    // theme/boost/style/moodle.css, tức bản biên dịch của riêng Boost với mặc định của nó, không phải
+    // CSS mà trang dùng theme ntt nhận. Bài học: đừng suy hành vi từ CSS đã biên dịch của theme khác.)
+
     // Lề trang và nút đóng/mở: về đúng vị trí cổ điển (nút sát mép màn hình, cách thanh trên 1rem).
     #{$ntt-shell} #page.drawers {
         > .main-inner {

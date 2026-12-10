@@ -48,10 +48,10 @@ class NetworkConfiguration {
   static int get springPort => _int('SPRING_PORT', 8080);
   static String get apiPrefix => _prefix('SPRING_API_PREFIX', '/api/mobile');
 
-  static String get springAuthUsername => _str('SPRING_AUTH_USERNAME', '');
-  static String get springAuthPassword => _str('SPRING_AUTH_PASSWORD', '');
-  static bool get hasSpringBasicAuth =>
-      springAuthUsername.isNotEmpty || springAuthPassword.isNotEmpty;
+  // FL-06: KHÔNG còn SPRING_AUTH_USERNAME / SPRING_AUTH_PASSWORD ở đây.
+  // .env được khai báo là asset trong pubspec.yaml => bị đóng gói vào APK/IPA; mọi secret
+  // đọc từ .env phải coi như đã công khai. Secret build-time đi qua --dart-define, secret
+  // per-user đi qua flutter_secure_storage.
 
   // ---------- Node.js ----------
   static String get nodeJsProtocol => _str('NODEJS_PROTOCOL', 'http');

@@ -37,3 +37,12 @@ out/
 .vscode/
 
 .env
+
+# ---- Ghi chú cá nhân / scratch chứa dữ liệu nhạy cảm (KHÔNG commit) ----
+# note.txt từng ghi thẳng mật khẩu Redis (-a 1234) và api-test.txt chứa BCrypt hash
+# mật khẩu admin thật. Đã git rm --cached; nếu secret còn ở trong lịch sử commit thì
+# PHẢI rotate (redis ACL + đổi mật khẩu admin), xoá file ở HEAD là chưa đủ.
+note.txt
+*-test.txt
+script-sql.sql
+*.local.md

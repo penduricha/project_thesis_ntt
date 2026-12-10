@@ -5,6 +5,7 @@ import jakarta.persistence.Entity;
 import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
+import jakarta.persistence.Index;
 import jakarta.persistence.Table;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
@@ -21,7 +22,10 @@ import java.time.Instant;
  * class diagram (Subject) -> ER v4 (ntt_subjects) -> DDL (02-business-tables.sql).
  */
 @Entity
-@Table(name = "ntt_subjects")
+@Table(name = "ntt_subjects",
+        indexes = {
+        @Index(name = "ix_subject_active", columnList = "is_active, subject_name")
+        })
 @Getter
 @Setter
 @NoArgsConstructor

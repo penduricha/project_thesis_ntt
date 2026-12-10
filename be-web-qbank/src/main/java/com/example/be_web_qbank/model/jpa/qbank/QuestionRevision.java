@@ -9,6 +9,7 @@ import jakarta.persistence.FetchType;
 import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
+import jakarta.persistence.Index;
 import jakarta.persistence.JoinColumn;
 import jakarta.persistence.ManyToOne;
 import jakarta.persistence.Table;
@@ -30,7 +31,10 @@ import java.time.Instant;
  * task question_check sẽ vi phạm chk_task_question_check (xem D3 trong tài liệu đối chiếu).</p>
  */
 @Entity
-@Table(name = "ntt_question_revisions")
+@Table(name = "ntt_question_revisions",
+        indexes = {
+        @Index(name = "ix_rev_question_time", columnList = "question_id, changed_at")
+        })
 @Getter
 @Setter
 @NoArgsConstructor

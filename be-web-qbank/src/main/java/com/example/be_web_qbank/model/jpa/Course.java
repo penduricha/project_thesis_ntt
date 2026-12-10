@@ -16,8 +16,10 @@ import java.util.*;
 @ToString
 @NoArgsConstructor
 @AllArgsConstructor
+// Tên/cột index khớp thật V1__baseline_auth_tables.sql: idx_course_id trên cột PK là index
+// thừa (PK đã có index), còn ix_course_faculty_major mới là thứ drift-fix 1.7 thêm.
 @Table(name = "ntt_courses", indexes = {
-        @Index(name = "idx_course_id", columnList = "course_id")
+        @Index(name = "ix_course_faculty_major", columnList = "faculty, major")
 })
 public class Course implements Serializable {
 

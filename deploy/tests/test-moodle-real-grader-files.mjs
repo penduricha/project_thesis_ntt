@@ -1,4 +1,5 @@
 // Disposable Compose Moodle: actual grader table and private files form.
+import {loginInto} from './moodle_login.mjs';
 import assert from 'node:assert/strict';
 for (const key of ['PLAYWRIGHT_MODULE','CHROMIUM_PATH','MOODLE_CI_COURSE_ID']) if (!process.env[key]) throw new Error(`Set ${key}`);
 const {chromium} = await import(process.env.PLAYWRIGHT_MODULE);
@@ -7,20 +8,39 @@ let step = 'start';
 try {
     const page = await browser.newPage({viewport:{width:1440,height:900}});
     const url = `http://moodle.local:8001/grade/report/grader/index.php?id=${process.env.MOODLE_CI_COURSE_ID}`;
-    await page.goto(url);
-    for (let i=0; i<2 && page.url().includes('/login/'); i++) {
-        await page.locator('input[name=username]').fill('admin');
-        await page.locator('input[name=password]').fill('Ci-only-Admin123!');
-        await Promise.all([page.waitForNavigation({waitUntil:'domcontentloaded'}),page.locator('#loginbtn').click()]);
-        if (page.url().includes('/login/') && i===0) await page.goto(url);
-    }
-    if (page.url().includes('/login/')) throw new Error('CI admin login failed');
-    await page.goto(url);
+    await loginInto(page, url);
     assert.equal(await page.locator('body').getAttribute('id'),'page-grade-report-grader-index');
     step = 'grader table';
     const table = page.locator('#user-grades');
     await table.waitFor({state:'visible'});
-    assert.match(await table.innerText(), /GradeStudent/);
+    // CI đỏ ở dòng này mà message chỉ có /GradeStudent/ -> không phân biệt được bảng RỖNG (login
+    // chưa tới trang, course chưa có học viên) với bảng có nội dung nhưng CSS che. In đủ cả hai.
+    // Message phải NGẮN: GitHub cắt annotation khoảng 200 ký tự, bản 160+160 ký tự trước đó mất phần
+    // textContent/rows — tức đúng những trường cần để phân biệt "bảng không có dòng nào" với
+    // "có dòng nhưng CSS che". Đặt số đếm trước, text cắt còn 40 ký tự.
+    const graderText = await table.innerText();
+    const graderRaw = await table.textContent();
+    const structure = await page.evaluate(() => ({
+        rows: document.querySelectorAll('#user-grades tr').length,
+        userRows: document.querySelectorAll('#user-grades tr.userrow').length,
+        cells: document.querySelectorAll('#user-grades td.cell, #user-grades th.cell').length,
+        rawLen: (document.querySelector('#user-grades')?.textContent ?? '').trim().length,
+        frozen: document.querySelectorAll('#frozen-header-container, .frozen-container').length,
+        hiddenRows: Array.from(document.querySelectorAll('#user-grades tr.userrow'))
+            .filter(r => getComputedStyle(r).display === 'none').length,
+        // Dòng có thật (rows=4, userRows=1, cells=13 ở bf98244f8) nhưng innerText không chứa tên =>
+        // phải thấy tên nằm ở đâu: ô đầu tiên của mỗi userrow, cả textContent lẫn innerText.
+        firstCells: Array.from(document.querySelectorAll('#user-grades tr.userrow')).map(r => {
+            const c = r.querySelector('td.cell, th.cell');
+            return c ? `${(c.textContent || '').trim().slice(0, 24)}/${(c.innerText || '').trim().slice(0, 24)}` : 'no-cell';
+        }),
+    })).catch(() => null);
+    // bf98244f8/31fa1d27e trả lời: ô đầu tiên của .userrow có textContent "CGCI GradeStudent" nhưng
+    // innerText "CGCI GRADESTUDENT…" — theme dùng text-transform: uppercase nên innerText khác hẳn
+    // chuỗi trong dữ liệu. Kiểm bằng textContent (nội dung) + regex không phân biệt hoa thường;
+    // text-transform đã có assert riêng ở chỗ khác nếu cần.
+    assert.match(graderRaw ?? '', /GradeStudent/i,
+        `bảng grader thiếu học viên CI ${JSON.stringify(structure)} inner="${graderText.replace(/\s+/g, ' ').slice(0, 40)}"`);
     const cell = table.locator('tr.userrow .cell').first();
     assert.match(await page.locator('#region-main').evaluate(el => getComputedStyle(el).backgroundColor), /^rgba\(\d+, \d+, \d+, 0\)$/, 'grader region is transparent');
     assert.match(await table.locator('tr.userrow td.cell:not(.overridden):not(.ajaxoverridden)').first().evaluate(el => getComputedStyle(el).backgroundColor), /^rgba\(\d+, \d+, \d+, 0\)$/, 'ordinary grade cells are transparent');

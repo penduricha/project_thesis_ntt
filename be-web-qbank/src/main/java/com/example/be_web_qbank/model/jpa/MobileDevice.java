@@ -18,7 +18,9 @@ import java.util.Objects;
 //@ToString
 @NoArgsConstructor
 @AllArgsConstructor
-@Table(name = "ntt_mobile_devices")
+@Table(name = "ntt_mobile_devices", indexes = {
+        // ix_device_admin_status = tên trong V1__baseline_auth_tables.sql (drift-fix 1.5).
+        @Index(name = "ix_device_admin_status", columnList = "admin_id, status")})
 public class MobileDevice implements Serializable {
 
     @Serial
@@ -65,7 +67,7 @@ public class MobileDevice implements Serializable {
     @Column(length = 45, name = "last_ip")
     private String lastIp;
 
-    // Ghi từ Redis (MobileSession) xuống theo lô, không ghi mỗi request.
+    // Ghi từ Redis (SessionLoginMobile qua AuthSessionStore) xuống theo lô, không ghi mỗi request.
     @Column(columnDefinition = "datetime(6)", name = "last_seen_at")
     private Instant lastSeenAt;
 

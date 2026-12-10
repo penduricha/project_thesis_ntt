@@ -16,7 +16,9 @@ import java.util.Objects;
 //@ToString
 @NoArgsConstructor
 @AllArgsConstructor
-@Table(name = "ntt_backup_codes")
+@Table(name = "ntt_backup_codes", indexes = {
+        // ix_backup_admin_used = tên trong V1__baseline_auth_tables.sql (drift-fix 1.4).
+        @Index(name = "ix_backup_admin_used", columnList = "admin_id, used")})
 public class BackupCode implements Serializable {
 
     @Serial

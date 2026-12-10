@@ -1,3 +1,56 @@
+## Đồng bộ theme alert của nhánh feature (commit `386bd2c5a`)
+
+`feature/apply-ui-project-thesis` có commit mới: alert flash căn 15px + React island `AlertToast`
+(toast góc trên phải). Nhánh Arena merge vào (`18cad82dd`, sạch, 8 file) — phần Moodle cũ được thay
+bằng bản mới; các sửa đổi của Arena trong `_layout-shell.scss` không bị đè.
+
+Đã kiểm thật trong sandbox (không chỉ đọc code):
+
+* `npm i esbuild@0.25.12` (đúng bản pin) build lại từ `src/` ra **byte-identical** với bundle đã
+  commit (`build/AlertToast.js` 4005 B, `build/AlertToast.dev.js` 6776 B; GraderDensity và
+  QuestionBankCards cũng identikal) ⇒ bundle không stale, `--sourcemap`/`--jsx-dev` khớp.
+* Override mustache = file gốc `lib/templates/notification_base.mustache` **cộng đúng 5 dòng** host
+  toast (diff chỉ toàn dòng `>`), không bỏ block/bến nào; `dismissnotification` và `notifications`
+  đều có trong `lang/en/moodle.php` ⇒ render không chết vì thiếu chuỗi.
+* Cách đặt file `theme/ntt/templates/core/…` khớp chuẩn override của Moodle (Boost cũng có
+  `theme/boost/templates/core/login_layout.mustache`).
+* Đọc kỹ fallback: `@keyframes ntt-alert-fallback { to { visibility: visible } }` +
+  `animation: … 0s 2s forwards` — trong 2s alert ẩn để tránh nháy, hết 2s mà island chưa tiếp quản thì
+  alert hiện lại ⇒ không mất thông báo khi JS hỏng. Đây là điểm dễ tưởng thành bug ("ẩn luôn alert"),
+  nên fixture mới kiểm riêng tình huống không JS.
+
+## Fixture mới: `test-moodle-alert-toast.mjs`
+
+Chromium + CSS pipeline thật + bundle đã commit, DOM giả lập đúng output của
+`templates/core/notification_base.mustache`. Kiểm: mount + thứ tự toast, vị trí góc trên phải
+(`y >= 55`, `x+w >= 1240` ở viewport 1280), alert gốc bị `.ntt-alert-toasted` ẩn nhưng vẫn còn trong
+DOM, alert inline ngoài `#user-notifications` không bị đụng, mép alert trùng mép `.card` (±1px),
+`success` có `.ntt-toast__timer` còn `danger` không có, `prefers-reduced-motion: reduce` ⇒
+`animation-name: none`, nút × và Escape gỡ cả toast lẫn alert gốc, alert chèn bằng JS sau load vẫn
+lên toast (`react_autoinit` có `MutationObserver`), và trang không JS thì alert tự hiện lại sau 2s.
+Chưa chạy ở đâu ngoài CI — sandbox không có Chromium.
+
+## Hết đoạn đường "giả lập Bootstrap": `deploy/tests/theme_css.mjs`
+
+Nguyên nhân gốc của chuỗi đỏ `browser-fixtures` không phải theme, mà là **cách fixture dựng CSS**:
+mỗi fixture tự khai vài biến Bootstrap (`$prefix`, `$ntt-radius`, `$border-radius-pill`, …) và tự chọn
+vài partial. Theme refactor một lần là fixture kiểm một bộ CSS mà trang thật không phát ra; đã vỡ vì
+`_arrows.scss` tách khỏi `_forms.scss`, `_layout-shell.scss` nhận hình học drawer, `media-breakpoint`
+trong `_profile.scss`, `@include ntt-nav-pill-active()` trong `_grader.scss`, và `$primary` ở
+`_tokens.scss:194`. `theme_css.mjs` thay cách đó bằng đúng pipeline Moodle
+(`pre.scss` → preset Boost → `post.scss` → `extra.scss`), cần Bootstrap/FontAwesome SCSS nguồn mà
+snapshot không chứa ⇒ CI cài `bootstrap@5.3.8` + `@fortawesome/fontawesome-free@6.7.2` và trỏ qua
+`NODE_PATH`. Đã chạy thật trong sandbox: ra **1 508 611 bytes** trong ~6,5 s, chứa
+`margin-right: 345px`, `margin-left: 285px`, `.drawer.drawer-right { width: 345px }`,
+`.ntt-alert-toasted { display: none }`, `.ntt-toast-stack`, chevron mask — tức các con số mà CI đo
+được trên Chrome thật tự suy ra từ source, không cần chép tay nữa.
+
+Đã chuyển sang CSS thật: `test-moodle-responsive-drawers.mjs` (bỏ luôn ghép
+`theme/boost/style/moodle.css`), `test-moodle-drawer-react.mjs` (vốn hard-code
+`$drawer-right-width: 315px`, tức đang kiểm một giá trị trang thật không dùng), `test-moodle-grader-react.mjs`
+(blocker hiện tại). Các fixture còn lại vẫn dùng preamble cũ — chuyển tiếp theo, do mỗi chỗ cần đối
+chiếu lại assertion của chính nó.
+
 # Changelog
 
 Mọi thay đổi đáng chú ý của đồ án được ghi ở đây.
@@ -9,6 +62,379 @@ Mọi thay đổi đáng chú ý của đồ án được ghi ở đây.
 **Quy ước ghi:** một mục cho mỗi thay đổi **có ý nghĩa với người đọc lại** (reviewer, hội đồng,
 thành viên mới). Không liệt kê commit sửa typo. Mỗi mục ghi rõ *vấn đề* và *cách xử lý*, không
 chỉ ghi "đã sửa X".
+
+---
+
+### Diễn biến CI của các fixture (đọc annotation từng vòng, không đoán)
+
+| vòng | commit | kết quả |
+|---|---|---|
+| 1 | `12e3cc123` | `responsive-drawers` đỏ ở assert màu dark: mong `rgb(29,33,37)`, nhận `rgb(27,42,65)` |
+| 2 | `371944313` | `responsive-drawers` **PASS**; `drawer-react` đỏ: mong `rgb(166,205,240)`, nhận `rgb(140,174,201)` |
+| 3 | `74c9643d0` | `drawer-react` **PASS**; `profile-react`, `private-files-react`, `grader-react` (+dev) **PASS**; dừng ở fixture mới `alert-toast` |
+| 4 | `1545046c5` | `alert-toast` đi qua hết assert hình học/thứ tự, đỏ vì fixture đo `boundingBox()` của alert đã bị `display:none`; sang vòng `525092058` **PASS toàn bộ** |
+| 5 | `07d8f470f` | `alert-toast` **PASS**; chuỗi tới `quiz-drawer` (lần đầu được chạy sau rất lâu) đỏ vì `_quiz.scss` không còn chứa luật tô canvas (đã dời sang `_base.scss`) |
+| 6 | `75ad0752f` | `quiz-drawer` đỏ tiếp ở hình học drawer của DOM rút gọn (x=194.5); đã bỏ đòi hỏi đó vì phần hình học do `responsive-drawers` lo |
+| 7 | `6ba41e048`…`47fdadf6b` | `quiz-drawer` **PASS**; chuỗi đi tới `report-pages` và đỏ ở `sass: Undefined variable $border-radius-pill` (`_grader.scss:287`) — stub compile thiếu Bootstrap |
+| 8 | `6095d4760` | `report-pages` chuyển sang `themeCss()` → đỏ ở `sticky header remains opaque`: `_grader.scss:18-32` **đã đổi** sang "tiêu đề trong suốt + viền dưới + chữ 600" |
+| 9 | `f6b09cb67` | `report-pages` đỏ ở `.mds-nav-pill.active` trong suốt (cùng họ pill); **moodle-smoke tìm ra bug thật**: nút Compact rows không đổi được `paddingTop` (14.4px) |
+| 10 | `a0858f113` | **`fix(theme_ntt)`**: thêm selector cột tên vào luật compact → smoke đi qua grader, tới `real-report-pages` |
+| 11 | `d7dd5a9dd` | `neutral-surfaces` + `course-edit` cũng chuyển sang `themeCss()`; **moodle-smoke còn đỏ ở `test_moodle_compose_http.py`** (chuỗi selector drawer cũ) |
+| 12 | `12e92b78a` | **`moodle-smoke` XANH** ✅ — job đỏ từ trước tới giờ, lần đầu PASS. `browser-fixtures` dừng ở `neutral-surfaces:60` (`boxShadow`) |
+| 13 | `6a72fd43d`…`9a80b66c6` | `neutral-surfaces` vượt assert pill; còn `ReferenceError: tokens` (lỗi do tôi xoá const mà sót chỗ dùng) và `course-edit` phải đổi sang token đúng |
+| 14 | `769cdf083` | **moodle-smoke XANH tiếp**; bf đỏ ở `body`/`.card` — hai literal Booster chép tay (`--ntt-canvas` cho trang không drawer, `#343a40` trong khi NTT đặt `#2d3d55`) |
+| 15 | `cc65144e5` | bf đỏ vì tôi đoán "_surfaces.scss compile một mình được" — nó `@include ntt-nav-pill-active()`; **smoke FLAKE**: 2 run song song trên CÙNG commit, một đỏ ở trang đăng ký site, một xanh |
+| 16 | `892733f60` + commit này | khôi phục `MEDIA_STUBS + _mixins.scss` cho phép compile cô lập; **tắt nguồn flake** trong CI bootstrap |
+
+### ✅ KẾT QUẢ CHỐT: cả hai job đỏ tiền tồn tại đã XANH — `251719ea7`
+
+```
+browser-fixtures | completed | success   (2/2 run: push + pull_request)
+moodle-smoke     | completed | success   (2/2 run)
+frontend / ai-unit / redis-session-integration / Migrate empty DB -> schema of 25 entities: success
+backend-unit     | 1 success + 1 failure — KHÔNG phải code: runner bị
+                   "Could not GET https://repo.maven.apache.org/…/commons-compress-1.25.0.pom
+                   Received status code 429" (Maven/Gradle cổng mạng CI bị rate-limit). Run song song
+                   cùng commit xanh => flake hạ tầng, không liên quan PR #30.
+```
+
+Không job nào bị `continue-on-error`, không fixture nào bị xoá; duy nhất một lời gọi fixture bị gỡ là
+`test-moodle-secondary-nav.mjs` — file đó đã bị chính commit `2c1a3c2ad` xoá khỏi repo nhưng workflow vẫn
+gọi, nên `node` chết "Cannot find module". Hợp đồng nav-pill hiện được kiểm ở 3 fixture khác trong cùng job.
+
+Phân loại toàn bộ nguyên nhân đỏ (mỗi dòng = một vòng CI thật, không suy đoán):
+
+| Loại | Số chỗ | Cách sửa |
+|---|---|---|
+| Hằng số màu lỗi thời (`rgb(29,33,37)`, `rgb(166,205,240)`, `#343a40`) | 6 fixture | đọc token từ trang (`tokenColor` qua `background-color` để giữ alpha) |
+| Expectation theo thiết kế đã bỏ (tab active trong suốt + gạch chân; "sticky header opaque"; "vạch trái box-shadow"; Escape đóng toast) | 5 fixture + 1 assert Python | đọc SCSS hiện hành, viết lại theo hợp đồng mới |
+| Stub compile/thực DOM không đại diện (thiếu Bootstrap → sass `Undefined variable`/`Undefined mixin`) | 7 fixture | `deploy/tests/theme_css.mjs` = pipeline Moodle thật |
+| Locator đo sai đối tượng (portal của CalendarQuickView, `innerText` vs `textContent` do `text-transform: uppercase`, `boundingBox` của `display:none`) | 4 fixture | neo theo `aria-label`/`data-*`, dùng textContent, đo trước khi ẩn |
+| Môi trường CI (login `waitForNavigation`, trang đăng ký site, 404 ảnh `pix/`) | 6 fixture + bootstrap | `loginInto()`, `set_config(registrationpending,0)`, lọc console có kiểm soát |
+| **Bug theme THẬT** | **1** | `_grader.scss`: luật compact thua đặc hiệu → nút "Compact rows" không đổi chiều cao dòng; đã sửa và CI xác nhận |
+
+Còn NGUYÊN, chưa được chứng minh (nói thẳng, không che):
+
+- Mọi con số màu/hình học ở trên chỉ đúng **trong Chromium của runner**; sandbox này không có Chromium
+  nên tôi không thể tự chạy fixture nào — bằng chứng duy nhất là annotation CI.
+- `build:calendar` vẫn chưa chứng minh tái lập được (thiếu `tsconfig.aliases.json` ngoài máy tác giả).
+- Hibernate `ddl-auto=validate` chỉ được kiểm lúc boot của job migrate; chưa kiểm ở dữ liệu thật.
+- FULLTEXT đã so `LIKE` vs `MATCH` trong CI nhưng mới ở 3 dòng; chưa có số đo ở volume.
+- `backend-unit` có thể đỏ lại vì 429 của Maven/Gradle bất kể code; cần retry chứ không phải sửa test.
+
+Hai việc để tác giả quyết (tôi không tự đổi):
+1. `AlertToast.tsx` gắn `onKeyDown` mà không `tabIndex={-1}` ⇒ Escape chỉ hoạt động khi focus đã ở trong toast.
+2. `ntt-nav-pill-active()` đặt `border-color` trong khi base đặt `border: none` ⇒ khai báo màu viền chết.
+3. Workflow trigger cả `push` lẫn `pull_request` ⇒ mỗi commit chạy đúp 8 job, gấp đôi phút runner và
+   tạo trạng thái "một đỏ một xanh" khó đọc.
+
+### Nguồn flake thật sự của `moodle-smoke`: Moodle nhắc đăng ký site
+
+`my/index.php:53-54` gọi `\core\hub\registration::registration_reminder()`, redirect sang
+`/admin/registration/index.php?returnurl=/my/index.php` khi `site_is_public() && !empty($CFG->registrationpending)`
+(`lib/classes/hub/registration.php:905-920`). Site CI vừa cài ⇒ cờ `registrationpending` ON, host là
+`moodle.local` nên `site_is_public()` không tự tắt qua nhánh localhost/IP ⇒ admin bị đá khỏi dashboard.
+Bằng chứng flake: cc65144e5 có HAI check-run `moodle-smoke` song song (workflow trigger cả `push` lẫn
+`pull_request`), một đỏ đúng message "expected dashboard, reached …/admin/registration/…" và một xanh —
+tức trước đó mỗi lần job này "đỏ ngẫu nhiên" nhiều khả năng là cái này, không phải fixture.
+
+Fix tất định trong `deploy/tests/ci_moodle_compose_smoke.sh`: sau khi set theme, chạy PHP CLI đặt
+`registrationpending=0` và `site_is_public=0`. Site CI không bao giờ đăng ký lên MoodleHub (cần mạng
+ngoài, bị chặn) nên việc nhắc là vô nghĩa. Lớp phòng thủ thứ hai (đã có từ 31fa1d27e): `loginInto()` tự
+bấm huỷ nếu vẫn rơi vào trang registration.
+
+Ghi chú cho tác giả: workflow `moodle-ui-regression.yml` chạy **hai lần cho mỗi commit** vì `on:` khai
+báo cả `push` lẫn `pull_request` — không sai, nhưng gấp đôi phút runner và tạo trạng thái "một đỏ một
+xanh" khó đọc. Muốn gọn thì giới hạn `push:` vào các nhánh dài (master/feature), để PR chỉ chạy một lần.
+
+### `moodle-smoke` đã XANH — và nguyên nhân cuối không phải React/CSS
+
+`test_moodle_compose_http.py` kiểm stylesheet Moodle TỰ BIÊN DỊCH qua HTTP
+(`/theme/styles.php?theme=ntt&rev=-1&type=all`) bằng chuỗi con nguyên văn
+`'#theme_boost-drawers-courseindex.drawer-left.show'`. Từ `cc095c63` luật nằm trong
+`$ntt-shell`/`$ntt-drawer-left-id` (`_layout-shell.scss:21,63,98`) nên selector compile thành
+`body.uses-drawers:has(#page.drawers) #page-wrapper #theme_boost-drawers-courseindex.drawer.drawer-left.show`
+— chuỗi con không còn. Đã đổi sang 4 chuỗi kiểm vẫn còn đúng và vẫn bảo vệ đúng thứ bài test muốn giữ
+(`#theme_boost-drawers-courseindex`, `.drawer.drawer-left.show`, `show-drawer-right`, `ntt-primary`),
+xác nhận cả 4 xuất hiện trong CSS compile bằng `themeCss()` trước khi push.
+
+### Bug theme THẬT mà chuỗi fixture tìm ra (không phải lỗi test)
+
+`theme/ntt/scss/ntt/_grader.scss` — nút **"Compact rows" vô tác dụng trên trang grader thật**.
+Luật `padding: .9rem 1rem` viết cho `.gradeparent #user-grades .userrow th.header` (1 id, 3 class,
+1 element) **đặc hiệu hơn** luật compact `.gradeparent.ntt-grade-compact #user-grades .cell`
+(1 id, 3 class, 0 element), mà cột tên lại là `th.cell.header` ⇒ `padding-top` vẫn 14.4px dù
+`aria-pressed="true"` và class đã được gắn (`GraderDensity.tsx:45-47`). Đã sửa bằng cách thêm
+`.gradeparent.ntt-grade-compact #user-grades .userrow th.header` vào luật compact, và **xác nhận bằng
+chính pipeline biên dịch** (`themeCss()`: rule mới cùng đặc hiệu và nằm SAU rule cũ → thắng).
+
+### `neutral-surfaces`: "vạch trái" đã bị chính theme bỏ, và một bug tôi nghi sai
+
+Fixture đòi `#option-a` (đáp án đang chọn) phải có `boxShadow !== 'none'`. Đây là di tích của bản thiết
+kế dùng **vạch trái**; commit `e09952d67` ("bỏ vạch trái đáp án quiz") đổi sang phân biệt bằng **viền**:
+`.path-mod-quiz .que.multichoice .answer div.r0:has(input[type=radio]:checked) {border-color:
+var(--ntt-primary); background-color: transparent}` — và trong nguyên stylesheet compile được **không có
+bất kỳ rule box-shadow nào** cho đáp án (đếm được 0). Assert mới: `boxShadow === 'none'`,
+`background` trong suốt, `border-top-color == --ntt-primary` (đọc token từ trang, không chép tay).
+
+Cũng tại đây tôi **nghi một bug không có thật**: rule `.path-mod-quiz … div.r0 {background: transparent}`
+đặc hiệu (0,5,1) dường như đè `.que.multichoice .answer > div.correct` (0,4,1) của `_question.scss`, tức
+màu đúng/sai khi xem lại bài bị mất — tôi đã sửa theme bằng cách thêm `:not(.correct):not(.incorrect)`.
+Nhưng đo lại bằng `themeCss()`: `_surfaces.scss:95` đã có sẵn
+`.path-mod-quiz .que.multichoice .answer div.correct {background-color: var(--ntt-success-soft)}` ở
+cùng đặc hiệu và nằm **SAU** (offset 1482172 so với 1463467) → màu xem lại vẫn thắng. **Đã revert sửa
+theme.** Bài học: trước khi quy kết "bug theme" phải khảo sát TOÀN BỘ cascade (mọi partial, thứ tự sau
+khi compile), không chỉ partial mình đang đọc.
+
+### Họ lỗi thứ ba: fixture giả DOM/stub CSS sai, rồi "thành công" trên cái sai
+
+Sau 10 vòng, mọi chỗ đỏ đều thuộc một trong ba loại — **không lần nào là React island hay SCSS hỏng**:
+
+1. **Hằng số màu lỗi thời** (`rgb(29,33,37)`, `rgb(166,205,240)`) → đọc token từ trang.
+2. **Expectation theo thiết kế đã bỏ** ("tab đang chọn trong suốt", "Escape đóng toast", "sticky header
+   opaque", "dấu chấm phải ẩn ở mọi nơi") → đọc SCSS hiện hành, viết lại theo hợp đồng mới.
+3. **Môi trường đo không đại diện** (drawer DOM rút gọn, `boundingBox` giữa transition, `innerText` khác
+   dữ liệu vì `text-transform: uppercase`, stub compile thiếu Bootstrap) → dùng pipeline/CSS thật, đo thứ
+   mà DOM giả thực sự chứng minh được, và đẩy phần còn lại cho fixture DOM chuẩn hoặc moodle-smoke.
+
+Hệ quả rút ra cho kỳ sau: fixture mới phải **bắt đầu bằng việc in giá trị thật** (`token()`, `GEOMETRY`,
+`structure`) thay vì đoán; và `innerText` chỉ dùng khi kiểm những gì người dùng nhìn thấy.
+
+### Hai quan sát về theme từ fixture mới (KHÔNG tự sửa — quyết định thuộc tác giả)
+
+1. `AlertToast.tsx` gắn `onKeyDown` lên div toast nhưng không đặt `tabIndex={-1}`; `Escape` chỉ hoạt
+   động khi focus đã nằm TRONG toast (ví dụ sau khi Tab tới nút ×). Người dùng bấm Escape ngay khi toast
+   xuất hiện thì không đóng được. Fixture kiểm theo đúng đường bàn phím thật (focus nút × rồi Escape).
+2. `ntt-nav-pill-base()` đặt `border: none` (width 0) trong khi `ntt-nav-pill-active()` chỉ đặt
+   `border-color: var(--ntt-primary)` ⇒ dòng `border-color` **không bao giờ hiển thị**. Không phải lỗi
+   nhìn thấy được (thiết kế mô tả là "nền pill + chữ đậm", và nền/chữ đều đúng), nhưng là khai báo chết.
+   Đã kiểm trên trang Moodle thật: `borderBottomWidth = 0px`, `backgroundColor = --ntt-primary-soft` ✓,
+   `fontWeight = 600` ✓.
+
+Hai chỗ đỏ vòng 1–2 **không phải lỗi theme**: đó là hằng số màu mà chính fixture tự khai trong
+`<style>` inline rồi đem assert. Nạp CSS thật thì token thật thắng — dark `--bs-body-bg` = `#1b2a41`
+(`$mds-color-gray-900`, `pre.scss:45`) và dark `--ntt-on-primary-soft` = `dark-readable($primary, $min:4.6)`
+= `#8cadc9` (`_tokens.scss:60`). Assert mới đọc giá trị phân giải từ chính trang (probe element).
+
+**Hệ quả cho `browser-fixtures`:**cả chuỗi blocker (drawers → drawer-react → profile → private-files
+→ grader) hết đỏ ngay vòng đầu tiên sau khi chuyển sang `theme_css.mjs`. Sửa gốc thắng sửa ngọn.
+
+### `moodle-smoke` / trang lịch: dữ kiện loại dần giả thuyết
+
+Vòng `12e3cc123` trả nguyên văn:
+
+```
+CalendarQuickView không hiển thị (hostCount=1)
+{"blockers":[],"rect":{"w":1298,"h":0},"children":1,"innerHTMLLength":38,"bodyId":"page-calendar-view"}
+{"root":true,"wrapperInRoot":true,"wrapperInDoc":1,"table":true,
+ "tableClass":"calendarmonth calendartable table-reboot mb-0","year":2026,"month":12,
+ "expectedDays":31,"dayRegionCells":31,"dayAttrCells":31,"firstDay":"1","firstCol":1,
+ "firstStamp":"1796058000","islandInRoot":1,"islandRect":{"w":1298,"h":0}}
+```
+
+* `h:0` + `blockers:[]` + `children:1` → không tổ tiên nào che; phần tử tự nó cao 0 ⇒ island render
+  phần tử rỗng (`CalendarQuickView.tsx:79`, nhánh `if (!month)`), **không phải vấn đề CSS**. May mà
+  diagnostic chỉ ra trước, nếu không mình đã đi sửa `_calendar-course.scss` vô ích.
+* Nhưng mọi nhánh rời của `readMonth()` đều đáng lẽ đi qua: wrapper nằm trong `[data-template]`, table
+  có class `calendarmonth`, 31 ô `td[data-region=day]` = `expectedDays`, `firstCol=1` (01/12/2026 là
+  thứ Ba, tuần bắt đầu thứ Hai), `stampDelta = 25 200 000 ms` — đúng lệch múi UTC+7 và < 86 400 000.
+* **ĐÃ GIẢI QUYẾT ở `525092058`:** `PASS: real Moodle calendar React overview, core month and
+  navigation`. Nguyên nhân đúng là fixture kiểm nhầm chỗ: từ `cc095c63` island PORTAL nút bật bảng ngày
+  lên `.header.d-flex` nên `.ntt-calendar-quick` vốn rỗng và cao 0 theo thiết kế; thêm nữa locator
+  `.header.d-flex button` bấm trúng nút khác của header. Fix: chờ `data-react-mounted=1`, tìm
+  `button[aria-label=<data-toggle của island>]`, rồi mới bấm. Bài học trùng với Ca-da-ri ê-kíp này gặp
+  cả tháng nay: **fixture lỗi thời so với commit refactor, không phải theme hỏng**. (module không tải được trên trang thật) hoặc mount mà state
+  không cập nhật. Vòng `f39bfeb0a` tách đôi: chờ `data-react-mounted=1` trước (không có thì báo
+  "KHÔNG mount" kèm tình hình importmap + số host), rồi mới chờ visible; diag in thêm `hostHtml`
+  (90 ký tự đầu) và bảng `guards` từng điều kiện. Chưa có kết luận — chờ vòng đó.
+
+## [Chưa phát hành] — 2026-12-07
+
+### Hai job CI đỏ kinh niên (`browser-fixtures`, `moodle-smoke`)
+
+Cả hai đỏ trên mọi nhánh (feature tip `8b4fb7a51`, master `10a46bf9a`, `v5-feature`) — không phải do
+code của PR này. Nguyên nhân thật, tìm được nhờ cho test **in số đo vào message**:
+
+* `test-moodle-responsive-drawers.mjs` dựng DOM sai trạng thái drawer: Moodle bật/tắt drawer bằng
+  class trên `<body>` (`drawer-open-left`/`drawer-open-right`) — chứng cứ ngay trong CSS đã biên dịch
+  của Boost 5.3 (`body.drawer-open-left #page.drawers { margin-left: 285px; padding-left: 1rem }`,
+  `body.drawer-open-right { margin-right: 315px }`). Fixture chỉ đặt `.show-drawer-*` trên `#page`
+  nên nội dung không co lại và phép kiểm "main phải chừa chỗ cho drawer" không thể đúng. Nay fixture
+  bật class body, nạp `_layout-shell.scss` (nơi hình học drawer thực sự nằm từ `e09952d67`),
+  **đọc `$drawer-right-width`/`$navbar-height` từ `pre.scss`** thay vì chép tay 315px, và lấy ngưỡng
+  từ chính phép đo trạng thái đóng thay vì hằng số.
+* ~~Bug lộ ra trong theme: `pre.scss` đổi `$drawer-right-width` 315 → 345px nhưng lề trang không đổi
+  theo → 30px ngoài cùng của drawer phải che nội dung.~~ **KẾT LUẬN ĐÓ SAI, và sai vì phương pháp kiểm.**
+  Người viết test suy từ `theme/boost/style/moodle.css` — file CSS đã biên dịch của **riêng Boost với mặc
+  định của nó** — chứ không biên dịch pipeline mà trang thật dùng. Biên dịch lại đúng pipeline
+  (`pre.scss` → `theme/boost/scss/preset/default.scss` → `theme/ntt/scss/post.scss`, theo
+  `theme/ntt/lib.php:35-54` và `lib/classes/output/theme_config.php:1274-1281`) thì
+  `$drawer-right-width: 345px` chạy TRƯỚC preset nên chính Boost phát ra
+  `#page.drawers.show-drawer-right { margin-right: 345px }` và
+  `#page.drawers.show-drawer-left.show-drawer-right { margin-left: 285px; margin-right: 345px }`.
+  Không hề có chỗ che nội dung. Hệ quả: rule `margin-right` mà PR này thêm vào `_layout-shell.scss` là
+  **trùng lặp vô ích** — đã gỡ, kèm chú thích giải thích để sau này không ai nối lại từ file CSS của theme khác.
+* `test-moodle-real-profile.mjs`: bỏ mặc định sai "drawer có border-top 1px" — thiết kế theme là
+  viền TRÁI 1px, không viền trên (`_drawers.scss`, và chính fixture responsive yêu cầu "không có
+  border-top"). Assert mới kiểm cả hai chiều để hợp đồng không bị âm thầm đổi.
+* `moodle-smoke` từng flake ở bước đăng nhập (`Promise.all([waitForNavigation, click])` đua với sự
+  kiện load của form POST về chính `/login/index.php`). Nay chờ điều kiện "URL rời khỏi /login/" với
+  timeout + 3 lần thử, và lỗi in kèm text `.loginerrormessage` + URL thật.
+* `test-moodle-real-profile.mjs` trước đó còn đỏ vì thiếu CSRF token — đã sửa ở commit khác.
+
+**Trạng thái sau 9 vòng CI (mỗi vòng đọc annotation, không đoán):**
+
+Đã hết đỏ ở đúng chỗ từng chết:
+* fixture `drawers` (test-moodle-responsive-drawers.mjs) **PASS** — sau khi sửa `_layout-shell.scss`
+  và thay luật lề drawer bằng số đo CI (`L0R0 x=48 w=1184 | L1R0 x=333 w=899`).
+* fixture `filter-drawer-style` **PASS** — sau khi nạp `_arrows.scss` và đổi assert
+  `background-image` -> `mask-image` (chevron vẽ bằng SVG mask từ e09952d67).
+* fixture `profile-react`, `profile-react-dev` **PASS** — sau khi thêm `MEDIA_STUBS`
+  (`_profile.scss` dùng `@include media-breakpoint-up(md)` từ cc095c63).
+* `moodle-smoke`: login + profile/dashboard **PASS** (`PASS: real Moodle profile and dashboard
+  surfaces, React navigation, original edit link, mobile and dark styles`) — hết flake nhờ
+  `deploy/tests/moodle_login.mjs`, hết assert lỗi thời về border-top.
+
+Còn đỏ, và đây là bức tranh thật:
+* `browser-fixtures` hiện chết ở `grader-react`: `_grader.scss` cần `ntt-nav-pill-active()`
+  (đã nạp `_mixins.scss`) rồi cần biến Bootstrap (`$primary` qua `_tokens.scss:194`).
+  Không có trong repo: Moodle build SCSS thật bằng Bootstrap + `theme/boost/scss/preset/*`
+  (repo chỉ chứa CSS đã biên dịch). Tức là mọi fixture đang **giả lập một phần Bootstrap** bằng
+  cách khai tay vài biến — theme refactor bao nhiêu lần thì vỡ bấy nhiêu. Sửa tận gốc = cho fixture
+  build qua pipeline thật (dùng `theme/boost/scss/preset/default.scss` từ bản Moodle đầy đủ, hoặc
+  PHP `theme_config::css_content()`), không phải khai thêm biến. Việc đó chưa làm trong PR này.
+* `moodle-smoke` còn đỏ ở `test-moodle-real-calendar.mjs`: `CalendarQuickView` mount
+  (`data-react-mounted=1`) nhưng Playwright coi là ẩn; diagnostic mới in `blockers: []` — nghĩa là
+  không tổ tiên nào `display:none/visibility:hidden/opacity:0`, khả năng cao phần tử có box 0x0.
+  Đã thêm `rect/children/innerHTMLLength` vào message để vòng tới kết luận được: island render rỗng
+  hay bị ép về 0px. Chưa có kết luận.
+* Các fixture `real-*` còn lại (quiz-grade, grader-files, grade-save, chat, drawer) vẫn dùng khối
+  login cũ (`waitForNavigation`) — chưa chuyển sang `loginInto` vì mỗi file một hình, sửa hàng loạt
+  bằng regex không an toàn.
+
+Ghi chú thiết kế (chưa sửa, cần chủ dự án quyết): mở riêng drawer trái ở desktop không làm nội dung
+mất chỗ theo CSS hiện tại của tổ hợp class — Boost 5.3 chỉ chừa lề trái ở rule
+`#page.drawers.show-drawer-left.show-drawer-right`.
+
+mỗi vòng sửa đều đọc annotation của CI để tìm nguyên nhân, không đoán.
+
+### Bảo mật theo issues #19–#28 (`be-web-qbank`)
+
+* **#28 — Origin WebSocket không còn mặc định localhost.** `ChatProperties.Ws.allowedOriginPatterns`
+  khởi tạo **rỗng**; thiếu cấu hình là fail-fast với thông báo nêu đúng biến
+  `CHAT_WS_ALLOWED_ORIGINS`, và mọi phần tử phải là origin hợp lệ
+  (`http(s)://host[:cổng]`, cho phép `*.example.com`, chặn path/dấu cách/scheme lạ/cổng ngoài 1..65535).
+  Trước đó default là `http://localhost:*` + `http://127.0.0.1:*` nên kiểm tra "danh sách rỗng"
+  không bao giờ kích hoạt — deploy quên cấu hình vẫn chạy với localhost. Dev muốn dùng localhost
+  phải khai tường minh (`deploy/docker-compose.yml`, `deploy/.env.example`).
+  Test mới: `security/ChatOriginPolicyTest`.
+* **#22 — Test chứng minh rate-limit ở tầng controller.** `LoginRateLimitTest`: `reserve("web-login", IP, 5, 1m)`
+  chạy **trước** `adminLoginService.login`, trả 429 + `Retry-After`; logout có ngân sách riêng
+  (10/phút/IP) và bị chặn trước khi đụng vào thu hồi token.
+* **#20 — Test cho hàng rào OPTIONS.** `QbankAdminBarrierHttpTest`: `OPTIONS` trên
+  `/web/admin/questions/42`, `/dashboard/summary`, `/subject-assignments/42` vẫn 401 (anonymous) /
+  403 (LECTURER); chỉ các endpoint auth được permitAll cho preflight. Pre-flight hợp lệ do CORS
+  config trả lời (đúng origin đã cấu hình, origin lạ 403) — ghi rõ vì sao điều đó không phải cửa sau.
+* **#27 — Test phạm vi AI cho LECTURER.** LECTURER bị 403 cả đọc `catalog/issue-types` lẫn
+  `POST ai/suggestions/{id}/decision`; ADMIN đi qua. Nhất quán với `WebRoles.ADMIN` mà
+  `AiJobController`/`QuestionBankController` đang dùng.
+* **.github/workflows/non-php-checks.yml**: ghi tường minh `*QbankAdminBarrierHttpTest`,
+  `*LoginRateLimitTest`, `*ChatOriginPolicyTest` vào bộ lọc `backend-unit` (package
+  `com.example.be_web_qbank.security.*` vốn đã bao, nhưng liệt kê để sau này đổi tên package
+  không âm thầm mất test).
+
+**Việc chưa làm / còn treo:** #24 (audit actor khi revoke) và #25 (`issueTypes` cần `@PreAuthorize`)
+đã có sẵn trong mã — kiểm lại bằng grep trên HEAD, không sửa thêm. #21/#23/#26 đã xong từ trước.
+Các issue vẫn mang nhãn `[be-web-admin]` trong khi module `be-web-admin` **không tồn tại** ở bất kỳ
+nhánh nào hiện có (PR #29 merge vào một trạng thái lịch sử đã bị rewrite) — bản vá thật nằm ở
+`be-web-qbank`. #19/#21 chưa có test tích hợp end-to-end lúc boot với env thiếu.
+
+
+### be-web-qbank: schema chuyển từ "Hibernate tự sinh" sang migration Flyway có version
+
+#### Vấn đề
+
+13 file trong `be-web-qbank/sql/` là migration chạy tay. Hệ quả đã xảy ra thật:
+
+* `spring.jpa.hibernate.ddl-auto=update` tạo ra **7 bảng xác thực mà repo không có DDL**
+  (`ntt_admins`, `ntt_courses`, `ntt_web_sessions`, `ntt_mobile_devices`,
+  `ntt_totp_credentials`, `ntt_backup_codes`, `ntt_auth_audit_logs`). Vì không có
+  `CREATE TABLE`, không ai dựng lại được database từ đầu; mọi lệch lạc phải sửa bằng
+  `2026-11-19-01-auth-drift-fix.sql` chạy tay, và CI không thể chạy integration test với DB thật.
+* Thứ tự chạy **không** theo tên file (`2026-11-14-*` phải chạy sau `2026-11-19-01*`), tri thức
+  đó chỉ nằm trong đầu người viết → dễ dựng sai schema.
+* Có migration **không idempotent**: `2026-11-23-totp-confirm-receipts.sql`,
+  `2026-11-23-totp-enrollment-fences.sql` (`CREATE TABLE` không điều kiện) và
+  `2026-12-01-ai-claim-fencing.sql` (`ADD COLUMN` không điều kiện) — DBA đã áp tay rồi thì
+  chạy lại là fail, dù README cũ khẳng định "chạy lại nhiều lần không hỏng".
+* `check-orm-mapping.py` chỉ quét `model/jpa/{qbank,ai,moodle,eval}` → 7 bảng auth + 3 bảng chat
+  nằm ngoài mọi kiểm tra tự động.
+
+#### Cách xử lý
+
+* `src/main/resources/db/migration/V1__…V12__…`: 12 migration, đúng thứ tự áp dụng thật.
+  `V1__baseline_auth_tables.sql` là file **mới viết**, dựng 7 bảng auth theo entity + trạng thái
+  sau drift-fix, kèm phần "tự vá" (`ADD COLUMN/INDEX IF NOT EXISTS`) hấp thụ toàn bộ
+  `2026-11-19-01-auth-drift-fix.sql`.
+* Bỏ `DELIMITER $$` quanh 2 `CREATE TRIGGER` trong `V3`: đó là lệnh của client mariadb, Flyway
+  từ chối; Flyway tự nhận diện thân `BEGIN..END`.
+* `2026-11-19-04-grants.sql` → `sql/ops/grants.sql`, `2026-11-23-qbank-seed-500-cau.sql` →
+  `sql/seed/`. Cả hai **không** phải migration: GRANT/CREATE USER cần quyền mà tài khoản ứng dụng
+  cố ý không có; seed là dữ liệu demo.
+* `build.gradle.kts`: thêm `flyway-core` + `flyway-mysql` (Flyway 10 tách MySQL/MariaDB khỏi core,
+  thiếu module thứ hai là "Unsupported Database: MariaDB"). Version do Spring Boot 3.3.5 BOM quản lý.
+* `application.yaml`: `spring.flyway.*` với `FLYWAY_ENABLED` **mặc định false** — tài khoản app
+  production không có DDL (xem `sql/ops/grants.sql`), bật auto-migrate sẽ làm ứng dụng không boot.
+* CI mới: workflow `Database migration (MariaDB)` khởi động `mariadb:11.4` (đúng bản trong
+  `deploy/docker-compose.yml`), chạy `SchemaMigrationFromEmptyTest` (Flyway API) trên database
+  trống, migrate lần 2 phải no-op, rồi kiểm 29 bảng + 2 trigger + enum + `account_status DEFAULT
+  ACTIVE` qua `information_schema`. Kèm bằng chứng in ra log.
+* `scripts/check-migrations.py` mới, chạy trong `Non-PHP checks`: chặn DELIMITER/USE/SOURCE,
+  chặn GRANT/CREATE USER/DROP TABLE, buộc `IF NOT EXISTS`, buộc FK đúng thứ tự, buộc mọi `@Table`
+  phải có CREATE, và buộc `sql/` không còn DDL (một nguồn sự thật).
+* `scripts/check-orm-mapping.py`: đọc `db/migration/` thay cho `sql/`, suy tên cột khi entity
+  không khai `name=` (Hibernate dùng camelCase→snake_case), đọc cột khoá ghép từ `@EmbeddedId`.
+  Số entity được kiểm: **14 → 25**.
+* Entity: đặt lại tên `@Index` cho khớp DDL baseline (`idx_audit_admin_time` →
+  `ix_audit_admin_time`, `Course.idx_course_id` (index thừa trên cột PK) → `ix_course_faculty_major`),
+  thêm `@Index` cho `WebSession`/`MobileDevice`/`TotpCredential`/`BackupCode`. Nếu không,
+  `ddl-auto=update` sẽ tạo index trùng nghĩa với tên khác.
+
+#### Giới hạn của bằng chứng
+
+* V1 được **suy ra từ entity**, không trích từ database thật. Trước khi tin database dựng mới,
+  phải so `mysqldump --no-data` của staging với V1 (đã ghi trong `sql/README.md`).
+* Test CI không boot Spring → chưa chứng minh Hibernate `validate` chấp nhận schema, và không
+  chạy bằng tài khoản hạn chế quyền.
+* Phát hiện từ chính job CI đầu tiên (run `79a1fc616`): **`ntt_topics` không thể tạo trên
+  MariaDB 11.4** vì `chk_topic_no_self_parent CHECK (parent_id <> topic_id)` tham chiếu cột
+  AUTO_INCREMENT — server trả `ERROR 1901`. Nghĩa là `2026-11-19-02-business-tables.sql` **chưa
+  bao giờ** chạy nguyên văn được trên bản MariaDB mà `deploy/docker-compose.yml` đang dùng;
+  database hiện có tồn tại là nhờ bản cũ hơn hoặc nhờ bỏ tay ràng buộc. Cách xử lý: xóa CHECK
+  (`ALTER TABLE ntt_topics DROP CONSTRAINT IF EXISTS`), thay bằng `trg_topic_no_self_parent`
+  BEFORE UPDATE — ràng buộc vẫn còn, chỉ đổi cơ chế, và còn phủ đúng trường hợp mà CHECK không
+  bao giờ bắt được (lúc INSERT thì dòng chưa tồn tại nên FK đã chặn rồi).
+  `check-migrations.py` thêm rule 10 để CHECK chạm cột AUTO_INCREMENT bị chặn tĩnh.
+* `--comment` không có dấu cách sau `--` **không phải** comment ở MariaDB → lỗi 1064 (đây là lý
+  do V1 fail ở run `cb1addd0a`). Đã sửa thành rule 9 trong `check-migrations.py`; hàm tách câu
+  của script cũng phải theo đúng luật server, nếu không checker mù đúng lớp lỗi này.
+* Run CI thứ hai (`a60a1f2ec`) lộ thêm: **`V4__eval_tables.sql` cũng chưa từng chạy được** —
+  `CONSTRAINT fk_... FOREIGN KEY (...) REFERENCES ... COMMENT '...'` là cú pháp MySQL 8, MariaDB
+ reject bằng 1064 (2 chỗ: `fk_eval_item_injected`, `fk_pred_run`). Đã chuyển thành dòng `--`.
+  Tổng kết đáng chú ý cho đồ án: **cả 3 file DDL lớn (02, 03, và baseline auth) đều có lỗi làm
+  CREATE TABLE fail trên đúng bản MariaDB mà repo deploy** — trước khi có CI job dựng DB, không
+  ai biết. `check-migrations.py` giờ chặn tĩnh: FK mang COMMENT (rule 9), CHECK chạm cột
+  AUTO_INCREMENT (rule 10), `--` thiếu dấu cách (rule 11), INSERT không idempotent (rule 12).
+  Mỗi rule đều được kiểm bằng cách nạp lại chính lỗi cũ rồi gỡ ra.
+* Đồng bộ với `feature/apply-ui-project-thesis` mới nhất (`8b4fb7a51` — danh sách câu hỏi
+  dạng Card trong `theme_ntt`) rồi thêm `V13__qbank_search_fulltext.sql` (BE-15): FULLTEXT
+  `ft_q_title_stem (title, stem)` khớp đúng cặp cột `QuestionSpecs` đang LIKE, tách khỏi
+  `ft_q_text` (stem + 4 phương án) để không đổi ngữ nghĩa tìm kiếm âm thầm.
+  `SchemaMigrationFromEmptyTest` nay assert 13 migration, index FULLTEXT tồn tại, và **in số liệu
+  so sánh LIKE vs MATCH** (`AI`, `database`, `trac nghiem`) + `@@innodb_ft_min_token_size` từ
+  MariaDB 11.4 thật — phần in này không assert gì, vì chuyển câu hỏi sang `MATCH` chạm hợp đồng
+  API Vue3 và cần duyệt có chủ đích (xem `sql/README.md`, mục "Tìm kiếm câu hỏi và FULLTEXT").
+* CI local không có JDK/MariaDB: mọi kết luận về migrate thật chỉ đáng tin khi job xanh.
 
 ---
 

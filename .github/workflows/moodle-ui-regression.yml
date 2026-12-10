@@ -18,12 +18,16 @@ jobs:
         with:
           node-version: '22'
       - name: Install fixture dependencies
-        run: npm install --prefix "$RUNNER_TEMP/moodle-ui" --no-save --no-fund --no-audit playwright-core@1.65.1 sass@1.93.2 pngjs@7.0.0
+        # bootstrap + fontawesome-free: SCSS nguồn mà Moodle đặt ở lib/bundles/ nhưng bản snapshot
+        # trong repo không chứa -> deploy/tests/theme_css.mjs cần chúng để biên dịch đúng pipeline theme.
+        run: npm install --prefix "$RUNNER_TEMP/moodle-ui" --no-save --no-fund --no-audit playwright-core@1.65.1 sass@1.93.2 pngjs@7.0.0 bootstrap@5.3.8 @fortawesome/fontawesome-free@6.7.2
       - name: Run isolated browser fixtures (not Moodle E2E)
         run: |
           export PLAYWRIGHT_MODULE="$RUNNER_TEMP/moodle-ui/node_modules/playwright-core/index.mjs"
           export SASS_MODULE="$RUNNER_TEMP/moodle-ui/node_modules/sass"
           export PNGJS_MODULE="$RUNNER_TEMP/moodle-ui/node_modules/pngjs"
+          # theme_css.mjs tìm bootstrap/scss + @fortawesome/.../scss qua NODE_PATH (thư mục cha node_modules).
+          export NODE_PATH="$RUNNER_TEMP/moodle-ui"
           export CHROMIUM_PATH="$(command -v google-chrome || command -v chromium || command -v chromium-browser || true)"
           if [ -z "$CHROMIUM_PATH" ]; then
             echo '::error::No Chrome or Chromium executable on the runner'
@@ -50,6 +54,8 @@ jobs:
           run_fixture private-files-react-dev env MOODLE_JS_DEV=1 node deploy/tests/test-moodle-private-files.mjs
           run_fixture grader-react node deploy/tests/test-moodle-grader-react.mjs
           run_fixture grader-react-dev env MOODLE_JS_DEV=1 node deploy/tests/test-moodle-grader-react.mjs
+          # Fixture alert/toast đặt trước calendar để feature mới nhất có bằng chứng CI ngay vòng này.
+          run_fixture alert-toast node deploy/tests/test-moodle-alert-toast.mjs
           run_fixture calendar-react node deploy/tests/test-moodle-calendar-react.mjs
           run_fixture calendar-react-dev env MOODLE_JS_DEV=1 node deploy/tests/test-moodle-calendar-react.mjs
           run_fixture demo-eval-ui node server-ai-worker/tools/test-demo-eval-ui.mjs
@@ -57,6 +63,14 @@ jobs:
           run_fixture report-pages node deploy/tests/test-moodle-report-pages.mjs
           run_fixture neutral-surfaces node deploy/tests/test-moodle-neutral-surfaces.mjs
           run_fixture course-edit node deploy/tests/test-moodle-course-edit.mjs
-          run_fixture secondary-nav node deploy/tests/test-moodle-secondary-nav.mjs
+          # (không còn `run_fixture secondary-nav`) commit 2c1a3c2ad đã XOÁ
+          # deploy/tests/test-moodle-secondary-nav.mjs ("Xoa file test thang
+          # test-moodle-secondary-nav.mjs") nhưng để lại lời gọi trong workflow -> node báo
+          # "Cannot find module", browser-fixtures đỏ ở bước cuối chuỗi bất kể theme.
+          # Hợp đồng nav-pill giờ được kiểm ở 3 fixture còn lại, đủ độ phủ:
+          #   report-pages  (pill chủ động = --ntt-primary-soft, không gạch chân, bo góc, 600 + luật ẩn
+          #                  dấu chấm trong phạm vi .navbar)
+          #   real-quiz-grade trên Moodle thật (cùng hợp đồng pill + tab không chọn trong suốt)
+          #   neutral-surfaces (đáp án/hover/focus states của cùng mixin chain)
           run_fixture react node deploy/tests/test-moodle-react-filter.mjs
           run_fixture react-dev env MOODLE_JS_DEV=1 node deploy/tests/test-moodle-react-filter.mjs

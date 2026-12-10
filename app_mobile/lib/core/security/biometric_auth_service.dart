@@ -2,61 +2,91 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:local_auth/local_auth.dart';
 
-/// Dịch vụ xác thực sinh trắc học chuẩn doanh nghiệp (Biometric Authentication Service).
-/// Hỗ trợ kiểm tra phần cứng sinh trắc học, quản lý phiên xác thực an toàn và chống bypass.
+/// Xác thực sinh trắc học trên thiết bị (vân tay / Face ID).
+///
+/// FL-02 (đã sửa): bản cũ trả `true` khi thiết bị KHÔNG có phần cứng sinh trắc học,
+/// với comment "fallback an toàn". Đó là fail-OPEN: mọi máy không vân tay đều tự động
+/// "đậu" màn khoá sinh trắc học. Nguyên tắc của khoá màn hình là suy ra an toàn khi có lỗi,
+/// nên giờ mặc định là `denied`/`unavailable` và người gọi phải chọn phương án dự phòng
+/// (PIN) thay vì mở khoá.
 class BiometricAuthService {
   BiometricAuthService._();
 
   static final LocalAuthentication _auth = LocalAuthentication();
 
-  /// Kiểm tra xem thiết bị có hỗ trợ và đã thiết lập sinh trắc học (Vân tay / Face ID) hay không.
+  /// Thiết bị có phần cứng sinh trắc học (hoặc PIN/pattern dự phòng của hệ thống) không.
   static Future<bool> canAuthenticate() async {
     try {
-      final bool canCheck = await _auth.canCheckBiometrics;
-      final bool isSupported = await _auth.isDeviceSupported();
-      return canCheck || isSupported;
+      return await _auth.canCheckBiometrics || await _auth.isDeviceSupported();
     } on PlatformException catch (e) {
-      debugPrint('[BiometricAuth] Lỗi kiểm tra phần cứng sinh trắc học: ${e.message}');
+      debugPrint('[BiometricAuth] Lỗi kiểm tra phần cứng: ${e.message}');
       return false;
     } catch (_) {
       return false;
     }
   }
 
-  /// Thực hiện yêu cầu xác thực sinh trắc học với lý do [localizedReason].
-  /// [biometricOnly] = true: Bắt buộc dùng sinh trắc học, không cho phép nhập passcode thiết bị dự phòng (mặc định false).
-  static Future<bool> authenticate(
-    String localizedReason, {
-    bool biometricOnly = false,
-  }) async {
+  /// Chỉ phần cứng sinh trắc học thật (không tính mã khoá thiết bị dự phòng).
+  static Future<bool> hasBiometricHardware() async {
     try {
-      final bool available = await canAuthenticate();
-      if (!available) {
-        debugPrint('[BiometricAuth] Thiết bị không hỗ trợ sinh trắc học. Bỏ qua xác thực.');
-        return true; // Fallback an toàn nếu thiết bị không có phần cứng sinh trắc học
-      }
-
-      return await _auth.authenticate(
-        localizedReason: localizedReason,
-        options: AuthenticationOptions(
-          stickyAuth: true,
-          biometricOnly: biometricOnly,
-          useErrorDialogs: true,
-        ),
-      );
-    } on PlatformException catch (e) {
-      debugPrint('[BiometricAuth] Lỗi trong quá trình xác thực: ${e.code} - ${e.message}');
-      return false;
-    } catch (e) {
-      debugPrint('[BiometricAuth] Lỗi không xác định: $e');
+      return await _auth.canCheckBiometrics;
+    } catch (_) {
       return false;
     }
   }
 
-  /// Hủy bỏ phiên xác thực sinh trắc học hiện tại (nếu đang hiển thị prompt).
+  /// Kết quả một lần xác thực — phân biệt "sai", "không có phần cứng" và "lỗi hệ thống"
+  /// để caller quyết định dự phòng bằng PIN thay vì đánh đồng tất cả.
+  static Future<BiometricOutcome> authenticateUnlock(
+    String localizedReason, {
+    bool biometricOnly = false,
+  }) async {
+    if (!await canAuthenticate()) return BiometricOutcome.unavailable;
+    try {
+      final ok = await _auth.authenticate(
+        localizedReason: localizedReason,
+        options: AuthenticationOptions(
+          stickyAuth: true,
+          // Không cho phép dùng PIN/Pattern hệ thống trừ khi caller chủ đích (mặc định false).
+          biometricOnly: biometricOnly,
+          useErrorDialogs: true,
+        ),
+      );
+      return ok ? BiometricOutcome.granted : BiometricOutcome.denied;
+    } on PlatformException catch (e) {
+      debugPrint('[BiometricAuth] Lỗi xác thực: ${e.code} - ${e.message}');
+      return BiometricOutcome.error;
+    } catch (e) {
+      debugPrint('[BiometricAuth] Lỗi không xác định: $e');
+      return BiometricOutcome.error;
+    }
+  }
+
+  /// API cũ, giữ cho các caller hiện có. CHANGED: lỗi/thiếu phần cứng nay trả `false`.
+  static Future<bool> authenticate(
+    String localizedReason, {
+    bool biometricOnly = false,
+  }) async {
+    final outcome = await authenticateUnlock(localizedReason, biometricOnly: biometricOnly);
+    return outcome == BiometricOutcome.granted;
+  }
+
+  /// Hủy bỏ phiên xác thực hiện tại (nếu đang hiển thị prompt).
   static Future<void> cancelAuthentication() async {
     try {
       await _auth.stopAuthentication();
     } catch (_) {}
   }
+}
+
+enum BiometricOutcome {
+  granted,
+  /// Người dùng huỷ hoặc nhập sai.
+  denied,
+  /// Thiết bị không có sinh trắc học / không có khoá hệ thống -> phải dùng PIN.
+  unavailable,
+  /// Lỗi nền tảng (plugin chưa cài, Activity bị phá…). Coi như chưa mở được khoá.
+  error;
+
+  bool get isGranted => this == BiometricOutcome.granted;
 }

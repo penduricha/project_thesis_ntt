@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
@@ -6,6 +7,8 @@ import '../../../../core/localization/app_strings.dart';
 import '../../../../core/security/biometric_auth_service.dart';
 import '../../../../core/security/pin_service.dart';
 import '../../../../core/security/screen_security_service.dart';
+import '../../../../core/localization/mobile_server_messages.dart';
+import '../../../settings/presentation/screens/pin_setup_screen.dart';
 
 import '../../../authenticator/presentation/screens/authenticator_screen.dart';
 import '../../../chat/application/chat_controller.dart';
@@ -99,6 +102,14 @@ class AppTabBarState extends State<AppTabBar> with WidgetsBindingObserver {
 
   bool _isObscured = false;
 
+  /// Mốc thời gian app rời nền, dùng cho lockGrace (FL-07).
+  int _pausedAtMs = 0;
+
+  /// FL-08: chống xếp chồng luồng khoá. AppLifecycleState có thể bắn paused+inactive
+  /// liên tiếp khi mở app switcher / cuộc gọi đến; nếu không có cờ này thì mỗi lần
+  /// resumed lại push thêm một màn PIN.
+  bool _lockFlowRunning = false;
+
   @override
   void initState() {
     super.initState();
@@ -107,41 +118,127 @@ class AppTabBarState extends State<AppTabBar> with WidgetsBindingObserver {
     _visited.add(_currentTab);
     
     // Áp dụng bảo mật màn hình theo preferences
-    ScreenSecurityService.apply(AppPreferences.instance.screenSecurityEnabled);
+    unawaited(ScreenSecurityService.apply(AppPreferences.instance.screenSecurityEnabled));
 
     // Chat: nối WebSocket + tải danh sách ngay khi vào app để tin mới và số chưa đọc luôn cập nhật.
     ChatController.instance.start();
 
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      _checkPinLockIfNeeded();
+      // Lần đầu: che màn hình ngay nếu máy có bật khoá, rồi mới mở khoá.
+      unawaited(_enforceLock(firstEntry: true));
     });
   }
 
-  Future<void> _checkPinLockIfNeeded() async {
+  /// Luồng khoá/mở khoá duy nhất của khung app.
+  ///
+  /// FL-03 (đã sửa): bản cũ gọi `BiometricAuthService.authenticate(...)` mà KHÔNG await
+  /// và không đọc kết quả, nên bấm "Huỷ" ở hộp thoại sinh trắc học vẫn vào được app.
+  /// Giờ `_isObscured` chỉ được gỡ khi luồng mở khoá trả về `true`.
+  Future<void> _enforceLock({bool firstEntry = false}) async {
+    if (_lockFlowRunning) return;
+    _lockFlowRunning = true;
+
     final pinService = PinService();
-    if (await pinService.isPinEnabled()) {
+    final pinRequired = await pinService.isPinEnabled();
+    final biometricRequired = AppPreferences.instance.biometricLockEnabled;
+
+    try {
+      if (!pinRequired && !biometricRequired) {
+        _reveal();
+        return;
+      }
+
+      // FL-07: ra nền ngắn (kéo thanh thông báo, xem ảnh, cuộc gọi đến) không bắt nhập lại.
+      if (!firstEntry && _pausedAtMs > 0) {
+        final away = DateTime.now().millisecondsSinceEpoch - _pausedAtMs;
+        if (away < AppPreferences.instance.lockGrace.inMilliseconds) {
+          _reveal();
+          return;
+        }
+      }
+
+      if (mounted) setState(() => _isObscured = true);
+      final unlocked = await _runUnlockFlow(pinService, pinRequired, biometricRequired);
       if (!mounted) return;
-      await Navigator.push<bool>(
+      if (unlocked) {
+        _reveal();
+      } else {
+        setState(() => _isObscured = true); // giữ nguyên màn che, người dùng bấm "Mở khoá"
+      }
+    } finally {
+      _lockFlowRunning = false;
+    }
+  }
+
+  Future<bool> _runUnlockFlow(
+    PinService pinService,
+    bool pinRequired,
+    bool biometricRequired,
+  ) async {
+    if (biometricRequired) {
+      final outcome =
+          await BiometricAuthService.authenticateUnlock('Xác thực sinh trắc học để tiếp tục');
+      switch (outcome) {
+        case BiometricOutcome.granted:
+          return true;
+        case BiometricOutcome.denied:
+        case BiometricOutcome.error:
+          return false; // FL-02: sai/huỷ/lỗi => KHÔNG mở khoá
+        case BiometricOutcome.unavailable:
+          // Máy không có sinh trắc học: rơi về PIN thay vì "đậu miễn phí" như bản cũ.
+          if (!await pinService.isPinEnabled()) {
+            if (!mounted) return false;
+            final enrolled = await Navigator.push<bool>(
+              context,
+              MaterialPageRoute<bool>(
+                fullscreenDialog: true,
+                builder: (_) => const PinSetupScreen(),
+              ),
+            );
+            return enrolled == true;
+          }
+          break;
+      }
+    }
+
+    if (pinRequired || biometricRequired) {
+      if (!mounted) return false;
+      final ok = await Navigator.push<bool>(
         context,
         MaterialPageRoute<bool>(
           fullscreenDialog: true,
           builder: (_) => const PinUnlockScreen(),
         ),
       );
+      return ok == true;
     }
+    return true;
+  }
+
+  void _reveal() {
+    if (!mounted) return;
+    if (_isObscured) setState(() => _isObscured = false);
   }
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
-    if (state == AppLifecycleState.paused || state == AppLifecycleState.inactive) {
-      setState(() => _isObscured = true);
-    } else if (state == AppLifecycleState.resumed) {
-      setState(() => _isObscured = false);
-      ScreenSecurityService.apply(AppPreferences.instance.screenSecurityEnabled);
-      _checkPinLockIfNeeded();
-      if (AppPreferences.instance.biometricLockEnabled) {
-        BiometricAuthService.authenticate('Xác thực sinh trắc học để tiếp tục');
-      }
+    switch (state) {
+      case AppLifecycleState.inactive:
+        // inactive trên iOS bắn ra cả khi mở app switcher/chuột phải chuột — chỉ CHE màn hình
+        // (chống nhìn lén), chưa coi là "rời nền" cho tới khi paused.
+        if (mounted) setState(() => _isObscured = true);
+        break;
+      case AppLifecycleState.paused:
+        _pausedAtMs = DateTime.now().millisecondsSinceEpoch;
+        if (mounted) setState(() => _isObscured = true);
+        break;
+      case AppLifecycleState.resumed:
+        _pausedAtMs = 0;
+        unawaited(ScreenSecurityService.apply(AppPreferences.instance.screenSecurityEnabled));
+        unawaited(_enforceLock());
+        break;
+      default:
+        break;
     }
   }
 
@@ -212,13 +309,31 @@ class AppTabBarState extends State<AppTabBar> with WidgetsBindingObserver {
             bottomNavigationBar: _buildBottomBar(),
           ),
           if (_isObscured)
-            Container(
-              color: Theme.of(context).colorScheme.surface,
-              child: Center(
-                child: Icon(
-                  Icons.shield_outlined,
-                  size: 64,
-                  color: Theme.of(context).colorScheme.primary,
+            // Màn che NÀY là hàng rào thật: nuốt mọi thao chạm vào nội dung bên dưới,
+            // kể cả khi luồng mở khoá chưa chạy xong.
+            Positioned.fill(
+              child: Container(
+                color: Theme.of(context).colorScheme.surface,
+                child: Center(
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Icon(
+                        Icons.shield_outlined,
+                        size: 64,
+                        color: Theme.of(context).colorScheme.primary,
+                      ),
+                      const SizedBox(height: 16),
+                      TextButton.icon(
+                        onPressed: _lockFlowRunning
+                            ? null
+                            : () => unawaited(_enforceLock(firstEntry: true)),
+                        icon: const Icon(Icons.lock_open),
+                        label: Text(MobileServerMessages.lookup('unlock') ??
+                            AppStrings.of(context).text('unlock')),
+                      ),
+                    ],
+                  ),
                 ),
               ),
             ),

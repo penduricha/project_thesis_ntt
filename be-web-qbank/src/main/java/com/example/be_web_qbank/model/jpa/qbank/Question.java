@@ -16,6 +16,7 @@ import jakarta.persistence.Entity;
 import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
+import jakarta.persistence.Index;
 import jakarta.persistence.Table;
 import jakarta.persistence.Version;
 import lombok.Getter;
@@ -41,7 +42,12 @@ import java.time.Instant;
  * </ul>
  */
 @Entity
-@Table(name = "ntt_questions")
+@Table(name = "ntt_questions",
+        indexes = {
+        @Index(name = "ix_q_scope", columnList = "subject_id, topic_id, status"),
+        @Index(name = "ix_q_hash", columnList = "subject_id, content_hash"),
+        @Index(name = "ix_q_validation", columnList = "subject_id, validation_status")
+        })
 @Getter
 @Setter
 @NoArgsConstructor

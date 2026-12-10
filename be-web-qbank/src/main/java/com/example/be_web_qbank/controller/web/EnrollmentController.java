@@ -4,7 +4,7 @@ import com.example.be_web_qbank.security.jwt.user.AdminJwtTokenProvider;
 import com.example.be_web_qbank.security.AuthSessionStore;
 import com.example.be_web_qbank.security.EnrollmentGenerationStore;
 import com.example.be_web_qbank.security.AuthenticationRateLimiter;
-import com.example.be_web_qbank.service.redis.impl.AdminTokenServiceImpl;
+import com.example.be_web_qbank.service.redis.AdminTokenService;
 import com.example.be_web_qbank.service.redis.impl.EnrollSessionServiceImpl;
 import com.example.be_web_qbank.service.redis.impl.EnrollmentServiceImpl;
 import com.example.be_web_qbank.service.redis.impl.EnrollmentServiceImpl.ActivationResult;
@@ -34,12 +34,12 @@ public class EnrollmentController {
 
     private final EnrollmentServiceImpl enrollmentService;
     private final AdminJwtTokenProvider adminJwtTokenProvider;
-    private final AdminTokenServiceImpl adminTokenService;
+    private final AdminTokenService adminTokenService;
     private final AuthenticationRateLimiter rateLimiter;
 
     public EnrollmentController(EnrollmentServiceImpl enrollmentService,
                                 AdminJwtTokenProvider adminJwtTokenProvider,
-                                AdminTokenServiceImpl adminTokenService,
+                                AdminTokenService adminTokenService,
                                 AuthenticationRateLimiter rateLimiter) {
         this.enrollmentService = enrollmentService;
         this.adminJwtTokenProvider = adminJwtTokenProvider;

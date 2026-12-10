@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../../../../core/localization/app_strings.dart';
+import '../../../../core/localization/mobile_server_messages.dart';
 import '../../../../core/security/pin_service.dart';
 
 /// Màn hình nhập mã PIN mở khóa ứng dụng (Quick Unlock).
@@ -43,20 +44,28 @@ class _PinUnlockScreenState extends State<PinUnlockScreen> {
 
   Future<void> _verifyPin() async {
     setState(() => _loading = true);
-    final success = await _pinService.verifyPin(_pin);
+    final result = await _pinService.verifyPinDetailed(_pin);
     if (!mounted) return;
 
-    if (success) {
+    if (result.isUnlocked) {
       await HapticFeedback.mediumImpact();
       Navigator.pop(context, true);
-    } else {
-      await HapticFeedback.heavyImpact();
-      setState(() {
-        _loading = false;
-        _pin = '';
-        _errorMessage = AppStrings.of(context).text('pinIncorrect');
-      });
+      return;
     }
+
+    await HapticFeedback.heavyImpact();
+    // FL-04: nhập sai nhiều lần -> cửa sổ chờ tăng dần (30s, 2 phút, 10 phút, 30 phút).
+    // Trước đây không giới hạn số lần thử nên PIN 6 số dò được tại chỗ.
+    final wait = await _pinService.lockRemainingSeconds();
+    final message = result == PinVerifyResult.locked
+        ? (MobileServerMessages.lookup('loginLockedSeconds', params: {'seconds': wait}) ??
+            AppStrings.of(context).text('pinIncorrect'))
+        : AppStrings.of(context).text('pinIncorrect');
+    setState(() {
+      _loading = false;
+      _pin = '';
+      _errorMessage = message;
+    });
   }
 
   @override

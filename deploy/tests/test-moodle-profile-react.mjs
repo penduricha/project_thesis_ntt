@@ -5,6 +5,7 @@ import {createServer} from 'node:http';
 import {createRequire} from 'node:module';
 import {readFile} from 'node:fs/promises';
 import {resolve} from 'node:path';
+import {MEDIA_STUBS} from './scss_prelude.mjs';
 for (const key of ['PLAYWRIGHT_MODULE', 'CHROMIUM_PATH', 'SASS_MODULE']) if (!process.env[key]) throw new Error(`Set ${key}`);
 const {chromium} = await import(process.env.PLAYWRIGHT_MODULE);
 const sass = createRequire(import.meta.url)(process.env.SASS_MODULE);
@@ -12,7 +13,11 @@ const root = resolve('php_moodle_503/moodle-latest-503/moodle');
 const dev = process.env.MOODLE_JS_DEV === '1';
 const boost = await readFile(`${root}/public/theme/boost/style/moodle.css`, 'utf8');
 const scss = await readFile(`${root}/public/theme/ntt/scss/ntt/_profile.scss`, 'utf8');
-const css = sass.compileString(`$prefix: bs-;\n${scss}`).css;
+// _profile.scss dùng @include media-breakpoint-up(md) (thêm từ cc095c63 để mép khung thẳng hàng với
+// khối bên dưới). Preamble cũ chỉ khai $prefix -> sass lỗi "Undefined mixin", đỏ cả job trên mọi
+// nhánh. Dùng preamble chung ở scss_prelude.mjs: mô phỏng đúng mixin breakpoint/transition mà
+// Bootstrap cung cấp khi Moodle biên dịch thật.
+const css = sass.compileString(`$prefix: bs-;\n${MEDIA_STUBS}\n${scss}`, {logger: {warn() {}}}).css;
 const files = {
     '/react.js': 'lib/bundles/react/react.js',
     '/jsx.js': dev ? 'lib/bundles/react/jsx-dev-runtime.js' : 'lib/bundles/react/jsx-runtime.js',

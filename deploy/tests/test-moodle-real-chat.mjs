@@ -1,4 +1,5 @@
 // Real Moodle: disposable users/conversations provided by ci_moodle_compose_smoke.sh, no production data.
+import {loginInto} from './moodle_login.mjs';
 import assert from 'node:assert/strict';
 for (const key of ['PLAYWRIGHT_MODULE', 'CHROMIUM_PATH', 'MOODLE_CI_CHAT_FIXTURE']) {
     if (!process.env[key]) throw new Error(`Set ${key}`);
@@ -13,18 +14,8 @@ try {
     page.on('pageerror', error => errors.push(error.message));
     async function login(user, password, id) {
         const chatURL = `${origin}/local/nttchat/chat.php?id=${id}`;
-        await page.goto(chatURL);
-        for (let attempt = 0; attempt < 3 && page.url().includes('/login/'); attempt++) {
-            await page.locator('input[name=username]').fill(user);
-            await page.locator('input[name=password]').fill(password);
-            await Promise.all([page.waitForNavigation({waitUntil:'domcontentloaded'}), page.locator('#loginbtn').click()]);
-            if (page.url().includes('/login/') && attempt < 2) await page.goto(chatURL);
-        }
-        if (page.url().includes('/login/')) {
-            const text = (await page.locator('.alert-danger, .loginerrors').allTextContents()).join(' ').trim();
-            throw new Error(`CI login failed for ${user}: ${text || 'returned to login'}`);
-        }
-        await page.goto(`${origin}/local/nttchat/chat.php?id=${id}`);
+        // loginInto đã throw kèm text .loginerrormessage khi fail, không cần khối kiểm tra lặp lại ở đây.
+        await loginInto(page, chatURL, {username: user, password});
         await page.locator('[data-region=conv]:not([hidden])').waitFor();
         await page.locator('[data-region=messages] .nttchat-msg').first().waitFor();
     }

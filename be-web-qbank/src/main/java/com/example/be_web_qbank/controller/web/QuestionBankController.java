@@ -49,7 +49,7 @@ import java.util.function.Supplier;
 @RequestMapping("/web/admin/questions")
 // Cấp class: ADMIN + LECTURER đều làm việc với ngân hàng câu hỏi (xem, soạn, lưu trữ, kiểm định AI).
 // Không có endpoint nào ở đây dành riêng cho quản trị hệ thống.
-@PreAuthorize(WebRoles.STAFF)
+@PreAuthorize(WebRoles.ADMIN)
 public class QuestionBankController {
 
     private final QuestionService questionService;

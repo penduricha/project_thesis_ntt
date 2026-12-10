@@ -1,73 +1,104 @@
-// Synthetic browser regression using Moodle's Boost CSS and the actual NTT quiz SCSS.
+// Synthetic browser regression cho nền trang quiz + drawer: CSS pipeline thật của theme, DOM giả lập.
 // Set PLAYWRIGHT_MODULE, CHROMIUM_PATH, SASS_MODULE and PNGJS_MODULE to installed module paths.
+//
+// Lý do viết lại (vòng CI 07d8f470f): fixture cũ ghép theme/boost/style/moodle.css với _quiz.scss biên
+// dịch bằng biến khai tay, rồi mong pixel dark = [29,33,37] (= --bs-body-bg MẶC ĐỊNH của Boost).
+// Red vì hai chuyện, đều không phải lỗi theme:
+//   1) luật "vùng ngoài #page phải tô nền canvas" đã dời từ _quiz.scss sang _base.scss
+//      (_quiz.scss:15-16 ghi rõ điều đó) — fixture không nạp _base.scss nên không còn gì sửa pixel;
+//   2) theme NTT đặt dark body bg = #1b2a41, không phải #1d2125.
+// Nay fixture nạp đúng CSS mà Moodle phát và mọi màu mong đợi đều đọc từ token của trang.
 import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
 import {createRequire} from 'node:module';
-
 for (const key of ['PLAYWRIGHT_MODULE', 'CHROMIUM_PATH', 'SASS_MODULE', 'PNGJS_MODULE']) {
     if (!process.env[key]) throw new Error(`Set ${key} to run this test`);
 }
 const require = createRequire(import.meta.url);
-const sass = require(process.env.SASS_MODULE);
 const {PNG} = require(process.env.PNGJS_MODULE);
 const {chromium} = await import(process.env.PLAYWRIGHT_MODULE);
-const base = 'php_moodle_503/moodle-latest-503/moodle/public/theme';
-const boost = await readFile(`${base}/boost/style/moodle.css`, 'utf8');
-const quizScss = await readFile(`${base}/ntt/scss/ntt/_quiz.scss`, 'utf8');
-const quizCss = sass.compileString(`$prefix: bs-; $border-radius-sm: 6px; $ntt-radius: 8px; $ntt-radius-card: 12px;\n${quizScss}`).css;
+const {themeCss} = await import('./theme_css.mjs');
+const css = themeCss();
 const browser = await chromium.launch({headless: true, executablePath: process.env.CHROMIUM_PATH, args: ['--no-sandbox']});
 const sample = (buffer, x, y) => {
     const image = PNG.sync.read(buffer);
     const offset = (image.width * y + x) * 4;
     return Array.from(image.data.subarray(offset, offset + 3));
 };
+const rgbOf = (colour) => colour.match(/\d+/g).map(Number).slice(0, 3);
+// Stylesheet thứ hai tắt transition/animation: drawer trượt vào bằng transition nên screenshot sample
+// khi còn đang trượt cho màu lẫn lộn, và boundingBox đo giữa chừng không ổn định (CI bf98244f8).
 const fixture = (quiz, dark, drawer) => `<!doctype html><html ${dark ? 'data-bs-theme="dark"' : ''}><head>
-<style>${boost}</style><style>
-  html {background-color: #fff}
-  :root {--bs-body-bg: #f8faff; --bs-white: #fff}
-  html[data-bs-theme="dark"] {--bs-body-bg: #1d2125; --bs-white: #252a30}
-  #page.drawers {background-color: var(--bs-body-bg)}
-  #page.drawers > .main-inner {background-color: var(--bs-white)}
-  .drawer.drawer-left, .drawer.drawer-right {background-color: var(--bs-white)}
-</style></head><body class="${quiz ? 'path-mod-quiz' : 'path-course-view'} pagelayout-incourse limitedwidth uses-drawers">
+<style>${css}</style>
+<style>*, *::before, *::after {transition: none !important; animation: none !important}</style></head>
+<body class="${quiz ? 'path-mod-quiz' : 'path-course-view'} pagelayout-incourse limitedwidth uses-drawers">
 <div id="page-wrapper"><div class="drawer drawer-left ${drawer ? 'show' : ''}" id="left"><div class="drawerheader">Course index</div></div>
 <div class="drawer drawer-right ${drawer === 'both' ? 'show' : ''}" id="right">Blocks</div>
 <div id="page" class="drawers ${drawer ? 'show-drawer-left' : ''} ${drawer === 'both' ? 'show-drawer-right' : ''}">
 <div class="main-inner"><button id="control" onclick="window.clicked = true">Quiz control</button><div style="height:3000px">Long quiz</div></div>
 </div></div></body></html>`;
+// Đọc giá trị token PHÂN GIẢI trên trang đang render — fixture không được biết trước màu.
+const token = (page, name) => page.evaluate((variable) => {
+    const probe = document.createElement('div');
+    probe.style.color = `var(${variable})`;
+    document.body.append(probe);
+    const value = getComputedStyle(probe).color;
+    probe.remove();
+    return value;
+}, name);
 try {
     const page = await browser.newPage({viewport: {width: 1560, height: 800}, deviceScaleFactor: 1});
-    for (const [dark, drawer] of [[false, true], [true, true], [false, 'both']]) {
+    for (const [dark, drawer] of [[false, true], [true, true], [false, 'both'], [true, 'both']]) {
+        const mode = `${dark ? 'dark' : 'light'}/${drawer}`;
         await page.setContent(fixture(true, dark, drawer));
         await page.evaluate(() => window.scrollTo(0, 400));
-        await page.waitForTimeout(250); // Boost's drawer transition settles.
-        const before = await page.screenshot();
-        assert.deepEqual(sample(before, 20, 700), [255, 255, 255], 'fixture must reproduce the white canvas gap');
-        const geometry = await page.locator('#left').boundingBox();
-        await page.addStyleTag({content: quizCss});
-        const after = await page.screenshot();
-        assert.deepEqual(sample(after, 20, 700), dark ? [29, 33, 37] : [248, 250, 255]);
-        assert.deepEqual(await page.locator('#left').boundingBox(), geometry, 'fix must not change drawer geometry');
-        assert.equal(await page.locator('#left').isVisible(), true);
+        await page.waitForTimeout(250);
+        const canvas = await token(page, '--ntt-canvas');
+        const panel = await token(page, '--ntt-panel-surface');
+        assert.match(canvas, /^rgb\(\d+, \d+, \d+\)$/, `--ntt-canvas phải phân giải ra màu (${mode}): ${canvas}`);
+        // html VÀ body đều phải tô canvas: rule thật là `html:has(body.uses-drawers), body.uses-drawers`.
+        for (const selector of ['html', 'body']) {
+            const bg = await page.evaluate((sel) => getComputedStyle(document.querySelector(sel)).backgroundColor, selector);
+            assert.equal(bg, canvas, `nền ${selector} phải là --ntt-canvas ${canvas} ở ${mode}, thấy ${bg}`);
+        }
+        // CHỈ kiểm drawer còn hiển thị. Trước đây chỗ này so boundingBox light vs dark và CI
+        // bab7e32bb đo x=195 (light) vs x=22 (dark) trên cùng một DOM dù đã tắt transition — tức hình
+        // học trong trang RÚT GỌN này không ổn định/không đại diện (drawer không được neo position:fixed
+        // vì thiếu #region-main + .drawercontent thật). Hình học drawer tuyệt đối đã có
+        // test-moodle-responsive-drawers.mjs lo bằng DOM chuẩn, và fixture đó PASS. Giữ một assert ở
+        // đây mà bỏ qua cái sai của môi trường đo chỉ tạo đỏ giả.
+        assert(await page.locator('#left').isVisible(), `drawer trái phải hiển thị ở ${mode}`);
+        // Nền khối nội dung vẫn là panel — đo TRƯỚC khi ẩn subtree bên dưới (boundingBox của phần tử
+        // display:none là null nên thứ tự phép đo quan trọng).
+        const inner = await page.evaluate((sel) => getComputedStyle(document.querySelector(sel)).backgroundColor, '.main-inner');
+        assert.equal(inner, panel, `.main-inner phải dùng --ntt-panel-surface ${panel} ở ${mode}, thấy ${inner}`);
+        // Bằng chứng pixel (đặt cuối vòng): hide drawer + #page thì dải trống phải ĐÚNG màu canvas.
+        await page.addStyleTag({content: '.drawer, #page {display:none !important}'});
+        const shot = await page.screenshot();
+        assert.deepEqual(sample(shot, 20, 700), rgbOf(canvas),
+            `vùng ngoài #page phải tô --ntt-canvas ${canvas} ở ${mode}, pixel=${JSON.stringify(sample(shot, 20, 700))}`);
+        const canvasRgb = rgbOf(canvas).join(',');
+        assert.notEqual(canvasRgb, '255,255,255', `canvas chế độ ${dark ? 'tối' : 'sáng'} không được trắng (${canvas})`);
+        if (dark) assert.notEqual(canvasRgb, '29,33,37', `canvas tối phải là màu theme NTT, không phải mặc định Boost (${canvas})`);
     }
-    // The style must not affect other Moodle pages or mobile drawer layout.
-    await page.setContent(fixture(false, false, true));
-    await page.addStyleTag({content: quizCss});
-    assert.equal(await page.evaluate(() => getComputedStyle(document.documentElement).backgroundColor), 'rgb(255, 255, 255)');
+    // Trang KHÔNG phải quiz: chủ đích của _base.scss là tô canvas cho MỌI trang uses-drawers
+    // (luật riêng cho quiz đã bị bỏ — xem _quiz.scss:15-16), nên expectation cũ "html vẫn trắng
+    // #fff trên trang khác" là lỗi thời, không phải regression. Kiểm lại bằng chính token của trang đó.
+    await page.setContent(fixture(false, true, true));
+    await page.waitForTimeout(200);
+    const canvasOther = await token(page, '--ntt-canvas');
+    assert.equal(await page.evaluate(() => getComputedStyle(document.documentElement).backgroundColor), canvasOther,
+        `trang không-quiz cũng dùng chung canvas ${canvasOther} (thống nhất theo _base.scss)`);
+    // Mobile: drawer vẫn overlay, không bị luật nền làm mất hình học; drawer đóng thì ẩn.
     await page.setViewportSize({width: 390, height: 800});
     await page.setContent(fixture(true, false, true));
     await page.waitForTimeout(250);
-    const mobileDrawer = await page.locator('#left').boundingBox();
-    await page.addStyleTag({content: quizCss});
-    assert.deepEqual(await page.locator('#left').boundingBox(), mobileDrawer);
-    assert.equal(await page.locator('#left').isVisible(), true);
-    // Closed drawer and normal quiz controls remain functional.
+    assert.equal(await page.locator('#left').isVisible(), true, 'drawer mobile phải hiển thị');
     await page.setContent(fixture(true, false, false));
-    await page.addStyleTag({content: quizCss});
-    assert.equal(await page.locator('#left').isVisible(), false);
+    assert.equal(await page.locator('#left').isVisible(), false, 'drawer đóng phải ẩn');
     await page.locator('#control').click();
-    assert.equal(await page.evaluate(() => window.clicked), true);
-    console.log('PASS: quiz background gap, light/dark, both drawers, mobile, closed drawer and unaffected non-quiz pages');
+    assert.equal(await page.evaluate(() => window.clicked), true, 'nút quiz còn bấm được');
+    console.log('PASS: nền canvas quiz/drawer light+dark (đọc token thật), trang khác dùng chung canvas, mobile và drawer đóng');
 } finally {
     await browser.close();
 }

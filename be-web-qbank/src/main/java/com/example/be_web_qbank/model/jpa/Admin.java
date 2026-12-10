@@ -22,7 +22,10 @@ import java.util.Objects;
 //@ToString
 @NoArgsConstructor
 @AllArgsConstructor
-@Table(name = "ntt_admins")
+@Table(name = "ntt_admins",
+        indexes = {
+        @Index(name = "ix_admin_role_status", columnList = "role, account_status")
+        })
 public class Admin implements Serializable {
 
     @Serial
@@ -69,14 +72,27 @@ public class Admin implements Serializable {
     @Column(name = "totp_enabled")
     private Boolean totpEnabled = false;
 
-    // PENDING (mới đăng ký, chờ OTP) -> ACTIVE -> LOCKED / DISABLED.
+    // PENDING (mới tạo, chưa kích hoạt) -> ACTIVE -> LOCKED / DISABLED.
+    // Mặc định ACTIVE vì dự án CHƯA có luồng tự đăng ký: admin chỉ được tạo bởi
+    // DataInitializer hoặc bởi DBA qua SQL. Khi nào thêm luồng self-registration thì
+    // đổi mặc định về PENDING và viết bước kích hoạt (OTP) trước khi mở login.
     @Enumerated(EnumType.STRING)
     @Column(length = 20, name = "account_status")
-    private AccountStatus accountStatus = AccountStatus.PENDING;
+    private AccountStatus accountStatus = AccountStatus.ACTIVE;
 
-    /** Legacy PENDING/null accounts remain usable until an activation policy is agreed. */
+    /**
+     * Allow-list: chỉ tài khoản ACTIVE được cấp/duy trì phiên.
+     *
+     * <p>Trước đây là deny-list ({@code != LOCKED && != DISABLED}) nên PENDING và {@code null}
+     * đều login được — fail-open. Mọi chỗ dùng phương thức này đều là cổng xác thực
+     * (JwtAuthenticationFilter, AuthSessionStore.isActive, ChatJwtFilter, RecoveryCodeStore,
+     * SubjectScope, AdminTokenServiceImpl), nên chỉ cần siết ở đây là bịt hết.</p>
+     *
+     * <p>Chạy {@code db/migration/V12__account_status_activation.sql} TRƯỚC khi khởi động bản này,
+     * nếu không các dòng đang mang giá trị 'PENDING' trong {@code ntt_admins} sẽ bị khoá.</p>
+     */
     public boolean isLoginAllowed() {
-        return accountStatus != AccountStatus.LOCKED && accountStatus != AccountStatus.DISABLED;
+        return accountStatus == AccountStatus.ACTIVE;
     }
 
     @Column(columnDefinition = "datetime(6)", name = "password_changed_at")

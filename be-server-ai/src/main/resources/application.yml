@@ -60,7 +60,7 @@ spring:
   jpa:
     open-in-view: false
     hibernate:
-      # Mặc định "validate" vì be-server-ai dùng chung CSDL ntt_university đã chạy SQL migration ở be-web-qbank/sql/.
+      # Mặc định "validate" vì be-server-ai dùng chung CSDL ntt_university đã chạy SQL migration ở be-web-qbank/src/main/resources/db/migration/.
       # Chỉ đặt JPA_DDL_AUTO=update khi dev trên DB trống chưa chạy migration.
       ddl-auto: ${JPA_DDL_AUTO:validate}
     show-sql: false

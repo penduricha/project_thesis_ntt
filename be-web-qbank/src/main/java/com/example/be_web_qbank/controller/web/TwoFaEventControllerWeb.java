@@ -2,7 +2,7 @@ package com.example.be_web_qbank.controller.web;
 
 import com.example.be_web_qbank.security.jwt.user.AdminJwtTokenProvider;
 import com.example.be_web_qbank.security.AuthSessionStore;
-import com.example.be_web_qbank.service.redis.impl.AdminTokenServiceImpl;
+import com.example.be_web_qbank.service.redis.AdminTokenService;
 import com.example.be_web_qbank.service.redis.impl.TwoFaEventServiceImpl;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.CacheControl;
@@ -23,11 +23,11 @@ public class TwoFaEventControllerWeb {
 
     private final TwoFaEventServiceImpl eventService;
     private final AdminJwtTokenProvider adminJwtTokenProvider;
-    private final AdminTokenServiceImpl adminTokenService;
+    private final AdminTokenService adminTokenService;
 
     public TwoFaEventControllerWeb(TwoFaEventServiceImpl eventService,
                                    AdminJwtTokenProvider adminJwtTokenProvider,
-                                   AdminTokenServiceImpl adminTokenService) {
+                                   AdminTokenService adminTokenService) {
         this.eventService = eventService;
         this.adminJwtTokenProvider = adminJwtTokenProvider;
         this.adminTokenService = adminTokenService;

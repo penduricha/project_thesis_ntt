@@ -61,7 +61,13 @@ body.path-grade-report-grader {
         background-color: var(--ntt-panel-surface);
     }
 
-    .gradeparent.ntt-grade-compact #user-grades .cell {
+    // Cột tên (th.cell.header) phải gọn THEO hàng. Luật `padding: .9rem 1rem` ở khối trên áp cho
+    // `.gradeparent #user-grades .userrow th.header` có đặc hiệu (1 id / 3 class / 1 element) CAO HƠN
+    // `.gradeparent.ntt-grade-compact #user-grades .cell` (1 id / 3 class / 0 element), nên trước đây
+    // nút "Compact rows" không đổi được gì trên trang thật: moodle-smoke f6b09cb67 đo paddingTop của ô
+    // đầu tiên vẫn 14.4px sau khi aria-pressed="true". Thêm đúng selector của cột tên vào luật compact.
+    .gradeparent.ntt-grade-compact #user-grades .cell,
+    .gradeparent.ntt-grade-compact #user-grades .userrow th.header {
         padding-top: .4rem;
         padding-bottom: .4rem;
     }

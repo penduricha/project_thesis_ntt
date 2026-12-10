@@ -9,8 +9,8 @@ import com.example.be_web_qbank.enums.LoginStatus;
 import com.example.be_web_qbank.model.redis.SessionLoginMobile;
 import com.example.be_web_qbank.security.jwt.user.AdminJwtTokenProvider;
 import com.example.be_web_qbank.service.jpa.impl.AdminLoginServiceImpl;
-import com.example.be_web_qbank.service.jpa.impl.AdminServiceImpl;
-import com.example.be_web_qbank.service.redis.impl.AdminTokenServiceImpl;
+import com.example.be_web_qbank.service.jpa.AdminService;
+import com.example.be_web_qbank.service.redis.AdminTokenService;
 import jakarta.servlet.http.HttpServletRequest;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.HttpHeaders;
@@ -28,12 +28,12 @@ import java.util.Optional;
 @RequestMapping("/mobile/admin")
 public class AdminControllerMgmtMobile {
 
-    private final AdminServiceImpl adminService;
+    private final AdminService adminService;
 
     // Cùng một dịch vụ đăng nhập với Web: mật khẩu BCrypt + bắt buộc mã TOTP khi tài khoản đã bật 2FA.
     private final AdminLoginServiceImpl adminLoginService;
 
-    private final AdminTokenServiceImpl adminTokenService;
+    private final AdminTokenService adminTokenService;
 
     private final AuthSessionStore sessions;
     private final SessionLogoutService logoutService;
@@ -41,9 +41,9 @@ public class AdminControllerMgmtMobile {
 
     private final AdminJwtTokenProvider adminJwtTokenProvider;
 
-    public AdminControllerMgmtMobile(AdminServiceImpl adminService,
+    public AdminControllerMgmtMobile(AdminService adminService,
                                      AdminLoginServiceImpl adminLoginService,
-                                     AdminTokenServiceImpl adminTokenService,
+                                     AdminTokenService adminTokenService,
                                      AuthSessionStore sessions, SessionLogoutService logoutService,
                                      AdminJwtTokenProvider adminJwtTokenProvider,
                                      AuthenticationRateLimiter rateLimiter) {

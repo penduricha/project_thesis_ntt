@@ -10,9 +10,13 @@ const {chromium} = await import(process.env.PLAYWRIGHT_MODULE);
 const sass = createRequire(import.meta.url)(process.env.SASS_MODULE);
 const root = resolve('php_moodle_503/moodle-latest-503/moodle');
 const dev = process.env.MOODLE_JS_DEV === '1';
-const boost = await readFile(`${root}/public/theme/boost/style/moodle.css`, 'utf8');
-const scss = await readFile(`${root}/public/theme/ntt/scss/ntt/_grader.scss`, 'utf8');
-const css = sass.compileString(`$prefix: bs-;\n${scss}`).css;
+// CSS theme thật qua pipeline Moodle. Bốn vòng CI trước fixture này đỏ vì phải tự khai từng biến
+// Bootstrap + tự đoán tập partial (_grader.scss cần _mixins.scss, rồi cần $primary của _tokens.scss).
+// Nguồn gốc vấn đề: repo không chứa lib/bundles/bootstrap (chỉ có CSS đã biên dịch của Boost), nên
+// mọi cách "chép tay" đều vỡ theo mỗi lần theme refactor. theme_css.mjs cài Bootstrap/FontAwesome từ
+// npm và chạy đúng trật tự theme/ntt/lib.php:35-54.
+const {themeCss} = await import('./theme_css.mjs');
+const css = themeCss();
 const files = {
     '/react.js': 'lib/bundles/react/react.js',
     '/jsx.js': dev ? 'lib/bundles/react/jsx-dev-runtime.js' : 'lib/bundles/react/jsx-runtime.js',
@@ -31,13 +35,13 @@ const imports = {
     '@moodle/lms/core/profiler': '/profiler.js', '@moodle/lms/core/pending': '/pending.js',
     '@moodle/lms/theme_ntt/GraderDensity': '/grader.js',
 };
+// Thứ tự style: CSS plugin gradereport_grader đặt TRƯỚC CSS theme để fixture tiếp tục kiểm phần
+// ghi đè của theme. Trang thật Moodle phát <link> plugin SAU stylesheet của theme; đơn hàng đó do
+// moodle-smoke kiểm trên trang grader thật (test-moodle-real-grader-files/grade-save), còn fixture
+// này kiểm ý đồ ghi đè của _grader.scss.
 const graderOriginal = await readFile(`${root}/public/grade/report/grader/styles.css`, 'utf8');
 const html = `<!doctype html><html><head><meta name="viewport" content="width=device-width">
-<style>${boost}</style><style>${graderOriginal}</style><style>
-:root {--ntt-border:#ccd3dd;--ntt-border-strong:#888;--ntt-panel-surface:#fff;--ntt-text:#222;--ntt-primary:#00549f;--ntt-on-primary-soft:#00549f}
-[data-bs-theme=dark] {--ntt-panel-surface:#212529;--ntt-text:#fff}
-.gradeparent {margin-top:100px}
-${css}</style><script type="importmap">${JSON.stringify({imports})}</script>
+<style>${graderOriginal}</style><style>${css}</style><style>.gradeparent {margin-top:100px}</style><script type="importmap">${JSON.stringify({imports})}</script>
 <script>window.M={cfg:{jsrev:${dev ? -1 : 1}},util:{js_pending(){},js_complete(){}}};</script></head>
 <body id="page-grade-report-grader-index" class="path-grade-report-grader">
 <div class="gradeparent"><table class="table gradereport-grader-table" id="user-grades"><thead><tr class="heading"><th class="cell header" id="studentheader">Student</th><th class="cell">Quiz</th></tr></thead><tbody><tr class="userrow"><th class="cell header">Student</th><td class="cell gradecell ajaxoverridden"><input value="42"><button id="action">Action</button><span class="gradefail">Fail</span></td></tr></tbody></table></div>

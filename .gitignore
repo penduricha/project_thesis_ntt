@@ -17,3 +17,6 @@ __pycache__/
 deploy/logs/
 # Chứng chỉ TLS (không bao giờ commit khóa riêng).
 deploy/nginx/certs/
+
+# Scratch tooling for fixtures (sass/bootstrap used by deploy/tests/theme_css.mjs)
+.cache/

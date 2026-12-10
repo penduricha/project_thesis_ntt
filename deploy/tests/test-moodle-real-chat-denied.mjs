@@ -1,4 +1,5 @@
 // Disposable CI user: admin recipient is restricted to contacts, the two users are not contacts or course peers.
+import {loginInto} from './moodle_login.mjs';
 import assert from 'node:assert/strict';
 const {direct} = JSON.parse(process.env.MOODLE_CI_CHAT_FIXTURE);
 const {chromium} = await import(process.env.PLAYWRIGHT_MODULE);
@@ -6,15 +7,7 @@ const browser = await chromium.launch({headless: true, executablePath: process.e
 try {
     const page = await browser.newPage();
     const chatURL = `http://moodle.local:8001/local/nttchat/chat.php?id=${direct}`;
-    await page.goto(chatURL);
-    for (let attempt = 0; attempt < 3 && page.url().includes('/login/'); attempt++) {
-        await page.locator('input[name=username]').fill('ci_chat_user');
-        await page.locator('input[name=password]').fill('Ci-only-Chat123!');
-        await Promise.all([page.waitForNavigation({waitUntil:'domcontentloaded'}), page.locator('#loginbtn').click()]);
-        if (page.url().includes('/login/') && attempt < 2) await page.goto(chatURL);
-    }
-    assert(!page.url().includes('/login/'), 'CI user login');
-    await page.goto(chatURL);
+    await loginInto(page, chatURL, {username: 'ci_chat_user', password: 'Ci-only-Chat123!'});
     await page.locator('[data-region="send-permission"]:visible').waitFor();
     assert(await page.locator('[data-region=input]').isDisabled(), 'Moodle permission disables composer');
     assert(await page.locator('[data-region=send]').isDisabled(), 'send button should be disabled');

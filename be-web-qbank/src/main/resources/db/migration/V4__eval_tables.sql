@@ -1,4 +1,11 @@
 -- ============================================================================================
+-- V4 — migration Flyway, nguồn: sql/2026-11-19-03-eval-tables.sql
+-- Chuyển từ script chạy tay sang schema có version ngày 2026-12-07.
+-- Chạy tự động lúc ứng dụng khởi động (khi FLYWAY_ENABLED=true) hoặc bởi CI job db-migration.
+-- Không sửa tay file này sau khi đã áp dụng ở môi trường thật: thêm migration mới.
+-- ============================================================================================
+
+-- ============================================================================================
 -- 03 - MODULE THỰC NGHIỆM (Chương 4.3) - TÙY CHỌN
 --
 -- 4 bảng này chỉ phục vụ đo chất lượng AI (Precision / Recall / F1 / kappa). Chạy script này
@@ -62,9 +69,10 @@ CREATE TABLE IF NOT EXISTS ntt_eval_items
     UNIQUE KEY uq_eval_scope (split, item_id),
     KEY ix_eval_split_gold (split, gold_status),
     CONSTRAINT fk_eval_item_question FOREIGN KEY (question_id) REFERENCES ntt_questions (question_id),
+    -- Chống rò rỉ: mẫu chèn lỗi ở TEST không được sinh từ mẫu DEV (và ngược lại).
+    -- (MariaDB KHÔNG nhận COMMENT gắn vào FOREIGN KEY — lỗi 1064; ghi chú phải là '--'.)
     CONSTRAINT fk_eval_item_injected FOREIGN KEY (split, injected_from_item_id)
-        REFERENCES ntt_eval_items (split, item_id)
-        COMMENT 'Chống rò rỉ: mẫu chèn lỗi ở TEST không được sinh từ mẫu DEV (và ngược lại)',
+        REFERENCES ntt_eval_items (split, item_id),
     CONSTRAINT chk_eval_injected CHECK (
         (origin = 'injected' AND injected_from_item_id IS NOT NULL)
             OR (origin = 'real' AND injected_from_item_id IS NULL))
@@ -107,8 +115,8 @@ CREATE TABLE IF NOT EXISTS ntt_eval_predictions
     PRIMARY KEY (prediction_id),
     UNIQUE KEY uq_pred (run_id, item_id, issue_type),
     KEY ix_pred_item (item_id),
-    CONSTRAINT fk_pred_run FOREIGN KEY (run_id, split) REFERENCES ntt_eval_runs (run_id, split)
-        COMMENT 'FK ghép: run TEST chỉ nhận item TEST',
+    -- FK ghép: run TEST chỉ nhận item TEST. (Không dùng COMMENT trên FK — MariaDB reject.)
+    CONSTRAINT fk_pred_run FOREIGN KEY (run_id, split) REFERENCES ntt_eval_runs (run_id, split),
     CONSTRAINT fk_pred_item FOREIGN KEY (split, item_id) REFERENCES ntt_eval_items (split, item_id),
     CONSTRAINT fk_pred_issue FOREIGN KEY (issue_type) REFERENCES ntt_issue_types (issue_type),
     CONSTRAINT fk_pred_suggestion FOREIGN KEY (suggestion_id) REFERENCES ntt_ai_suggestions (suggestion_id)

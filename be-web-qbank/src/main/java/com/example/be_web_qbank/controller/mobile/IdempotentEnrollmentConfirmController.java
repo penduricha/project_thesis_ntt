@@ -2,7 +2,7 @@ package com.example.be_web_qbank.controller.mobile;
 
 import com.example.be_web_qbank.security.AuthSessionStore;
 import com.example.be_web_qbank.security.jwt.user.AdminJwtTokenProvider;
-import com.example.be_web_qbank.service.redis.impl.AdminTokenServiceImpl;
+import com.example.be_web_qbank.service.redis.AdminTokenService;
 import com.example.be_web_qbank.service.redis.impl.IdempotentEnrollmentConfirmService;
 import jakarta.servlet.http.HttpServletRequest;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
@@ -22,9 +22,9 @@ import java.util.Map;
 public class IdempotentEnrollmentConfirmController {
     private final IdempotentEnrollmentConfirmService service;
     private final AdminJwtTokenProvider jwt;
-    private final AdminTokenServiceImpl tokens;
+    private final AdminTokenService tokens;
     public IdempotentEnrollmentConfirmController(IdempotentEnrollmentConfirmService service,
-                                                 AdminJwtTokenProvider jwt, AdminTokenServiceImpl tokens) {
+                                                 AdminJwtTokenProvider jwt, AdminTokenService tokens) {
         this.service = service; this.jwt = jwt; this.tokens = tokens;
     }
 

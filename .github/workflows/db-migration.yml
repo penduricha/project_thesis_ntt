@@ -1,0 +1,119 @@
+name: Database migration (MariaDB)
+
+# bằng chứng "schema authority" nằm trong SQL có version: dựng database TRỐNG, chạy
+# src/main/resources/db/migration bằng Flyway API đúng như ứng dụng sẽ chạy, rồi kiểm
+# schema đó đủ bảng/cột/trigger/enum mà entity + nghiệp vụ cần.
+#
+# Tách khỏi workflow "Non-PHP checks" để job này fail không làm nhiễu cái bóng (check) mà
+# nhóm đang theo dõi; job đó vẫn chạy hai script kiểm tĩnh.
+#
+# GIỚI HẠN CỦA JOB NÀY (đọc trước khi tin nó):
+#   * mariadb:11.4 — cùng bản với deploy/docker-compose.yml, không phải bản production thật.
+#   * chạy bằng root của service container. Tài khoản ứng dụng ngoài production
+#     (sql/ops/grants.sql) KHÔNG có quyền DDL, nên job này không chứng minh app user migrate
+#     được — có chủ đích: migration là bước triển khai riêng, app chỉ validate.
+#   * không chứng minh Hibernate 6 `ddl-auto=validate` đồng ý với schema (cần boot app);
+#     check-orm-mapping.py mới đối chiếu static entity <-> DDL cho 25 entity.
+#   * không áp dụng lên database thật nào: assertDisposable() trong test chặn host không phải
+#     127.0.0.1/localhost và tên database không mang dấu hiệu disposable.
+
+on:
+  pull_request:
+  push:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  flyway-from-empty:
+    name: Migrate empty DB -> schema of 25 entities
+    runs-on: ubuntu-latest
+    services:
+      mariadb:
+        image: mariadb:11.4
+        env:
+          MARIADB_DATABASE: ntt_ci_test
+          MARIADB_ROOT_PASSWORD: ci_only_password
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd "mariadb-admin ping -h 127.0.0.1 -uroot -pci_only_password"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 20
+          --health-start-period 20s
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - name: Chờ MariaDB mở cổng 3306
+        run: |
+          python3 - <<'PY'
+          import socket, sys, time
+          for _ in range(60):
+              try:
+                  socket.create_connection(("127.0.0.1", 3306), 2).close()
+                  print("mariadb:3306 sẵn sàng")
+                  sys.exit(0)
+              except OSError:
+                  time.sleep(2)
+          sys.exit("MariaDB không mở cổng 3306 trong 120s")
+          PY
+
+      - name: Flyway migrate từ database trống + kiểm schema
+        working-directory: be-web-qbank
+        env:
+          RUN_DB_INTEGRATION: 'true'
+          TEST_MARIADB_URL: jdbc:mariadb://127.0.0.1:3306/ntt_ci_test
+          TEST_MARIADB_USERNAME: root
+          TEST_MARIADB_PASSWORD: ci_only_password
+        run: |
+          if ! bash gradlew test --no-daemon --tests '*SchemaMigrationFromEmptyTest' > "$RUNNER_TEMP/db-tests.log" 2>&1; then
+            python3 ../deploy/tests/annotate_junit_failures.py build/test-results/test
+            # Log thô nằm trên blob storage không tải được từ môi trường dev -> đẩy đúng
+            # vùng chẩn đoán ("What went wrong", nguyên nhân SQL/Flyway) lên annotation.
+            python3 ../deploy/tests/gradle_failure_annotations.py "$RUNNER_TEMP/db-tests.log"
+            exit 1
+          fi
+          tail -n 12 "$RUNNER_TEMP/db-tests.log"
+
+      # Một job "xanh" chưa chắc là test đã chạy: @EnabledIfEnvironmentVariable mà thiếu env thì
+      # JUnit skip cả class, Gradle vẫn báo thành công. Bước này đọc JUnit XML để buộc test phải
+      # chạy thật (tests=1, skipped=0) và in đúng dòng bằng chứng mà test đã xuất ra stdout.
+      - name: Xác nhận test chạy thật, không bị skip
+        working-directory: be-web-qbank
+        run: |
+          python3 - <<'PY'
+          import glob, sys, xml.etree.ElementTree as ET
+          files = glob.glob("build/test-results/test/TEST-*SchemaMigrationFromEmptyTest.xml")
+          if not files:
+              sys.exit("không có JUnit XML cho SchemaMigrationFromEmptyTest -> test không được chạy")
+          root = ET.parse(files[0]).getroot()
+          tests, skipped = root.get("tests"), root.get("skipped")
+          print(f"JUnit XML: tests={tests} skipped={skipped} failures={root.get('failures')} errors={root.get('errors')}")
+          if tests != "1" or skipped != "0":
+              sys.exit("test bị skip (thiếu RUN_DB_INTEGRATION?) — job xanh nhưng không có giá trị")
+          # system-out là "thường có", không phải cam kết của Gradle -> chỉ in/warning,
+          # không đủ tư cách làm job đỏ. Điều kiện ĐỎ duy nhất là test bị skip.
+          out = "".join(e.text or "" for e in root.iter("system-out"))
+          evidence = [l for l in out.splitlines()
+                      if l.startswith(("[schema]", "[trigger]", "[flyway]", "[fulltext]"))]
+          # [fulltext] là số liệu LIKE vs MATCH (BE-15) -> ưu tiên giữ trong annotation.
+          keep = [l for l in evidence if l.startswith(("[fulltext]", "[schema]", "[trigger]"))] + \
+                 [l for l in evidence if l.startswith("[flyway]")][-3:]
+          for line in evidence:
+              print(line)
+          # Log thô nằm ở blob storage không tải được từ môi trường dev; annotation thì đọc
+          # được qua API, nên biến đúng dòng bằng chứng thành warning để tái lập được kết quả.
+          if evidence:
+              esc = "\n".join(keep)[:3000].replace("%", "%25").replace("\r", "%0D").replace("\n", "%0A")
+              print("::warning::bằng chứng schema: " + esc)
+          if not evidence:
+              print("::warning::không lấy được system-out từ JUnit XML — xem log test để đọc"
+                    " danh sách bảng/trigger")
+          PY
+

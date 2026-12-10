@@ -2,7 +2,7 @@ package com.example.be_web_qbank.controller.mobile;
 
 import com.example.be_web_qbank.security.jwt.user.AdminJwtTokenProvider;
 import com.example.be_web_qbank.security.AuthSessionStore;
-import com.example.be_web_qbank.service.redis.impl.AdminTokenServiceImpl;
+import com.example.be_web_qbank.service.redis.AdminTokenService;
 import com.example.be_web_qbank.service.redis.impl.EnrollmentConfirmServiceImpl;
 import com.example.be_web_qbank.service.redis.impl.EnrollmentConfirmServiceImpl.ConfirmExpiredException;
 import com.example.be_web_qbank.service.redis.impl.EnrollmentConfirmServiceImpl.NoPendingEnrollmentException;
@@ -29,11 +29,11 @@ public class EnrollmentConfirmControllerMobile {
 
     private final EnrollmentConfirmServiceImpl confirmService;
     private final AdminJwtTokenProvider adminJwtTokenProvider;
-    private final AdminTokenServiceImpl adminTokenService;
+    private final AdminTokenService adminTokenService;
 
     public EnrollmentConfirmControllerMobile(EnrollmentConfirmServiceImpl confirmService,
                                              AdminJwtTokenProvider adminJwtTokenProvider,
-                                             AdminTokenServiceImpl adminTokenService) {
+                                             AdminTokenService adminTokenService) {
         this.confirmService = confirmService;
         this.adminJwtTokenProvider = adminJwtTokenProvider;
         this.adminTokenService = adminTokenService;

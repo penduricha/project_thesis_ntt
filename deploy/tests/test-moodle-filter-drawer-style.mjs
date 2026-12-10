@@ -12,12 +12,19 @@ const forms = await readFile(`${base}/theme/ntt/scss/ntt/_forms.scss`, 'utf8');
 const drawers = await readFile(`${base}/theme/ntt/scss/ntt/_drawers.scss`, 'utf8');
 const navStyles = await readFile(`${base}/blocks/navigation/styles.css`, 'utf8');
 const adminStyles = await readFile(`${base}/blocks/settings/styles.css`, 'utf8');
-const css = sass.compileString(`$prefix: bs-; $ntt-radius: 8px; $border-radius-sm: 6px; $drawer-right-width: 315px;
+// Rule ẩn tam giác (font-size: 0 + chevron SVG) nằm ở _arrows.scss từ commit e09952d67, không còn
+// trong _forms.scss -> bản fixture cũ chỉ nạp _forms + _drawers nên luôn thấy '16px' mà lẽ ra '0px'
+// (đỏ trên mọi nhánh). Nạp đủ cả _arrows, và lấy $drawer-right-width từ pre.scss thay vì chép tay.
+const arrows = await readFile(`${base}/theme/ntt/scss/ntt/_arrows.scss`, 'utf8');
+const preScss = await readFile(`${base}/theme/ntt/scss/pre.scss`, 'utf8');
+const drawerRight = (new RegExp('\\$drawer-right-width:\\s*([^;]+)!default').exec(preScss) ?? [])[1]?.trim();
+if (!drawerRight) throw new Error('pre.scss không khai báo $drawer-right-width');
+const css = sass.compileString(`$prefix: bs-; $ntt-radius: 8px; $border-radius-sm: 6px; $drawer-right-width: ${drawerRight};
 @mixin media-breakpoint-down($name) { @media (max-width: 991.98px) { @content; } }
-${forms}\n${drawers}`).css;
+${forms}\n${drawers}\n${arrows}`).css;
 const markup = `<!doctype html><html><head><meta charset="utf-8"><style>${boost}</style><style>${navStyles}\n${adminStyles}</style><style>
 :root {--ntt-surface:#fff;--ntt-surface-hover:#f1f5fa;--ntt-border:#e3ebf5;--ntt-border-strong:#8596ad;
---ntt-text:#1b2a41;--ntt-text-muted:#5b6b82;--ntt-primary:#004b87;--ntt-on-primary-soft:#004b87;--ntt-primary-soft:#e8f1fa;}
+--ntt-text:#1b2a41;--ntt-text-muted:#5b6b82;--ntt-primary:#004b87;--ntt-arrow:#5b6b82;--ntt-on-primary-soft:#004b87;--ntt-primary-soft:#e8f1fa;}
 [data-bs-theme=dark] {--ntt-surface:#212529;--ntt-surface-hover:#343a40;--ntt-border:#495057;--ntt-border-strong:#9aa6b2;
 --ntt-text:#f0f2f5;--ntt-text-muted:#c1c9d2;--ntt-on-primary-soft:#a8c9eb;--ntt-primary-soft:#334d63;}
 *,*::before,*::after{transition:none !important;animation:none !important}${css}</style></head><body>
@@ -60,7 +67,14 @@ try {
         assert(abox.x>=ibox.x && abox.x+abox.width<=ibox.x+ibox.width+1, 'clickable arrow stays inside input');
         assert(ibox.x+ibox.width<=width+1, `input fits viewport ${width}`);
         assert.equal(await arrow.evaluate(el=>getComputedStyle(el).fontSize),'0px', 'hide triangle without removing handler');
-        assert.match(await arrow.evaluate(el=>getComputedStyle(el,'::after').backgroundImage), /svg/, 'render chevron');
+        // _arrows.scss vẽ chevron bằng MASK, không bằng background-image
+        // (`-webkit-mask`/`mask: url("data:image/svg...")`, để mask lấy màu từ currentColor nên tự
+        // theo chế độ sáng/tối). Assert background-image vì thế luôn 'none' kể từ commit e09952d67.
+        const chevron = await arrow.evaluate(el => {
+            const s = getComputedStyle(el, '::after');
+            return `${s.maskImage || ''} ${s.webkitMaskImage || ''}`;
+        });
+        assert.match(chevron, /svg/, 'render chevron (SVG mask trên ::after)');
         await arrow.click(); assert.equal(await input.getAttribute('aria-expanded'),'true');
         await page.getByRole('option',{name:'Option one'}).click();
         assert.equal(await page.locator('.form-autocomplete-selection').textContent(),'Option one');

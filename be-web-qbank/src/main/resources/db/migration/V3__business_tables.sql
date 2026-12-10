@@ -1,4 +1,12 @@
 -- ============================================================================================
+-- V3 — migration Flyway, nguồn: sql/2026-11-19-02-business-tables.sql
+-- Chuyển từ script chạy tay sang schema có version ngày 2026-12-07.
+-- ĐIỀU CHỈNH: bỏ 2 cặp `DELIMITER $$` / `DELIMITER ;` quanh CREATE TRIGGER. DELIMITER là lệnh của client mariadb, Flyway từ chối; Flyway tự nhận diện thân BEGIN..END.
+-- Chạy tự động lúc ứng dụng khởi động (khi FLYWAY_ENABLED=true) hoặc bởi CI job db-migration.
+-- Không sửa tay file này sau khi đã áp dụng ở môi trường thật: thêm migration mới.
+-- ============================================================================================
+
+-- ============================================================================================
 -- 02 - 14 BẢNG NGHIỆP VỤ MỚI (ngân hàng câu hỏi + AI + Moodle + thực nghiệm)
 --
 -- Nguồn: CSDL_ER_Diagram_v4 (drawio v4, 21 bảng = 7 bảng xác thực giữ nguyên + 14 bảng mới).
@@ -67,11 +75,34 @@ CREATE TABLE IF NOT EXISTS ntt_topics
     CONSTRAINT fk_topic_subject FOREIGN KEY (subject_id) REFERENCES ntt_subjects (subject_id),
     CONSTRAINT fk_topic_parent FOREIGN KEY (subject_id, parent_id)
         REFERENCES ntt_topics (subject_id, topic_id),
-    CONSTRAINT chk_topic_not_blank CHECK (TRIM(topic_name) <> ''),
-    CONSTRAINT chk_topic_no_self_parent CHECK (parent_id IS NULL OR parent_id <> topic_id)
+    CONSTRAINT chk_topic_not_blank CHECK (TRIM(topic_name) <> '')
 ) ENGINE = InnoDB
   DEFAULT CHARSET = utf8mb4
   COLLATE = utf8mb4_unicode_ci;
+
+-- chk_topic_no_self_parent (CHECK parent_id <> topic_id) BỊ MARIADB 11.4 TỪ CHỐI:
+--   ERROR 1901 (HY000): Function or expression 'AUTO_INCREMENT' cannot be used in the
+--   CHECK clause of `topic_id`
+-- -> không có CREATE TABLE nào trong file này tạo được bảng nếu giữ nguyên CHECK đó (bằng
+--    chứng: CI job "Migrate empty DB", run 79a1fc616). Đây là lỗi có thật của
+--    2026-11-19-02-business-tables.sql, không phải của công cụ migration: database production
+--    dựng được là nhờ bản MariaDB cũ hơn hoặc nhờ ai đó đã bỏ tay ràng buộc này.
+-- Ràng buộc vẫn còn, chỉ đổi CƠ CHẾ sang trigger (xem trg_topic_no_self_parent bên dưới).
+ALTER TABLE ntt_topics DROP CONSTRAINT IF EXISTS chk_topic_no_self_parent;
+
+-- BEFORE UPDATE là chỗ duy nhất self-parent lọt được: lúc INSERT thì dòng chưa tồn tại nên
+-- fk_topic_parent đã chặn rồi. Trigger thân BEGIN..END, không cần DELIMITER (Flyway tự nhận).
+DROP TRIGGER IF EXISTS trg_topic_no_self_parent;
+CREATE TRIGGER trg_topic_no_self_parent
+    BEFORE UPDATE
+    ON ntt_topics
+    FOR EACH ROW
+BEGIN
+    IF NEW.parent_id IS NOT NULL AND NEW.parent_id = NEW.topic_id THEN
+        SIGNAL SQLSTATE '45000'
+            SET MESSAGE_TEXT = 'ntt_topics: parent_id khong duoc tro chinh topic_id';
+    END IF;
+END;
 -- Lưu ý: chống CHU TRÌNH (A->B->C->A) không làm được bằng CHECK/FK. Kiểm ở TopicService
 -- bằng CTE đệ quy khi đổi parent_id (xem docs/nghiep-vu/02-ke-hoach-mo-rong-csdl.md mục 7).
 
@@ -366,7 +397,6 @@ CREATE TABLE IF NOT EXISTS ntt_moodle_exchange_items
 -- --------------------------------------------------------------------------------------------
 DROP TRIGGER IF EXISTS trg_question_bu_stale;
 
-DELIMITER $$
 CREATE TRIGGER trg_question_bu_stale
     BEFORE UPDATE
     ON ntt_questions
@@ -384,14 +414,12 @@ BEGIN
         -- trở thành stale. Nếu caller CỐ Ý đặt not_checked/clean mới, tôn trọng ý caller.
         SET NEW.validation_status = 'stale';
     END IF;
-END$$
-DELIMITER ;
+END;
 
 -- Đánh dấu các đề xuất còn pending của câu hỏi đó thành stale.
 -- Chạy AFTER UPDATE của ntt_questions nên nhìn thấy trạng thái cuối cùng.
 DROP TRIGGER IF EXISTS trg_question_au_stale_suggestions;
 
-DELIMITER $$
 CREATE TRIGGER trg_question_au_stale_suggestions
     AFTER UPDATE
     ON ntt_questions
@@ -404,8 +432,7 @@ BEGIN
         WHERE t.question_id = NEW.question_id
           AND s.decision = 'pending';
     END IF;
-END$$
-DELIMITER ;
+END;
 
 -- --------------------------------------------------------------------------------------------
 -- GHI CHÚ QUAN TRỌNG: CHỮ HOA / CHỮ THƯỜNG

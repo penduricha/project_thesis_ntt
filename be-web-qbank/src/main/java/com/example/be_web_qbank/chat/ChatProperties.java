@@ -19,12 +19,58 @@ import java.util.List;
 @ConfigurationProperties(prefix = "chat")
 public class ChatProperties {
 
+    /**
+     * Origin hợp lệ: scheme http/https, host là nhãn DNS hoặc wildcard trái (*.example.com),
+     * cổng tùy chọn (số hoặc *). Không nhận path/query/dấu cách — Spring chỉ so khớp origin,
+     * một giá trị có path là dấu hiệu điền sai, để yên sẽ âm thầm không khớp bao giờ.
+     */
+    private static final java.util.regex.Pattern ORIGIN_PATTERN =
+            java.util.regex.Pattern.compile("^https?://(?:\\*\\.)?[A-Za-z0-9](?:[A-Za-z0-9-]*[A-Za-z0-9])?(?:\\.[A-Za-z0-9](?:[A-Za-z0-9-]*[A-Za-z0-9])?)*(?::(?:\\d{1,5}|\\*))?$");
+
+    /**
+     * Issue #28: chặn khởi động khi danh sách Origin không được cấu hình, và khi một phần tử
+     * không phải origin hợp lệ. Mặc định cũ của {@link Ws#allowedOriginPatterns} là
+     * {@code http://localhost:*} + {@code http://127.0.0.1:*} — tức là để trống thì vẫn "chạy được"
+     * với localhost ở môi trường thật. Nay mặc định là rỗng nên thiếu cấu hình là fail-fast,
+     * còn localhost muốn dùng phải khai báo tường minh (dev profile, deploy/docker-compose.yml).
+     */
     @PostConstruct
     public void validate() {
         if (ws == null || ws.allowedOriginPatterns == null || ws.allowedOriginPatterns.isEmpty()) {
             throw new IllegalStateException(
-                    "chat.ws.allowed-origin-patterns phải được cấu hình rõ ràng (ít nhất một origin). " +
-                    "Không được để trống hoặc mặc định localhost.");
+                    "chat.ws.allowed-origin-patterns phải được cấu hình rõ ràng (ít nhất một origin). "
+                            + "Không được để trống hoặc mặc định localhost — đặt biến môi trường "
+                            + "CHAT_WS_ALLOWED_ORIGINS (xem deploy/.env.example).");
+        }
+        List<String> bad = new ArrayList<>();
+        for (String value : ws.allowedOriginPatterns) {
+            String v = value == null ? "" : value.trim();
+            if (!ORIGIN_PATTERN.matcher(v).matches()) {
+                bad.add(value);
+                continue;
+            }
+            // Chỉ được cắt cổng ở authority (host[:cổng]); lastIndexOf(':') sẽ ăn luôn dấu ':'
+            // của scheme ("https://host" -> "//host") khi origin không có cổng.
+            String authority = v.replaceFirst("^https?://", "");
+            int slash = authority.indexOf('/');
+            if (slash >= 0) {
+                authority = authority.substring(0, slash);
+            }
+            int colon = authority.lastIndexOf(':');
+            // Shape regex đã chặn ':' trùng và buộc cổng là tối đa 5 chữ số -> parse an toàn.
+            if (colon >= 0) {
+                String port = authority.substring(colon + 1);
+                if (!port.isEmpty() && port.charAt(0) != '*') {
+                    int parsed = Integer.parseInt(port);
+                    if (parsed == 0 || parsed > 65535) {
+                        bad.add(value);
+                    }
+                }
+            }
+        }
+        if (!bad.isEmpty()) {
+            throw new IllegalStateException("chat.ws.allowed-origin-patterns chứa giá trị không phải"
+                    + " origin hợp lệ (định dạng http(s)://host[:cổng], cho phép *.example.com): " + bad);
         }
     }
 
@@ -43,8 +89,8 @@ public class ChatProperties {
          * không gửi Origin nên luôn được qua. Flutter web khi chạy thử dùng cổng ngẫu nhiên nên cần mẫu, không liệt kê
          * từng cổng cố định. Môi trường thật: thêm đúng tên miền https của trang web admin vào đây.
          */
-        private List<String> allowedOriginPatterns =
-                new ArrayList<>(List.of("http://localhost:*", "http://127.0.0.1:*"));
+        // Không có giá trị mặc định: xem validate(). Mọi môi trường phải khai báo tường minh.
+        private List<String> allowedOriginPatterns = new ArrayList<>();
         private int ticketTtlSeconds = 30;
         private int pingIntervalSeconds = 25;
         /** Đóng phiên nếu không thấy khung nào quá thời gian này (nhỏ hơn mốc 60 giây của Nginx). */

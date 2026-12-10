@@ -5,6 +5,7 @@ import jakarta.persistence.Entity;
 import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
+import jakarta.persistence.Index;
 import jakarta.persistence.Table;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
@@ -24,7 +25,10 @@ import java.time.Instant;
  * CTE đệ quy vì CHECK/FK không làm được.</p>
  */
 @Entity
-@Table(name = "ntt_topics")
+@Table(name = "ntt_topics",
+        indexes = {
+        @Index(name = "ix_topic_subject", columnList = "subject_id, sort_order")
+        })
 @Getter
 @Setter
 @NoArgsConstructor

@@ -8,8 +8,8 @@ import com.example.be_web_qbank.dto.LoginOutcome;
 import com.example.be_web_qbank.enums.LoginStatus;
 import com.example.be_web_qbank.security.jwt.user.AdminJwtTokenProvider;
 import com.example.be_web_qbank.service.jpa.impl.AdminLoginServiceImpl;
-import com.example.be_web_qbank.service.redis.impl.AdminTokenServiceImpl;
-import com.example.be_web_qbank.service.jpa.impl.AdminServiceImpl;
+import com.example.be_web_qbank.service.redis.AdminTokenService;
+import com.example.be_web_qbank.service.jpa.AdminService;
 import jakarta.servlet.http.HttpServletRequest;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -30,9 +30,9 @@ import java.util.Map;
 @RequestMapping("/web/admin")
 public class AdminControllerMgmtWeb {
 
-    private final AdminServiceImpl adminService;
+    private final AdminService adminService;
 
-    private final AdminTokenServiceImpl adminTokenService;
+    private final AdminTokenService adminTokenService;
 
     private final AdminLoginServiceImpl adminLoginService;
     private final AuthSessionStore sessions;
@@ -46,7 +46,7 @@ public class AdminControllerMgmtWeb {
     private AdminJwtTokenProvider adminJwtTokenProvider;
 
 
-    public AdminControllerMgmtWeb(AdminServiceImpl adminService, AdminTokenServiceImpl adminTokenService, AdminLoginServiceImpl adminLoginService, AuthSessionStore sessions, SessionLogoutService logoutService, AuthenticationRateLimiter rateLimiter) {
+    public AdminControllerMgmtWeb(AdminService adminService, AdminTokenService adminTokenService, AdminLoginServiceImpl adminLoginService, AuthSessionStore sessions, SessionLogoutService logoutService, AuthenticationRateLimiter rateLimiter) {
         this.adminService = adminService;
         this.adminTokenService = adminTokenService;
         this.adminLoginService = adminLoginService;

@@ -21,7 +21,11 @@ public class AuthSessionStore {
     public enum Client { WEB, MOBILE }
     public record Identity(Long adminId, Client client, String sessionId) { }
     public enum State { ACTIVE, REVOKED, UNAVAILABLE }
-    private static final String TTL = "2592000"; // 30 days, matches refresh-token lifetime
+    // 7 ngày = AdminJwtTokenProvider.REFRESH_TOKEN_EXPIRATION (604800s). Trước đây để
+    // 2592000 (30 ngày) với comment "matches refresh-token lifetime" — sai: marker phiên
+    // và marker thu hồi sống gấp 4 lần đời credential, giữ dữ liệu rác sau khi token hết hạn.
+    // TTL được đặt lại ở mọi thao tác OPEN/TOUCH/REVOKE nên phiên đang dùng không bị cut.
+    private static final String TTL = "604800";
     // Operational rollout marker, not proof that a client is trustworthy. Changing
     // this requires a coordinated rollout on every backend instance.
     private static final String WEB_TRANSACTIONAL = "WEB:IDB1";

@@ -7,6 +7,7 @@ import 'core/appearance/app_preferences.dart';
 import 'core/appearance/app_theme.dart';
 import 'core/localization/app_strings.dart';
 import 'core/network/server_connection.dart';
+import 'core/security/api_signature_service.dart';
 import 'core/network/server_probe.dart';
 import 'features/login/presentation/screens/splash_screen.dart';
 import 'features/login/presentation/screens/login_screen.dart';
@@ -28,6 +29,12 @@ Future<void> main() async {
   };
 
   await dotenv.load(fileName: '.env', isOptional: true);
+
+  // Khóa ký request mobile đến từ --dart-define lúc build, KHÔNG từ .env
+  // (FL-06: .env là asset nên bị đóng gói vào APK/IPA). Thiếu khóa => app chạy chế độ
+  // không ký, khớp với việc server mặc định tắt MOBILE_SIGNATURE_ENABLED.
+  ApiSignatureService.bootstrapFromBuildConfiguration();
+
   await AppPreferences.instance.load();
   runApp(const MyApp());
 }
