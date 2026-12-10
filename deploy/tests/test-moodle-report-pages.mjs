@@ -17,7 +17,7 @@ const css = themeCss();
 // CSS plugin grader đặt TRƯỚC stylesheet theme: fixture này kiểm phần ghi đè của theme. Trang thật
 // phát <link> plugin sau stylesheet theme; thứ tự đó do moodle-smoke kiểm trên trang grader thật.
 const html=`<!doctype html><html><head><meta name="viewport" content="width=device-width"><style>${original}</style><style>${css}</style><style>*, *::before, *::after {transition: none !important; animation: none !important}</style></head><body id="page-course-view-topics"><header id="page-header" class="header-maxwidth"><div class="page-header-headings"><h1>Course</h1></div></header>
-<div id="page" class="drawers"><div class="main-inner"><div class="secondary-navigation"><nav class="navigation secondarynav-tabbar"><a class="mds-nav-pill active" href="#course">Course</a><a class="mds-nav-pill mds-nav-pill--selected" href="#more"><span class="mds-nav-pill__indicator"></span>More</a></nav></div><div id="region-main"><div role="main">
+<div id="page" class="drawers"><div class="main-inner"><div class="secondary-navigation"><nav class="navigation secondarynav-tabbar"><a class="mds-nav-pill active" href="#course">Course</a><a class="mds-nav-pill" href="#results">Results</a><a class="mds-nav-pill mds-nav-pill--selected" href="#more"><span class="mds-nav-pill__indicator"></span>More</a></nav></div><div id="region-main"><div role="main">
 <div class="tertiary-navigation"><div class="d-flex"><button id="filter">Filter</button></div></div>
 <div class="gradeparent"><table id="user-grades" class="table"><thead><tr class="heading"><th class="cell header">Student</th><th class="cell">Quiz</th></tr></thead>
 <tbody><tr class="userrow"><th class="cell header">Student</th><td class="cell gradecell" id="grade"><input id="gradeinput" value="3"></td><td class="cell gradecell ajaxoverridden" id="override">5</td></tr><tr class="avg"><th class="cell header">Average</th></tr></tbody></table></div>
@@ -71,8 +71,11 @@ try {
             textRight:nav.right-navPad.r-(content.right-contentPad.r),
             navPad, contentPad};
     });
-    assert.ok(geometry.right <= 1, `thanh tab không được tràn qua mép phải khối nội dung: ${JSON.stringify(geometry)}`);
-    assert.ok(Math.abs(geometry.left) <= 16, `thanh tab không được thụt/tràn quá một gutter: ${JSON.stringify(geometry)}`);
+    // Hợp đồng đối xứng như fixture real (nav bleed nửa gutter .container-fluid, có chủ đích).
+    assert.ok(Math.abs(geometry.left + geometry.right) <= 1,
+        `hai mép thanh tab phải đối xứng quanh khối nội dung: ${JSON.stringify({width,dark,rtl,geometry})}`);
+    assert.ok(Math.abs(geometry.left) <= 24,
+        `độ lệch mỗi mép phải nằm trong một gutter: ${JSON.stringify({width,dark,rtl,geometry})}`);
     console.log(`GEOMETRY ${JSON.stringify({width,dark,rtl,geometry})}`);
     // CI f6b09cb67: fixture mong pill đang chọn TRONG SUỐT + gạch chân 2px — đúng là thiết kế cũ.
     // _mixins.scss hiện định nghĩa ntt-nav-pill-active(): nền --ntt-primary-soft, border:none (chỉ đổi
@@ -101,6 +104,8 @@ try {
         if(style.indicator !== null) assert.equal(style.indicator,'block',
             `${sel}: ngoài .navbar, theme KHÔNG ẩn dấu chấm (rule nằm trong phạm vi navbar)`);
     }
+    const inactive = page.locator('.mds-nav-pill:not(.active):not(.mds-nav-pill--selected)');
+    assert.ok(await inactive.count() >= 1, 'fixture phải có ít nhất một tab CHƯA chọn để kiểm nền trong suốt');
     assert.match(await color('.mds-nav-pill:not(.active):not(.mds-nav-pill--selected)'), transparent,
         'tab CHƯA chọn vẫn trong suốt');
     // Luật ẩn dấu chấm của theme nằm trong .navbar -> dựng đúng ngữ cảnh đó để chứng minh nó CÓ tác dụng
