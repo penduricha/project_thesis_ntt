@@ -26,10 +26,10 @@ const sample = (buffer, x, y) => {
     return Array.from(image.data.subarray(offset, offset + 3));
 };
 const rgbOf = (colour) => colour.match(/\d+/g).map(Number).slice(0, 3);
+// Stylesheet thứ hai tắt transition/animation: drawer trượt vào bằng transition nên screenshot sample
+// khi còn đang trượt cho màu lẫn lộn, và boundingBox đo giữa chừng không ổn định (CI bf98244f8).
 const fixture = (quiz, dark, drawer) => `<!doctype html><html ${dark ? 'data-bs-theme="dark"' : ''}><head>
 <style>${css}</style>
-// Tắt transition/animation để ảnh chụp và phép đo deterministic (drawer trượt vào bằng transition;
-// screenshot sample khi còn đang trượt sẽ ra màu lẫn lộn). Giống test-moodle-responsive-drawers.mjs.
 <style>*, *::before, *::after {transition: none !important; animation: none !important}</style></head>
 <body class="${quiz ? 'path-mod-quiz' : 'path-course-view'} pagelayout-incourse limitedwidth uses-drawers">
 <div id="page-wrapper"><div class="drawer drawer-left ${drawer ? 'show' : ''}" id="left"><div class="drawerheader">Course index</div></div>
