@@ -14,6 +14,22 @@ try {
     const hosts=page.locator('[data-react-component="@moodle/lms/theme_ntt/CalendarQuickView"]');
     const hostCount=await hosts.count();
     const host=hosts.first();
+    // Phân biệt hai trạng thái khác nhau hẳn: (a) module React chưa mount island, (b) mount rồi nhưng
+    // readMonth() trả null nên component render <div/> rỗng. Trước đây cả hai đều ra cùng một thông báo.
+    try {
+        await page.waitForFunction(() => document
+            .querySelector('[data-react-component="@moodle/lms/theme_ntt/CalendarQuickView"]')
+            ?.dataset.reactMounted === '1', null, {timeout: 20000});
+    } catch (e) {
+        const mounted = await host.getAttribute('data-react-mounted').catch(() => 'không đọc được');
+        const scripts = await page.evaluate(() => ({
+            importmap: Array.from(document.querySelectorAll('script[type="importmap"]'))
+                .map(s => (s.textContent || '').includes('theme_ntt/CalendarQuickView')).reduce((a, b) => a || b, false),
+            hosts: document.querySelectorAll('[data-react-component]').length,
+            mounted: document.querySelectorAll('[data-react-mounted="1"]').length,
+        })).catch(() => null);
+        throw new Error(`CalendarQuickView KHÔNG mount (hostCount=${hostCount}, data-react-mounted=${mounted}, ${JSON.stringify(scripts)})`);
+    }
     try {
         await host.waitFor({state: 'visible', timeout: 15000});
     } catch (e) {
@@ -56,7 +72,27 @@ try {
                 firstStamp: first ? first.dataset.dayTimestamp : null,
                 islandInRoot: root ? root.querySelectorAll('.ntt-calendar-island').length : null,
                 islandRect: (() => { const i = document.querySelector('.ntt-calendar-island'); if (!i) return null;
-                    const r = i.getBoundingClientRect(); return {w: Math.round(r.width), h: Math.round(r.height)}; })(),
+                    const r = i.getBoundingClientRect(); return {w: Math.round(r.width), h: Math.round(r.height),
+                        display: getComputedStyle(i).display}; })(),
+                hostHtml: (document.querySelector('[data-react-component="@moodle/lms/theme_ntt/CalendarQuickView"]')?.innerHTML || '').slice(0, 90),
+                // Đúng từng nhánh rời của readMonth() (CalendarQuickView.tsx:10-24) — vòng CI sau chỉ
+                // cần nhìn trường nào false là biết island vì sao không vẽ.
+                guards: (() => {
+                    if (!table || !Number.isInteger(year) || !Number.isInteger(month)) return {stop: 'thiếu table hoặc dataset'};
+                    const out = {yearRangeOk: year >= 1900 && year <= 2100, monthOk: month >= 1 && month <= 12,
+                        days: days.length, expected: new Date(Date.UTC(year, month, 0)).getUTCDate(),
+                        firstDay: first ? first.dataset.day : null};
+                    out.daysOk = out.days === out.expected;
+                    if (!first) return out;
+                    const fc = Array.from(first.parentElement.children).indexOf(first);
+                    out.firstCol = fc;
+                    out.stampDelta = Math.abs(Number(first.dataset.dayTimestamp) * 1000 - Date.UTC(year, month - 1, 1));
+                    out.stampOk = Number.isFinite(out.stampDelta) && out.stampDelta <= 86400000;
+                    out.weekStartsOn = (new Date(Date.UTC(year, month - 1, 1)).getUTCDay() - fc + 7) % 7;
+                    out.continuityOk = days.every((d, i) => Number(d.dataset.day) === i + 1
+                        && Array.from(d.parentElement.children).indexOf(d) === (fc + i) % 7);
+                    return out;
+                })(),
             };
         }).catch(() => 'không đọc được DOM');
         throw new Error(`CalendarQuickView không hiển thị (hostCount=${hostCount}) ${JSON.stringify(why)} ${JSON.stringify(diag)}`);

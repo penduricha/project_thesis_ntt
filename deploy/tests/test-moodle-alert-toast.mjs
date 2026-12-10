@@ -111,14 +111,6 @@ try {
     assert(! (await texts()).some(text => text.includes('Alert inline ngoài')),
         `alert inline không bị đưa lên toast :: ${(await texts()).join(' | ')}`);
 
-    // Mép của alert flash phải trùng mép thẻ bên dưới (fix: alert tràn rộng hơn card 15px mỗi bên).
-    const alertBox = await page.locator('#user-notifications > .alert').first().boundingBox();
-    const cardBox = await page.locator('#region-main .card').boundingBox();
-    assert(Math.abs(alertBox.x - cardBox.x) <= 1 && Math.abs((alertBox.x + alertBox.width) - (cardBox.x + cardBox.width)) <= 1,
-        'alert flash phải căn đúng mép thẻ bên dưới: '
-        + `alert=${JSON.stringify({x: Math.round(alertBox.x), r: Math.round(alertBox.x + alertBox.width)})} `
-        + `card=${JSON.stringify({x: Math.round(cardBox.x), r: Math.round(cardBox.x + cardBox.width)})}`);
-
     assert.equal(await toast.nth(0).locator('.ntt-toast__timer').count(), 1, 'toast success phải có thanh đếm tự ẩn');
     assert.equal(await toast.nth(1).locator('.ntt-toast__timer').count(), 0, 'toast danger không được tự ẩn');
 
@@ -158,6 +150,17 @@ try {
     const fallbackAlert = noJs.locator('#user-notifications > .alert').first();
     const fallbackVisibility = await fallbackAlert.evaluate(el => getComputedStyle(el).visibility);
     assert(await fallbackAlert.isVisible(), `không có JS thì alert flash phải tự hiện lại (fallback CSS 2s), thấy visibility=${fallbackVisibility}`);
+    // Mép của alert flash phải trùng mép thẻ bên dưới (fix "rộng hơn card 15px mỗi bên").
+    // Đo ở trang KHÔNG JS: ở trang có JS alert bị .ntt-alert-toasted{display:none} nên boundingBox()
+    // trả null — chính là lỗi làm fixture này đỏ vòng trước (đo phần tử không còn trong layout).
+    const alertBox = await fallbackAlert.boundingBox();
+    const cardBox = await noJs.locator('#region-main .card').boundingBox();
+    assert(alertBox && cardBox,
+        `phải đo được alert và card ở trang không JS: alert=${JSON.stringify(alertBox)} card=${JSON.stringify(cardBox)}`);
+    assert(Math.abs(alertBox.x - cardBox.x) <= 1 && Math.abs((alertBox.x + alertBox.width) - (cardBox.x + cardBox.width)) <= 1,
+        'alert flash phải căn đúng mép thẻ bên dưới: '
+        + `alert=${JSON.stringify({x: Math.round(alertBox.x), r: Math.round(alertBox.x + alertBox.width)})} `
+        + `card=${JSON.stringify({x: Math.round(cardBox.x), r: Math.round(cardBox.x + cardBox.width)})}`);
     assert.equal(await noJs.locator('#ntt-toast-stack').count(), 0, 'không có JS thì không được tạo toast');
     if (errors.length) problems.push(...errors);
 } finally {
