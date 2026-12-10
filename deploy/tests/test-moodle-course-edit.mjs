@@ -36,16 +36,20 @@ try {
         await page.setContent(html);
         if (dark) await page.evaluate(() => document.documentElement.dataset.bsTheme = 'dark');
         const expectedSurface = await tokenColor(page, '--ntt-panel-surface');
-        const expectedCanvas = await tokenColor(page, '--ntt-canvas');
+        const expectedInput = await tokenColor(page, '--ntt-surface');
         const expectedDisabled = await tokenColor(page, '--ntt-surface-hover');
-        // Body dùng nền canvas của theme (KHÔNG phải panel surface: _base.scss quy định
-        // html/body = --ntt-canvas; --ntt-canvas dark = var(--bs-body-bg) = #1b2a41, không phải #212529).
-        assert.equal(await color(page, 'body'), expectedCanvas, `body ${width} ${dark}`);
+        // Body ở DOM NÀY dùng --bs-body-bg chứ không phải --ntt-canvas: _base.scss chỉ tô
+        // `html:has(body.uses-drawers), body.uses-drawers`, mà trang admin course-edit không có lớp
+        // uses-drawers. --ntt-canvas light = #f8faff khác --bs-body-bg = #f7f7f7 nên kiểm nhầm token là đỏ.
+        // Luật canvas đã được test-moodle-quiz-drawer.mjs + test-moodle-responsive-drawers.mjs kiểm riêng.
+        assert.equal(await color(page, 'body'), await tokenColor(page, '--bs-body-bg'), `body ${width} ${dark}`);
         // Mỗi trường form là card nhẹ nền giống panel surface.
         assert.equal(await color(page, '.fitem'), expectedSurface, `fitem ${width} ${dark}`);
         // Ô nhập và select nền trắng (sáng) / surface (tối).
-        assert.equal(await color(page, '.form-control'), expectedSurface, `form-control ${width} ${dark}`);
-        assert.equal(await color(page, '.form-select'), expectedSurface, `form-select ${width} ${dark}`);
+        // body.path-course-edit .mform .form-control/.form-select = var(--ntt-surface) (KHÔNG phải
+        // --ntt-panel-surface; hai token tình cờ cùng #fff ở light nên kiểm đúng token mới chắc).
+        assert.equal(await color(page, '.form-control'), expectedInput, `form-control ${width} ${dark}`);
+        assert.equal(await color(page, '.form-select'), expectedInput, `form-select ${width} ${dark}`);
         // Ô bị khóa giữ trạng thái xám (không phải trang trí).
         assert.equal(await color(page, '.form-control:disabled'), expectedDisabled, `disabled input ${width} ${dark}`);
         // Trường bị lỗi giữ viền đỏ Moodle, không bị che mất.
