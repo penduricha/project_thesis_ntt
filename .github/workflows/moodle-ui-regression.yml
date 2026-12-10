@@ -63,6 +63,14 @@ jobs:
           run_fixture report-pages node deploy/tests/test-moodle-report-pages.mjs
           run_fixture neutral-surfaces node deploy/tests/test-moodle-neutral-surfaces.mjs
           run_fixture course-edit node deploy/tests/test-moodle-course-edit.mjs
-          run_fixture secondary-nav node deploy/tests/test-moodle-secondary-nav.mjs
+          # (không còn `run_fixture secondary-nav`) commit 2c1a3c2ad đã XOÁ
+          # deploy/tests/test-moodle-secondary-nav.mjs ("Xoa file test thang
+          # test-moodle-secondary-nav.mjs") nhưng để lại lời gọi trong workflow -> node báo
+          # "Cannot find module", browser-fixtures đỏ ở bước cuối chuỗi bất kể theme.
+          # Hợp đồng nav-pill giờ được kiểm ở 3 fixture còn lại, đủ độ phủ:
+          #   report-pages  (pill chủ động = --ntt-primary-soft, không gạch chân, bo góc, 600 + luật ẩn
+          #                  dấu chấm trong phạm vi .navbar)
+          #   real-quiz-grade trên Moodle thật (cùng hợp đồng pill + tab không chọn trong suốt)
+          #   neutral-surfaces (đáp án/hover/focus states của cùng mixin chain)
           run_fixture react node deploy/tests/test-moodle-react-filter.mjs
           run_fixture react-dev env MOODLE_JS_DEV=1 node deploy/tests/test-moodle-react-filter.mjs
