@@ -85,7 +85,22 @@ try {
         assert.equal(await clicked.evaluate(el => getComputedStyle(el).backgroundColor), 'rgba(0, 0, 0, 0)');
         assert.equal(await clicked.evaluate(el => getComputedStyle(el).borderInlineStartWidth), '0px',
             'current page has no decorative border');
-        assert.equal(await clicked.locator('a').evaluate(el => getComputedStyle(el).color), dark ? 'rgb(166, 205, 240)' : 'rgb(0, 75, 135)');
+        // Màu chữ của mục đang xem phải đúng token --ntt-on-primary-soft của trang ở chế độ đó.
+        // Vòng CI này đỏ vì fixture mong 'rgb(166, 205, 240)' = #a6cdf0 — giá trị mình TỰ Khai trong
+        // style inline cũ của fixture; từ khi nạp CSS thật, token tối là dark-readable($primary, $min:4.6)
+        // = rgb(140, 174, 201) (_tokens.scss:60). Test phải đọc token, không đoán số.
+        const onSoft = await page.evaluate(() => {
+            const probe = document.createElement('span');
+            probe.style.color = 'var(--ntt-on-primary-soft)';
+            (document.querySelector('.ntt-drawer-current') ?? document.body).append(probe);
+            const value = getComputedStyle(probe).color;
+            probe.remove();
+            return value;
+        });
+        assert.match(onSoft, /^rgb\(\d+, \d+, \d+\)$/, `--ntt-on-primary-soft phải phân giải ra màu, thấy ${onSoft}`);
+        assert.equal(await clicked.locator('a').evaluate(el => getComputedStyle(el).color), onSoft,
+            `chữ mục đang xem phải dùng --ntt-on-primary-soft=${onSoft} ở chế độ ${dark ? 'tối' : 'sáng'}`);
+        if (!dark) assert.equal(onSoft, 'rgb(0, 75, 135)', `sáng: --ntt-on-primary-soft phải là $ntt-primary #004b87, thấy ${onSoft}`);
         assert.equal(await clicked.evaluate(el => getComputedStyle(el).fontWeight), '700');
         assert.notEqual(await clicked.locator('a').evaluate(el => getComputedStyle(el).color), 'rgb(255, 255, 255)');
         await page.locator('#section .courseindex-section-title').click();
