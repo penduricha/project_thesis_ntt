@@ -37,9 +37,14 @@ try {
     // (daysOk, stampOk, continuityOk, weekStartsOn=1) => month !== null, island đã render.
     // Vậy thứ phải hiển thị là NÚT toggle (ở header nếu portal thành công, hoặc inline nếu không có slot),
     // không phải cái host.
-    const toggleBtn = page
-        .locator('[data-template="core_calendar/month_detailed"] > .header.d-flex button')
-        .or(host.locator('.ntt-calendar-quick > button')).first();
+    // Nút phải được tìm ĐÚNG LÀ nút của island. Vòng CI 1545046c5 vượt được bước này nhưng chết ở
+    // '.rdp-root to be visible': locator '.header.d-flex button' ăn cả nút khác của header lịch
+    // (Today/đóng-giãn), bấm nhầm nút thì panel không bao giờ mở. aria-label của nút đến từ
+    // data-toggle trên .ntt-calendar-island (CalendarQuickView.tsx:82 + 99) -> đọc từ DOM, không hằng số.
+    const toggleLabel = await page.locator('.ntt-calendar-island').first().getAttribute('data-toggle')
+        .catch(() => null);
+    assert(toggleLabel, '.ntt-calendar-island phải có data-toggle (ngôn ngữ từ lang/en/theme.php)');
+    const toggleBtn = page.locator(`button[aria-label="${toggleLabel}"]`).first();
     try {
         await toggleBtn.waitFor({state: 'visible', timeout: 15000});
     } catch (e) {
@@ -116,7 +121,22 @@ try {
     const toggle=toggleBtn;
     await toggle.waitFor();
     await toggle.click();
-    await host.locator('.rdp-root').waitFor();
+    try {
+        await host.locator('.rdp-root').waitFor({state: 'visible', timeout: 10000});
+    } catch (e) {
+        const state = await page.evaluate(label => {
+            const b = document.querySelector(`button[aria-label="${label}"]`);
+            const h = document.querySelector('[data-react-component="@moodle/lms/theme_ntt/CalendarQuickView"]');
+            const panel = h ? h.querySelector('.ntt-calendar-quick-panel') : null;
+            return {buttonFound: Boolean(b), ariaExpanded: b ? b.getAttribute('aria-expanded') : null,
+                buttonsWithLabel: document.querySelectorAll(`button[aria-label="${label}"]`).length,
+                hostHtmlLength: h ? h.innerHTML.length : null,
+                panel: Boolean(panel),
+                panelStyle: panel ? (({display, visibility, opacity}) => ({display, visibility, opacity}))(getComputedStyle(panel)) : null,
+                rdpRoots: document.querySelectorAll('.rdp-root').length};
+        }, toggleLabel).catch(() => 'không đọc được');
+        throw new Error(`Lịch: bấm nút "${toggleLabel}" rồi mà .rdp-root không hiện ${JSON.stringify(state)}`);
+    }
     const coreCell=wrapper.locator('td[data-region=day]').nth(3);
     const day=await coreCell.getAttribute('data-day');
     const count=await wrapper.locator('td[data-region=day]').count();
