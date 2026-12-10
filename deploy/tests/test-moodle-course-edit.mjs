@@ -38,11 +38,14 @@ try {
         const expectedSurface = await tokenColor(page, '--ntt-panel-surface');
         const expectedInput = await tokenColor(page, '--ntt-surface');
         const expectedDisabled = await tokenColor(page, '--ntt-surface-hover');
-        // Body ở DOM NÀY dùng --bs-body-bg chứ không phải --ntt-canvas: _base.scss chỉ tô
-        // `html:has(body.uses-drawers), body.uses-drawers`, mà trang admin course-edit không có lớp
-        // uses-drawers. --ntt-canvas light = #f8faff khác --bs-body-bg = #f7f7f7 nên kiểm nhầm token là đỏ.
-        // Luật canvas đã được test-moodle-quiz-drawer.mjs + test-moodle-responsive-drawers.mjs kiểm riêng.
-        assert.equal(await color(page, 'body'), await tokenColor(page, '--bs-body-bg'), `body ${width} ${dark}`);
+        // _base.scss có hai tầng: `body {background-color: var(--ntt-panel-surface)}` (dòng 20-21) cho
+        // mọi trang tự quản lý nền, và `html:has(body.uses-drawers), body.uses-drawers {background:
+        // var(--ntt-canvas)}` (dòng 35, đặc hiệu cao hơn) cho trang có drawer. Trang admin course-edit
+        // KHÔNG mang uses-drawers ⇒ body = --ntt-panel-surface (#fff light / #1b2a41 dark) — không phải
+        // --ntt-canvas (#f8faff) cũng không phải --bs-body-bg (#f7f7f7). Chính f047f9ec5 đo ra
+        // 'rgb(255, 255, 255)' cho neutral-surfaces nên luật này áp cho cả hai fixture.
+        // Luật canvas của trang drawer đã có test-moodle-quiz-drawer.mjs + responsive-drawers lo.
+        assert.equal(await color(page, 'body'), expectedSurface, `body ${width} ${dark}`);
         // Mỗi trường form là card nhẹ nền giống panel surface.
         assert.equal(await color(page, '.fitem'), expectedSurface, `fitem ${width} ${dark}`);
         // Ô nhập và select nền trắng (sáng) / surface (tối).

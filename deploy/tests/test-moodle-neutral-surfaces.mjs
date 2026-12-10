@@ -130,8 +130,11 @@ try {
         if (dark) await std.evaluate(() => document.documentElement.dataset.bsTheme = 'dark');
         const expectedSurface = await tokenColor(std, '--ntt-panel-surface');
         const expectedDisabled = await tokenColor(std, '--ntt-surface-hover');
-        // body = canvas của theme (html:has(body.uses-drawers)/_base.scss), không phải panel surface.
-        assert.equal(await color(std, 'body'), await tokenColor(std, '--ntt-canvas'), `body ${width} ${dark} ${dir}`);
+// _base.scss có HAI tầng nền body: `body {background-color: var(--ntt-panel-surface)}` (dòng 20-21,
+// "các trang còn lại") và `html:has(body.uses-drawers), body.uses-drawers {background: var(--ntt-canvas)}`
+// (dòng 35, đặc hiệu cao hơn). Trang KHÔNG có uses-drawers ⇒ body = --ntt-panel-surface, không phải
+// --ntt-canvas; light hai giá trị này khác nhau (#fff vs #f8faff) nên kiểm nhầm token là đỏ.
+        assert.equal(await color(std, 'body'), expectedSurface, `body ${width} ${dark} ${dir}`);
         assert.equal(await color(std, '#region-main'), 'rgba(0, 0, 0, 0)', `region-main ${width} ${dark} ${dir}`);
         assert.equal(await color(std, '.main-inner'), 'rgba(0, 0, 0, 0)', `main-inner ${width} ${dark} ${dir}`);
         // Thẻ trắng ở sáng; chế độ tối giữ thẻ tối của Boost (không đổi trạng thái thành phần).
