@@ -27,8 +27,28 @@ try {
     assert.match(await bg(tabbar),transparent,'real Moodle secondary navigation is transparent');
     const selected=tabbar.locator('.mds-nav-pill.active, .mds-nav-pill--selected').first();
     await selected.waitFor();
-    assert.match(await bg(selected),transparent,'selected quiz tab is transparent');
-    assert.notEqual(await selected.evaluate(el=>getComputedStyle(el).borderBottomWidth),'0px','selected quiz tab has a border');
+    // Hai assert cũ ("tab đang chọn trong suốt", "có border-bottom") là di tích của thiết kế GẠCH CHÂN.
+    // _mixins.scss hiện định nghĩa ntt-nav-pill-active() = nền --ntt-primary-soft + viền --ntt-primary +
+    // chữ 600, và chú thích ghi rõ "KHÔNG underline"; moodle-smoke 525092058 đỏ đúng ở đây vì theme đã
+    // đổi thiết kế chứ không phải hỏng. Kiểm lại theo thiết kế mới, đọc token từ chính trang.
+    const soft = await page.evaluate(() => {
+        const probe = document.createElement('span');
+        probe.style.color = 'var(--ntt-primary-soft)';
+        document.body.append(probe);
+        const value = getComputedStyle(probe).color;
+        probe.remove();
+        return value;
+    });
+    assert.match(soft, /^rgb\(\d+, \d+, \d+\)$/, `--ntt-primary-soft phải phân giải ra màu, thấy ${soft}`);
+    assert.equal(await bg(selected), soft, `tab đang chọn phải là pill --ntt-primary-soft ${soft}`);
+    assert.equal(await selected.evaluate(el=>getComputedStyle(el).fontWeight), '600', 'tab đang chọn chữ đậm 600');
+    const inactive = tabbar.locator('.mds-nav-pill:not(.active):not(.mds-nav-pill--selected)').first();
+    if (await inactive.count()) {
+        assert.match(await bg(inactive), transparent, 'tab CHƯA chọn vẫn phải trong suốt');
+        assert.notEqual(await bg(inactive), soft, 'pill chỉ tô nền cho tab đang chọn');
+    }
+    assert.notEqual(await selected.evaluate(el=>getComputedStyle(el).borderBottomWidth), '0px',
+        'pill đang chọn có viền (theo ntt-nav-pill-active)');
     const quizLink=tabbar.locator('a[href]').first();
     assert.ok(await quizLink.getAttribute('href'),'real React navigation links are preserved');
     await page.goto('http://moodle.local:8001/grade/report/overview/index.php');
