@@ -65,6 +65,46 @@ chỉ ghi "đã sửa X".
 
 ---
 
+### Diễn biến CI của các fixture (đọc annotation từng vòng, không đoán)
+
+| vòng | commit | kết quả |
+|---|---|---|
+| 1 | `12e3cc123` | `responsive-drawers` đỏ ở assert màu dark: mong `rgb(29,33,37)`, nhận `rgb(27,42,65)` |
+| 2 | `371944313` | `responsive-drawers` **PASS**; `drawer-react` đỏ: mong `rgb(166,205,240)`, nhận `rgb(140,174,201)` |
+| 3 | `74c9643d0` | `drawer-react` **PASS**; `profile-react`, `private-files-react`, `grader-react` (+dev) **PASS**; dừng ở fixture mới `alert-toast` |
+
+Hai chỗ đỏ vòng 1–2 **không phải lỗi theme**: đó là hằng số màu mà chính fixture tự khai trong
+`<style>` inline rồi đem assert. Nạp CSS thật thì token thật thắng — dark `--bs-body-bg` = `#1b2a41`
+(`$mds-color-gray-900`, `pre.scss:45`) và dark `--ntt-on-primary-soft` = `dark-readable($primary, $min:4.6)`
+= `#8cadc9` (`_tokens.scss:60`). Assert mới đọc giá trị phân giải từ chính trang (probe element).
+
+**Hệ quả cho `browser-fixtures`:**cả chuỗi blocker (drawers → drawer-react → profile → private-files
+→ grader) hết đỏ ngay vòng đầu tiên sau khi chuyển sang `theme_css.mjs`. Sửa gốc thắng sửa ngọn.
+
+### `moodle-smoke` / trang lịch: dữ kiện loại dần giả thuyết
+
+Vòng `12e3cc123` trả nguyên văn:
+
+```
+CalendarQuickView không hiển thị (hostCount=1)
+{"blockers":[],"rect":{"w":1298,"h":0},"children":1,"innerHTMLLength":38,"bodyId":"page-calendar-view"}
+{"root":true,"wrapperInRoot":true,"wrapperInDoc":1,"table":true,
+ "tableClass":"calendarmonth calendartable table-reboot mb-0","year":2026,"month":12,
+ "expectedDays":31,"dayRegionCells":31,"dayAttrCells":31,"firstDay":"1","firstCol":1,
+ "firstStamp":"1796058000","islandInRoot":1,"islandRect":{"w":1298,"h":0}}
+```
+
+* `h:0` + `blockers:[]` + `children:1` → không tổ tiên nào che; phần tử tự nó cao 0 ⇒ island render
+  phần tử rỗng (`CalendarQuickView.tsx:79`, nhánh `if (!month)`), **không phải vấn đề CSS**. May mà
+  diagnostic chỉ ra trước, nếu không mình đã đi sửa `_calendar-course.scss` vô ích.
+* Nhưng mọi nhánh rời của `readMonth()` đều đáng lẽ đi qua: wrapper nằm trong `[data-template]`, table
+  có class `calendarmonth`, 31 ô `td[data-region=day]` = `expectedDays`, `firstCol=1` (01/12/2026 là
+  thứ Ba, tuần bắt đầu thứ Hai), `stampDelta = 25 200 000 ms` — đúng lệch múi UTC+7 và < 86 400 000.
+* Còn hai khả năng: island **chưa mount** (module không tải được trên trang thật) hoặc mount mà state
+  không cập nhật. Vòng `f39bfeb0a` tách đôi: chờ `data-react-mounted=1` trước (không có thì báo
+  "KHÔNG mount" kèm tình hình importmap + số host), rồi mới chờ visible; diag in thêm `hostHtml`
+  (90 ký tự đầu) và bảng `guards` từng điều kiện. Chưa có kết luận — chờ vòng đó.
+
 ## [Chưa phát hành] — 2026-12-07
 
 ### Hai job CI đỏ kinh niên (`browser-fixtures`, `moodle-smoke`)
