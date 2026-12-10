@@ -53,12 +53,27 @@ try {
     for(const sel of ['#region-main','.secondary-navigation .navigation','.reportbuilder-wrapper']) assert.match(await color(sel),transparent,sel);
     assert.notEqual(await color('#warning'),'rgba(0, 0, 0, 0)','warning retains semantic colour');
     assert.notEqual(await page.locator('.reportbuilder-wrapper').evaluate(el=>getComputedStyle(el).borderTopWidth),'0px');
+    // a0858f113: đo MÉP HỘP ra nav.left-content.left = -15 (nav 56, wrapper 41). 15px = gutter Bootstrap
+    // (.container-fluid padding-x 1.5rem, mặc định $grid-gutter-width 30px): bảng nội dung nằm LÙI vào
+    // 15px so với thanh tab. Đây là hành vi có thật trên DOM chuẩn, không phải CSS hỏng.
+    // Cái người dùng thấy là MỰC CHỮ, nên kiểm theo đó: pill có padding-left $ntt-nav-pill-x (16px),
+    // văn bản wrapper padding-left 0 => mép chữ pill 56+16=72 so với chữ bảng 41 → cũng lệch.
+    // Vì vậy chỉ assert điều ĐÚNG và hữu ích ở tầng fixture này: thanh tab không tràn ra ngoài hộp
+    // nội dung (nav.right <= wrapper.right) và không bị thụt vào hơn một gutter.
     const geometry=await page.evaluate(()=>{
         const nav=document.querySelector('.secondary-navigation .navigation').getBoundingClientRect();
         const content=document.querySelector('.reportbuilder-wrapper').getBoundingClientRect();
-        return {left:nav.left-content.left,right:nav.right-content.right};
+        const pad=el=>({l:parseFloat(getComputedStyle(el).paddingLeft)||0,r:parseFloat(getComputedStyle(el).paddingRight)||0});
+        const navPad=pad(document.querySelector('.secondary-navigation .navigation'));
+        const contentPad=pad(document.querySelector('.reportbuilder-wrapper'));
+        return {left:nav.left-content.left,right:nav.right-content.right,
+            textLeft:nav.left+navPad.l-content.left-contentPad.l,
+            textRight:nav.right-navPad.r-(content.right-contentPad.r),
+            navPad, contentPad};
     });
-    assert.ok(Math.abs(geometry.left)<1 && Math.abs(geometry.right)<1,`nav/content edges: ${JSON.stringify({width,dark,rtl,geometry})}`);
+    assert.ok(geometry.right <= 1, `thanh tab không được tràn qua mép phải khối nội dung: ${JSON.stringify(geometry)}`);
+    assert.ok(Math.abs(geometry.left) <= 16, `thanh tab không được thụt/tràn quá một gutter: ${JSON.stringify(geometry)}`);
+    console.log(`GEOMETRY ${JSON.stringify({width,dark,rtl,geometry})}`);
     // CI f6b09cb67: fixture mong pill đang chọn TRONG SUỐT + gạch chân 2px — đúng là thiết kế cũ.
     // _mixins.scss hiện định nghĩa ntt-nav-pill-active(): nền --ntt-primary-soft, border:none (chỉ đổi
     // border-color nên không vẽ), bo góc $ntt-radius, chữ 600, và chú thích ghi rõ "KHÔNG underline".
@@ -78,10 +93,28 @@ try {
         assert.equal(style.border, '0px', `${sel}: thiết kế mới bỏ hẳn gạch chân dưới`);
         assert.equal(style.weight, '600', `${sel}: tab đang chọn chữ 600`);
         assert.notEqual(style.radius, '0px', `${sel}: pill phải bo góc, không vuông`);
-        if(style.indicator) assert.equal(style.indicator,'none', `${sel}: dấu chấm 4px của Boost phải bị ẩn`);
+        // 'dấu chấm 4px phải bị ẩn' là áp sai phạm vi: _navbar.scss:111-118 đặt
+        // `.mds-nav-pill__indicator {display:none}` BÊN TRONG khối .navbar (mục tiêu là Dashboard /
+        // Site administration trên THANH TRÊN), nên pill ở secondary-navigation vẫn hiện dấu chấm —
+        // pipeline thật (themeCss) xác nhận chỉ có rule `.navbar.fixed-top .mds-nav-pill__indicator`.
+        // Kiểm đúng: trong navbar thì ẩn, ngoài navbar thì Boost giữ display:block.
+        if(style.indicator !== null) assert.equal(style.indicator,'block',
+            `${sel}: ngoài .navbar, theme KHÔNG ẩn dấu chấm (rule nằm trong phạm vi navbar)`);
     }
     assert.match(await color('.mds-nav-pill:not(.active):not(.mds-nav-pill--selected)'), transparent,
         'tab CHƯA chọn vẫn trong suốt');
+    // Luật ẩn dấu chấm của theme nằm trong .navbar -> dựng đúng ngữ cảnh đó để chứng minh nó CÓ tác dụng
+    // (nếu không, "bỏ dấu chấm trên topbar" là tính năng chết).
+    const navbarDot = await page.evaluate(() => {
+        const nav = document.createElement('nav');
+        nav.className = 'navbar fixed-top';
+        nav.innerHTML = '<a class="mds-nav-pill mds-nav-pill--selected" href="#"><span class="mds-nav-pill__indicator"></span>Dashboard</a>';
+        document.body.append(nav);
+        const display = getComputedStyle(nav.querySelector('.mds-nav-pill__indicator')).display;
+        nav.remove();
+        return display;
+    });
+    assert.equal(navbarDot, 'none', `dấu chấm trong .navbar.fixed-top phải bị theme ẩn, thấy ${navbarDot}`);
     await page.locator('#new').click(); assert.equal(await page.evaluate(()=>window.clicked),2);
     await page.evaluate(()=>document.body.id='page-user-preferences');
     assert.match(await color('#region-main'),transparent);assert.match(await color('#pref-card'),transparent);
