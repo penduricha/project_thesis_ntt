@@ -81,7 +81,29 @@ chỉ ghi "đã sửa X".
 | 10 | `a0858f113` | **`fix(theme_ntt)`**: thêm selector cột tên vào luật compact → smoke đi qua grader, tới `real-report-pages` |
 | 11 | `d7dd5a9dd` | `neutral-surfaces` + `course-edit` cũng chuyển sang `themeCss()`; **moodle-smoke còn đỏ ở `test_moodle_compose_http.py`** (chuỗi selector drawer cũ) |
 | 12 | `12e92b78a` | **`moodle-smoke` XANH** ✅ — job đỏ từ trước tới giờ, lần đầu PASS. `browser-fixtures` dừng ở `neutral-surfaces:60` (`boxShadow`) |
-| 13 | (commit này) | `neutral-surfaces`: assert theo hợp đồng viền, không phải box-shadow |
+| 13 | `6a72fd43d`…`9a80b66c6` | `neutral-surfaces` vượt assert pill; còn `ReferenceError: tokens` (lỗi do tôi xoá const mà sót chỗ dùng) và `course-edit` phải đổi sang token đúng |
+| 14 | `769cdf083` | **moodle-smoke XANH tiếp**; bf đỏ ở `body`/`.card` — hai literal Booster chép tay (`--ntt-canvas` cho trang không drawer, `#343a40` trong khi NTT đặt `#2d3d55`) |
+| 15 | `cc65144e5` | bf đỏ vì tôi đoán "_surfaces.scss compile một mình được" — nó `@include ntt-nav-pill-active()`; **smoke FLAKE**: 2 run song song trên CÙNG commit, một đỏ ở trang đăng ký site, một xanh |
+| 16 | `892733f60` + commit này | khôi phục `MEDIA_STUBS + _mixins.scss` cho phép compile cô lập; **tắt nguồn flake** trong CI bootstrap |
+
+### Nguồn flake thật sự của `moodle-smoke`: Moodle nhắc đăng ký site
+
+`my/index.php:53-54` gọi `\core\hub\registration::registration_reminder()`, redirect sang
+`/admin/registration/index.php?returnurl=/my/index.php` khi `site_is_public() && !empty($CFG->registrationpending)`
+(`lib/classes/hub/registration.php:905-920`). Site CI vừa cài ⇒ cờ `registrationpending` ON, host là
+`moodle.local` nên `site_is_public()` không tự tắt qua nhánh localhost/IP ⇒ admin bị đá khỏi dashboard.
+Bằng chứng flake: cc65144e5 có HAI check-run `moodle-smoke` song song (workflow trigger cả `push` lẫn
+`pull_request`), một đỏ đúng message "expected dashboard, reached …/admin/registration/…" và một xanh —
+tức trước đó mỗi lần job này "đỏ ngẫu nhiên" nhiều khả năng là cái này, không phải fixture.
+
+Fix tất định trong `deploy/tests/ci_moodle_compose_smoke.sh`: sau khi set theme, chạy PHP CLI đặt
+`registrationpending=0` và `site_is_public=0`. Site CI không bao giờ đăng ký lên MoodleHub (cần mạng
+ngoài, bị chặn) nên việc nhắc là vô nghĩa. Lớp phòng thủ thứ hai (đã có từ 31fa1d27e): `loginInto()` tự
+bấm huỷ nếu vẫn rơi vào trang registration.
+
+Ghi chú cho tác giả: workflow `moodle-ui-regression.yml` chạy **hai lần cho mỗi commit** vì `on:` khai
+báo cả `push` lẫn `pull_request` — không sai, nhưng gấp đôi phút runner và tạo trạng thái "một đỏ một
+xanh" khó đọc. Muốn gọn thì giới hạn `push:` vào các nhánh dài (master/feature), để PR chỉ chạy một lần.
 
 ### `moodle-smoke` đã XANH — và nguyên nhân cuối không phải React/CSS
 

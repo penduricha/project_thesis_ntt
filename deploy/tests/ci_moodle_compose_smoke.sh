@@ -31,6 +31,19 @@ printf '%s\n' '<?php header("Content-Type: application/json"); echo json_encode(
     --adminemail=ci@example.invalid --fullname='CI test site' --shortname='CITest'
 # Exercise the NTT child theme on this disposable Moodle, not just Boost.
 "${compose[@]}" exec -T -u www-data moodle_php php /var/www/moodle/admin/cli/cfg.php --name=theme --set=ntt
+# Chặn trang "đăng ký site" của Moodle. my/index.php gọi
+# \core\hub\registration::registration_reminder() (lib/classes/hub/registration.php:905-920) và
+# redirect sang /admin/registration/index.php khi site_is_public() && !empty($CFG->registrationpending).
+# Site CI vừa cài nên registrationpending ON; host là moodle.local (không phải localhost/IP) nên
+# site_is_public() có thể ra TRUE -> người dùng admin bị đá khỏi dashboard. Kết quả KHÔNG tất định:
+# cc65144e5 chạy song song 2 lần, một lần đỏ "expected dashboard, reached …/admin/registration/…" và
+# một lần xanh. Tắt cả hai điều kiện: đây là site CI, không bao giờ đăng ký lên MoodleHub (cần mạng
+# ngoài, vốn bị sandbox CI chặn) nên việc nhắc đăng ký vô nghĩa.
+"${compose[@]}" exec -T -u www-data moodle_php php -r '
+    define("CLI_SCRIPT", true); require "/var/www/moodle/config.php";
+    set_config("registrationpending", 0);
+    set_config("site_is_public", 0);
+'
 # Real disposable course, created only on this fresh CI database.
 export MOODLE_CI_COURSE_ID="$("${compose[@]}" exec -T -u www-data moodle_php php -r '
     define("CLI_SCRIPT", true);
