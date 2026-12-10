@@ -72,6 +72,20 @@ chỉ ghi "đã sửa X".
 | 1 | `12e3cc123` | `responsive-drawers` đỏ ở assert màu dark: mong `rgb(29,33,37)`, nhận `rgb(27,42,65)` |
 | 2 | `371944313` | `responsive-drawers` **PASS**; `drawer-react` đỏ: mong `rgb(166,205,240)`, nhận `rgb(140,174,201)` |
 | 3 | `74c9643d0` | `drawer-react` **PASS**; `profile-react`, `private-files-react`, `grader-react` (+dev) **PASS**; dừng ở fixture mới `alert-toast` |
+| 4 | `1545046c5` | `alert-toast` đi qua hết assert hình học/thứ tự, đỏ vì fixture đo `boundingBox()` của alert đã bị `display:none`; sang vòng `525092058` **PASS toàn bộ** |
+| 5 | `07d8f470f` | `alert-toast` **PASS**; chuỗi tới `quiz-drawer` (lần đầu được chạy sau rất lâu) đỏ vì `_quiz.scss` không còn chứa luật tô canvas (đã dời sang `_base.scss`) |
+| 6 | `75ad0752f` | `quiz-drawer` đỏ tiếp ở hình học drawer của DOM rút gọn (x=194.5); đã bỏ đòi hỏi đó vì phần hình học do `responsive-drawers` lo |
+
+### Hai quan sát về theme từ fixture mới (KHÔNG tự sửa — quyết định thuộc tác giả)
+
+1. `AlertToast.tsx` gắn `onKeyDown` lên div toast nhưng không đặt `tabIndex={-1}`; `Escape` chỉ hoạt
+   động khi focus đã nằm TRONG toast (ví dụ sau khi Tab tới nút ×). Người dùng bấm Escape ngay khi toast
+   xuất hiện thì không đóng được. Fixture kiểm theo đúng đường bàn phím thật (focus nút × rồi Escape).
+2. `ntt-nav-pill-base()` đặt `border: none` (width 0) trong khi `ntt-nav-pill-active()` chỉ đặt
+   `border-color: var(--ntt-primary)` ⇒ dòng `border-color` **không bao giờ hiển thị**. Không phải lỗi
+   nhìn thấy được (thiết kế mô tả là "nền pill + chữ đậm", và nền/chữ đều đúng), nhưng là khai báo chết.
+   Đã kiểm trên trang Moodle thật: `borderBottomWidth = 0px`, `backgroundColor = --ntt-primary-soft` ✓,
+   `fontWeight = 600` ✓.
 
 Hai chỗ đỏ vòng 1–2 **không phải lỗi theme**: đó là hằng số màu mà chính fixture tự khai trong
 `<style>` inline rồi đem assert. Nạp CSS thật thì token thật thắng — dark `--bs-body-bg` = `#1b2a41`
@@ -100,7 +114,12 @@ CalendarQuickView không hiển thị (hostCount=1)
 * Nhưng mọi nhánh rời của `readMonth()` đều đáng lẽ đi qua: wrapper nằm trong `[data-template]`, table
   có class `calendarmonth`, 31 ô `td[data-region=day]` = `expectedDays`, `firstCol=1` (01/12/2026 là
   thứ Ba, tuần bắt đầu thứ Hai), `stampDelta = 25 200 000 ms` — đúng lệch múi UTC+7 và < 86 400 000.
-* Còn hai khả năng: island **chưa mount** (module không tải được trên trang thật) hoặc mount mà state
+* **ĐÃ GIẢI QUYẾT ở `525092058`:** `PASS: real Moodle calendar React overview, core month and
+  navigation`. Nguyên nhân đúng là fixture kiểm nhầm chỗ: từ `cc095c63` island PORTAL nút bật bảng ngày
+  lên `.header.d-flex` nên `.ntt-calendar-quick` vốn rỗng và cao 0 theo thiết kế; thêm nữa locator
+  `.header.d-flex button` bấm trúng nút khác của header. Fix: chờ `data-react-mounted=1`, tìm
+  `button[aria-label=<data-toggle của island>]`, rồi mới bấm. Bài học trùng với Ca-da-ri ê-kíp này gặp
+  cả tháng nay: **fixture lỗi thời so với commit refactor, không phải theme hỏng**. (module không tải được trên trang thật) hoặc mount mà state
   không cập nhật. Vòng `f39bfeb0a` tách đôi: chờ `data-react-mounted=1` trước (không có thì báo
   "KHÔNG mount" kèm tình hình importmap + số host), rồi mới chờ visible; diag in thêm `hostHtml`
   (90 ký tự đầu) và bảng `guards` từng điều kiện. Chưa có kết luận — chờ vòng đó.
