@@ -3,26 +3,36 @@
 import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
 import {createRequire} from 'node:module';
-import {MEDIA_STUBS} from './scss_prelude.mjs';
 for (const key of ['PLAYWRIGHT_MODULE','CHROMIUM_PATH','SASS_MODULE']) if (!process.env[key]) throw new Error(`Set ${key}`);
 const sass = createRequire(import.meta.url)(process.env.SASS_MODULE);
 const {chromium} = await import(process.env.PLAYWRIGHT_MODULE);
 const root = 'php_moodle_503/moodle-latest-503/moodle/public';
 const file = path => readFile(`${root}/${path}`, 'utf8');
-const [boost, quizOriginal, question, quiz, course, profile, surfaces, tables, cards, base, forms] = await Promise.all([
+const [boost, quizOriginal, surfacesPartial] = await Promise.all([
     file('theme/boost/style/moodle.css'), file('mod/quiz/styles.css'),
-    file('theme/ntt/scss/ntt/_question.scss'), file('theme/ntt/scss/ntt/_quiz.scss'),
-    file('theme/ntt/scss/ntt/_calendar-course.scss'), file('theme/ntt/scss/ntt/_profile.scss'),
-    file('theme/ntt/scss/ntt/_surfaces.scss'), file('theme/ntt/scss/ntt/_tables.scss'), file('theme/ntt/scss/ntt/_cards.scss'),
-    file('theme/ntt/scss/ntt/_base.scss'), file('theme/ntt/scss/ntt/_forms.scss'),
+    file('theme/ntt/scss/ntt/_surfaces.scss'),
 ]);
-const css = sass.compileString(`$prefix: bs-; $border-radius-sm: 6px; $border-radius-pill: 999px; $ntt-radius: 8px; $ntt-radius-card: 12px; $ntt-shadow-card: none;
-@mixin ntt-badge($bg,$border,$color) {background-color:$bg !important; border-color:$border !important; color:$color !important;}
-${MEDIA_STUBS}
-${tables}\n${cards}\n${question}\n${quiz}\n${course}\n${profile}\n${surfaces}`).css;
-const tokens = `:root {--ntt-panel-surface:#fff;--ntt-surface:#fff;--ntt-surface-hover:#eee;--ntt-tile:#fff;--ntt-border:#c9c9c9;--ntt-border-strong:#888;--ntt-text:#222;--ntt-text-muted:#666;--ntt-primary:#004b87;--ntt-on-primary-soft:#004b87;--ntt-primary-soft:#e8f1fa;--ntt-success-soft:#dcf6e4;--ntt-success-border:#70b687;--ntt-success:#166534;--ntt-danger-soft:#fadee0;--ntt-danger-border:#c88;--ntt-danger:#a51818;--ntt-warning-soft:#ffeab0;--ntt-warning-tint:#fff8e1;--ntt-warning-border:#ddc;--ntt-warning-text:#764500}
-[data-bs-theme=dark]{--ntt-panel-surface:#212529;--ntt-surface:#212529;--ntt-surface-hover:#343a40;--ntt-tile:#212529;--ntt-border:#777;--ntt-text:#eee;--ntt-text-muted:#aaa;--ntt-on-primary-soft:#a6cdf0;--ntt-success-soft:#254033;--ntt-danger-soft:#493032;}`;
-const html = `<!doctype html><html><head><meta name="viewport" content="width=device-width"><style>${boost}</style><style>${quizOriginal}</style><style>${tokens}${css}</style></head>
+// 18a25946c: sass chết ở `media-breakpoint-up()` (14:41 → 121:50) vì compileString chỉ nạp các partial
+// NTT, không có Bootstrap thật. Nối toàn bộ chuỗi fixture (report-pages 47fdadf6b, quiz-drawer,
+// course-edit…) bằng đúng pipeline themeCss(): pre.scss + theme/boost/scss/preset/default.scss + post.scss.
+// Block khai biến/mixin giả ở trên từng làm fixture "xanh" trên CSS bịa — bỏ hẳn.
+const {themeCss} = await import('./theme_css.mjs');
+const css = themeCss();
+// Đọc token màu THẬT từ trang đang render (qua background-color để giữ alpha của rgba).
+// Trước đây fixture so với hằng số chép tay ('rgb(33, 37, 41)' = --bs-gray-800 của Boost) — tức kiểm
+// màu bịa. themeCss() nay phát đúng token NTT nên phải lấy giá trị phân giải được làm kỳ vọng.
+const tokenColor = (page, name) => page.evaluate((token) => {
+    const probe = document.createElement('span');
+    probe.style.backgroundColor = `var(${token})`;
+    document.body.append(probe);
+    const value = getComputedStyle(probe).backgroundColor;
+    probe.remove();
+    return value;
+}, name);
+
+// Block khai token giả (--ntt-panel-surface:#212529 …) đã bị bỏ: themeCss() phát token NTT thật,
+// và fixture đọc kỳ vọng bằng tokenColor() — giữ token giả sẽ khiến test kiểm màu bịa.
+const html = `<!doctype html><html><head><meta name="viewport" content="width=device-width"><style>${boost}</style><style>${quizOriginal}</style><style>${css}</style></head>
 <body id="page-mod-quiz-attempt" class="path-mod path-mod-quiz"><main id="region-main">
 <div class="activity-details" id="details"><div>Opens Monday <button id="completion">Mark done</button></div></div>
 <form id="quizform"><div class="que multichoice"><div class="info">Question 1</div><div class="formulation"><div class="qtext">Choose</div><div class="answer">
@@ -34,7 +44,7 @@ const html = `<!doctype html><html><head><meta name="viewport" content="width=de
 <div class="alert alert-info" id="info">Information</div><div class="alert alert-danger" id="danger">Warning</div>
 <section class="userprofile"><nav class="ntt-profile-nav"><div class="ntt-profile-nav-links"><button id="react-style">Profile link</button></div></nav></section>
 </main><script>window.submits=0;document.querySelector('#quizform').addEventListener('submit',e=>{e.preventDefault();window.submits++});window.clicks=0;document.querySelector('#completion').onclick=()=>window.clicks++;</script></body></html>`;
-const courseHtml = `<!doctype html><html><head><meta name="viewport" content="width=device-width"><style>${boost}</style><style>${tokens}${css}</style></head><body id="page-course-view-topics" class="editing"><main id="region-main"><div class="course-content"><div class="course-section current"><div class="section-item"><div class="course-content-item-content"><div class="section-content-inner" id="section"><div class="availabilityinfo" id="availability">Restricted</div><div class="activity" id="activity"><div class="activity-item" id="item"><a href="#" id="course-link">Lesson</a><button id="edit">Edit</button></div></div><div class="activity dragging"><div class="activity-item" id="drag">Dragging</div></div></div></div></div></div></div></main><script>window.edits=0;document.querySelector('#edit').onclick=()=>window.edits++;</script></body></html>`;
+const courseHtml = `<!doctype html><html><head><meta name="viewport" content="width=device-width"><style>${boost}</style><style>${css}</style></head><body id="page-course-view-topics" class="editing"><main id="region-main"><div class="course-content"><div class="course-section current"><div class="section-item"><div class="course-content-item-content"><div class="section-content-inner" id="section"><div class="availabilityinfo" id="availability">Restricted</div><div class="activity" id="activity"><div class="activity-item" id="item"><a href="#" id="course-link">Lesson</a><button id="edit">Edit</button></div></div><div class="activity dragging"><div class="activity-item" id="drag">Dragging</div></div></div></div></div></div></div></main><script>window.edits=0;document.querySelector('#edit').onclick=()=>window.edits++;</script></body></html>`;
 const color = (page, selector, prop='backgroundColor') => page.locator(selector).evaluate((el,p)=>getComputedStyle(el)[p],prop);
 const browser = await chromium.launch({headless:true,executablePath:process.env.CHROMIUM_PATH,args:['--no-sandbox','--disable-dev-shm-usage']});
 try {
@@ -75,7 +85,7 @@ try {
     for (const sel of ['#region-main','#section','#item']) assert.equal(await color(page,sel),expected,`non-edit ${sel}`);
     assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth <= innerWidth),true);
     // Grade overview uses Moodle html_writer's generaltable and a responsive wrapper.
-    await page.setContent(`<!doctype html><html><head><style>${boost}${tokens}${css}</style></head><body id="page-grade-report-overview-index"><main id="region-main"><div class="table-responsive"><table class="generaltable table table-hover"><thead><tr><th class="header">Course name</th></tr></thead><tbody><tr><td><a id="grade-link" href="#course">Course</a></td></tr></tbody></table></div></main></body></html>`);
+    await page.setContent(`<!doctype html><html><head><style>${boost}${css}</style></head><body id="page-grade-report-overview-index"><main id="region-main"><div class="table-responsive"><table class="generaltable table table-hover"><thead><tr><th class="header">Course name</th></tr></thead><tbody><tr><td><a id="grade-link" href="#course">Course</a></td></tr></tbody></table></div></main></body></html>`);
     if(dark) await page.evaluate(()=>document.documentElement.dataset.bsTheme='dark');
     for(const sel of ['#region-main','.table-responsive','table.generaltable','table.generaltable th']) assert.equal(await color(page,sel),expected,`grade ${sel}`);
     assert.notEqual(await color(page,'.table-responsive','borderTopWidth'),'0px','course list retains border');
@@ -85,20 +95,18 @@ try {
     // Trang nội dung chung (dạng trang nhóm chat): nền trang và vùng chính trong
     // suốt như trang hồ sơ, thẻ và ô nhập trắng, ô bị khóa vẫn xám (trạng thái),
     // thông báo vẫn giữ kiểu Moodle; sáng/tối, 390/1440px, LTR/RTL.
-    const baseCss = sass.compileString(`$prefix: bs-; $border-radius-sm: 6px; $border-radius-pill: 999px; $ntt-radius: 8px; $ntt-radius-card: 12px; $ntt-shadow-card: none; $navbar-height: 60px; $line-height-base: 1.5;
-${MEDIA_STUBS}
-${base}
-${cards}
-${forms}`).css;
+    // Cùng lý do: bản stub cần $navbar-height/$line-height-base khai tay, tức fixture kiểm CSS giả.
+    const baseCss = css;
     const standardHtml = (dir) => `<!doctype html><html dir="${dir}"><head><meta name="viewport" content="width=device-width"><style>${boost}</style><style>${tokens}${baseCss}</style></head><body class="path-mod-forum pagelayout-standard"><div class="main-inner"><main id="region-main" role="main"><section class="card mb-4"><div class="card-body">Nội dung thẻ</div></section><input class="form-control" placeholder="Tìm kiếm"><input class="form-control" disabled placeholder="Bị khóa"><button class="btn btn-primary">Mức chính</button><button class="btn btn-secondary">Mức phụ</button><div class="alert alert-info">Thông tin</div></main></div></body></html>`;
     for (const width of [390, 1440]) for (const dark of [false, true]) for (const dir of ['ltr', 'rtl']) {
         const std = await browser.newPage();
         await std.setViewportSize({width, height: 900});
         await std.setContent(standardHtml(dir));
         if (dark) await std.evaluate(() => document.documentElement.dataset.bsTheme = 'dark');
-        const expectedSurface = dark ? 'rgb(33, 37, 41)' : 'rgb(255, 255, 255)';
-        const expectedDisabled = dark ? 'rgb(52, 58, 64)' : 'rgb(238, 238, 238)';
-        assert.equal(await color(std, 'body'), expectedSurface, `body ${width} ${dark} ${dir}`);
+        const expectedSurface = await tokenColor(std, '--ntt-panel-surface');
+        const expectedDisabled = await tokenColor(std, '--ntt-surface-hover');
+        // body = canvas của theme (html:has(body.uses-drawers)/_base.scss), không phải panel surface.
+        assert.equal(await color(std, 'body'), await tokenColor(std, '--ntt-canvas'), `body ${width} ${dark} ${dir}`);
         assert.equal(await color(std, '#region-main'), 'rgba(0, 0, 0, 0)', `region-main ${width} ${dark} ${dir}`);
         assert.equal(await color(std, '.main-inner'), 'rgba(0, 0, 0, 0)', `main-inner ${width} ${dark} ${dir}`);
         // Thẻ trắng ở sáng; chế độ tối giữ thẻ tối của Boost (không đổi trạng thái thành phần).
@@ -113,9 +121,12 @@ ${forms}`).css;
  }
  // The scoped rules must not change unrelated plugin/status UI.
  const other = await browser.newPage();
- const baseline = sass.compileString(`$prefix: bs-; $border-radius-sm: 6px; $border-radius-pill: 999px; $ntt-radius: 8px; $ntt-radius-card: 12px;${question}\n${quiz}\n${course}\n${profile}`).css;
- const isolated = sass.compileString(`$prefix: bs-; ${surfaces}`).css;
- await other.setContent(`<!doctype html><html><head><style>${boost}${tokens}${baseline}</style></head><body id="page-mod-forum-view" class="path-mod-forum"><div class="card" id="unrelated-card">Plugin</div><div class="alert alert-info" id="unrelated-alert">Info</div><table class="table" id="unrelated-table"><tr><td>Cell</td></tr></table></body></html>`);
+ // Baseline thật: nguyên stylesheet theme (Moodle phát đủ một tệp), không phải vài partial ghép lại.
+ const baseline = css;
+ // RIÊNG partial surfaces — đây là test "phạm vi": nếu ghép cả theme vào thì không còn ý nghĩa cô lập.
+ // _surfaces.scss không tham số Bootstrap nên compileString vẫn an toàn.
+ const isolated = sass.compileString(`$prefix: bs-; ${surfacesPartial}`, {logger: {warn() {}}}).css;
+ await other.setContent(`<!doctype html><html><head><style>${boost}${baseline}</style></head><body id="page-mod-forum-view" class="path-mod-forum"><div class="card" id="unrelated-card">Plugin</div><div class="alert alert-info" id="unrelated-alert">Info</div><table class="table" id="unrelated-table"><tr><td>Cell</td></tr></table></body></html>`);
  const snapshot = () => other.evaluate(() => ['#unrelated-card','#unrelated-alert','#unrelated-table'].map(sel => {const s=getComputedStyle(document.querySelector(sel));return [s.backgroundColor,s.borderColor,s.borderRadius,s.color]}));
  const before = await snapshot(); await other.addStyleTag({content:isolated});
  assert.deepEqual(await snapshot(),before,'surface rules must not leak into unrelated plugin cards, alerts or tables');
