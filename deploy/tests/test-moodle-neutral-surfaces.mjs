@@ -56,8 +56,23 @@ try {
     assert.notEqual(await color(page,'#sticky'), expected, 'sticky report cell remains opaque');
     assert.notEqual(await color(page,'#info'), expected, 'information alert keeps Moodle styling');
     for(const sel of ['#details','.que .info','.que .formulation','#graded']) assert.notEqual(await color(page,sel,'borderTopColor'),'rgba(0, 0, 0, 0)',sel);
-    await page.locator('#option-a input').check(); await page.waitForTimeout(200); assert.equal(await color(page,'#option-a'),expected);
-    assert.notEqual(await color(page,'#option-a','boxShadow'),'none','selected answer has a border indicator');
+    await page.locator('#option-a input').check(); await page.waitForTimeout(200);
+    // d7dd5a9dd: fixture đòi `boxShadow !== 'none'` — chỉ đúng với bản CÓ "vạch trái".
+    // e09952d67 ("bỏ vạch trái đáp án quiz") thay bằng viền: .answer div.r0:has(checked) =
+    // border-color --ntt-primary, background vẫn transparent. Kiểm đúng hợp đồng hiện hành.
+    assert.equal(await color(page,'#option-a'),expected, 'đáp án đang chọn giữ nền trong suốt (thiết kế mới)');
+    assert.equal(await color(page,'#option-a','boxShadow'),'none', 'không còn vạch trái bằng box-shadow');
+    assert.equal(await color(page,'#option-a','borderTopColor'), await tokenColor(page,'--ntt-primary'),
+        'đáp án đang chọn phân biệt bằng viền --ntt-primary');
+    // Xem lại bài: nền ĐÚNG/SAI phải còn. Tôi từng suspected đây là bug (rule `.path-mod-quiz
+    // .que.multichoice .answer div.r0 {background: transparent}` đặc hiệu (0,5,1) > `.answer > div.correct`
+    // (0,4,1) của _question.scss) và đã thêm :not(.correct):not(.incorrect) — nhưng đo lại bằng
+    // themeCss() thì _surfaces.scss:95 đã có `.path-mod-quiz .que.multichoice .answer div.correct`
+    // nằm SAU (offset 1482172 > 1463467) cùng đặc hiệu => màu xem lại vẫn thắng. Bug không tồn tại,
+    // đã revert sửa theme; giữ nguyên assert vì nó chứng minh đúng hợp đồng.
+    assert.equal(await color(page,'#correct'), await tokenColor(page,'--ntt-success-soft'), 'đáp án đúng nền success-soft');
+    assert.equal(await color(page,'#incorrect'), await tokenColor(page,'--ntt-danger-soft'), 'đáp án sai nền danger-soft');
+    assert.equal(await color(page,'#correct','borderTopColor'), await tokenColor(page,'--ntt-success-border'), 'đúng có viền success-border');
     assert.notEqual(await color(page,'#correct'),expected); assert.notEqual(await color(page,'#incorrect'),expected);
     await page.locator('#correct').hover(); assert.notEqual(await color(page,'#correct'),expected,'correct feedback must survive hover');
     await page.locator('#q-correct').hover(); assert.notEqual(await color(page,'#q-correct'),expected,'navigation correctness must survive hover');

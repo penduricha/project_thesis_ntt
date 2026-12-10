@@ -79,6 +79,20 @@ chỉ ghi "đã sửa X".
 | 8 | `6095d4760` | `report-pages` chuyển sang `themeCss()` → đỏ ở `sticky header remains opaque`: `_grader.scss:18-32` **đã đổi** sang "tiêu đề trong suốt + viền dưới + chữ 600" |
 | 9 | `f6b09cb67` | `report-pages` đỏ ở `.mds-nav-pill.active` trong suốt (cùng họ pill); **moodle-smoke tìm ra bug thật**: nút Compact rows không đổi được `paddingTop` (14.4px) |
 | 10 | `a0858f113` | **`fix(theme_ntt)`**: thêm selector cột tên vào luật compact → smoke đi qua grader, tới `real-report-pages` |
+| 11 | `d7dd5a9dd` | `neutral-surfaces` + `course-edit` cũng chuyển sang `themeCss()`; **moodle-smoke còn đỏ ở `test_moodle_compose_http.py`** (chuỗi selector drawer cũ) |
+| 12 | `12e92b78a` | **`moodle-smoke` XANH** ✅ — job đỏ từ trước tới giờ, lần đầu PASS. `browser-fixtures` dừng ở `neutral-surfaces:60` (`boxShadow`) |
+| 13 | (commit này) | `neutral-surfaces`: assert theo hợp đồng viền, không phải box-shadow |
+
+### `moodle-smoke` đã XANH — và nguyên nhân cuối không phải React/CSS
+
+`test_moodle_compose_http.py` kiểm stylesheet Moodle TỰ BIÊN DỊCH qua HTTP
+(`/theme/styles.php?theme=ntt&rev=-1&type=all`) bằng chuỗi con nguyên văn
+`'#theme_boost-drawers-courseindex.drawer-left.show'`. Từ `cc095c63` luật nằm trong
+`$ntt-shell`/`$ntt-drawer-left-id` (`_layout-shell.scss:21,63,98`) nên selector compile thành
+`body.uses-drawers:has(#page.drawers) #page-wrapper #theme_boost-drawers-courseindex.drawer.drawer-left.show`
+— chuỗi con không còn. Đã đổi sang 4 chuỗi kiểm vẫn còn đúng và vẫn bảo vệ đúng thứ bài test muốn giữ
+(`#theme_boost-drawers-courseindex`, `.drawer.drawer-left.show`, `show-drawer-right`, `ntt-primary`),
+xác nhận cả 4 xuất hiện trong CSS compile bằng `themeCss()` trước khi push.
 
 ### Bug theme THẬT mà chuỗi fixture tìm ra (không phải lỗi test)
 
@@ -89,6 +103,24 @@ Luật `padding: .9rem 1rem` viết cho `.gradeparent #user-grades .userrow th.h
 `aria-pressed="true"` và class đã được gắn (`GraderDensity.tsx:45-47`). Đã sửa bằng cách thêm
 `.gradeparent.ntt-grade-compact #user-grades .userrow th.header` vào luật compact, và **xác nhận bằng
 chính pipeline biên dịch** (`themeCss()`: rule mới cùng đặc hiệu và nằm SAU rule cũ → thắng).
+
+### `neutral-surfaces`: "vạch trái" đã bị chính theme bỏ, và một bug tôi nghi sai
+
+Fixture đòi `#option-a` (đáp án đang chọn) phải có `boxShadow !== 'none'`. Đây là di tích của bản thiết
+kế dùng **vạch trái**; commit `e09952d67` ("bỏ vạch trái đáp án quiz") đổi sang phân biệt bằng **viền**:
+`.path-mod-quiz .que.multichoice .answer div.r0:has(input[type=radio]:checked) {border-color:
+var(--ntt-primary); background-color: transparent}` — và trong nguyên stylesheet compile được **không có
+bất kỳ rule box-shadow nào** cho đáp án (đếm được 0). Assert mới: `boxShadow === 'none'`,
+`background` trong suốt, `border-top-color == --ntt-primary` (đọc token từ trang, không chép tay).
+
+Cũng tại đây tôi **nghi một bug không có thật**: rule `.path-mod-quiz … div.r0 {background: transparent}`
+đặc hiệu (0,5,1) dường như đè `.que.multichoice .answer > div.correct` (0,4,1) của `_question.scss`, tức
+màu đúng/sai khi xem lại bài bị mất — tôi đã sửa theme bằng cách thêm `:not(.correct):not(.incorrect)`.
+Nhưng đo lại bằng `themeCss()`: `_surfaces.scss:95` đã có sẵn
+`.path-mod-quiz .que.multichoice .answer div.correct {background-color: var(--ntt-success-soft)}` ở
+cùng đặc hiệu và nằm **SAU** (offset 1482172 so với 1463467) → màu xem lại vẫn thắng. **Đã revert sửa
+theme.** Bài học: trước khi quy kết "bug theme" phải khảo sát TOÀN BỘ cascade (mọi partial, thứ tự sau
+khi compile), không chỉ partial mình đang đọc.
 
 ### Họ lỗi thứ ba: fixture giả DOM/stub CSS sai, rồi "thành công" trên cái sai
 
