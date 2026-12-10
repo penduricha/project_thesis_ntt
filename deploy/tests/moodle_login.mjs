@@ -25,7 +25,21 @@ export async function loginInto(page, url, {username = 'admin', password = 'Ci-o
         ]);
         await page.waitForFunction(() => !window.location.href.includes('/login/'), null,
             {timeout: 10000}).catch(() => {});
-        if (!onLoginPage()) return;
+        if (!onLoginPage()) {
+            // Moodle site mới cài có thể chặn bằng trang "register your site" (CI 6095d4760:
+            // /my/index.php -> /admin/registration/index.php?returnurl=/my/index.php). Đây là
+            // interstitial của môi trường, không phải lỗi theme/test; huỷ nó để về đúng URL cần tới.
+            for (let i = 0; i < 2 && page.url().includes('/admin/registration'); i++) {
+                const cancel = page.locator('[name=cancel], #id_cancel, a:has-text("Continue"), a:has-text("Cancel")').first();
+                const before = page.url();
+                await Promise.all([
+                    page.waitForFunction(u => !window.location.href.startsWith(u), before, {timeout: 15000}).catch(() => {}),
+                    cancel.click({timeout: 5000}).catch(() => {}),
+                ]);
+                if (page.url() === before) break;
+            }
+            if (!page.url().includes('/login/')) return;
+        }
         last = `lần ${attempt}: ${await formError()} | url=${page.url()}`;
     }
     throw new Error(`login failed for ${username} -> ${url} — ${last}`);
