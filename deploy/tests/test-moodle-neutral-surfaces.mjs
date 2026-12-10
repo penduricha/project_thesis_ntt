@@ -8,9 +8,9 @@ const sass = createRequire(import.meta.url)(process.env.SASS_MODULE);
 const {chromium} = await import(process.env.PLAYWRIGHT_MODULE);
 const root = 'php_moodle_503/moodle-latest-503/moodle/public';
 const file = path => readFile(`${root}/${path}`, 'utf8');
-const [boost, quizOriginal, surfacesPartial] = await Promise.all([
+const [boost, quizOriginal, surfacesPartial, mixinsPartial] = await Promise.all([
     file('theme/boost/style/moodle.css'), file('mod/quiz/styles.css'),
-    file('theme/ntt/scss/ntt/_surfaces.scss'),
+    file('theme/ntt/scss/ntt/_surfaces.scss'), file('theme/ntt/scss/ntt/_mixins.scss'),
 ]);
 // 18a25946c: sass chết ở `media-breakpoint-up()` (14:41 → 121:50) vì compileString chỉ nạp các partial
 // NTT, không có Bootstrap thật. Nối toàn bộ chuỗi fixture (report-pages 47fdadf6b, quiz-drawer,
@@ -150,7 +150,11 @@ try {
         } else {
             assert.equal(cardBg, 'rgb(255, 255, 255)', `thẻ sáng trắng (${width} ${dark} ${dir})`);
         }
-        assert.equal(await color(std, '.form-control:not(:disabled)'), expectedSurface, `form-control ${width} ${dark} ${dir}`);
+        // theme dùng var(--ntt-surface) cho ô nhập (.form-control,.form-select{background:var(--ntt-surface)})
+        // — trùng giá trị với panel-surface ở cả light lẫn dark nên kiểm nhầm token vẫn "xanh", nhưng
+        // assert mất nghĩa ngay khi designer tách hai token. Đọc đúng token CSS thật dùng.
+        assert.equal(await color(std, '.form-control:not(:disabled)'), await tokenColor(std, '--ntt-surface'),
+            `form-control ${width} ${dark} ${dir}`);
         // Ô nhập bị khóa là trạng thái, không phải trang trí: giữ nền xám của thiết kế.
         assert.equal(await color(std, '.form-control:disabled'), expectedDisabled, `disabled input ${width} ${dark} ${dir}`);
         assert.notEqual(await color(std, '.alert-info'), 'rgba(0, 0, 0, 0)', `alert ${width} ${dark} ${dir}`);
@@ -162,9 +166,13 @@ try {
  const other = await browser.newPage();
  // Baseline thật: nguyên stylesheet theme (Moodle phát đủ một tệp), không phải vài partial ghép lại.
  const baseline = css;
- // RIÊNG partial surfaces — đây là test "phạm vi": nếu ghép cả theme vào thì không còn ý nghĩa cô lập.
- // _surfaces.scss không tham số Bootstrap nên compileString vẫn an toàn.
- const isolated = sass.compileString(`$prefix: bs-; ${surfacesPartial}`, {logger: {warn() {}}}).css;
+ // RIÊNG partial surfaces — đây là test "phạm vi": nếu đổ cả theme vào thì không còn ý nghĩa cô lập.
+ // cc65144e5: tôi đoán "_surfaces.scss không cần tham số Bootstrap" và SAI — nó @include
+ // ntt-nav-pill-active() (dòng 44-48) nên bắt buộc phải nạp _mixins.scss + MEDIA_STUBS, đúng như
+ // header scss_prelude.mjs đã cảnh báo. Đã biên dịch kiểm tại sandbox: ra 5.738 ký tự CSS.
+ const isolated = sass.compileString(
+     `$prefix: bs-;\n${MEDIA_STUBS}\n${mixinsPartial}\n${surfacesPartial}`, {logger: {warn() {}}}).css;
+ if (!isolated.includes('.path-mod-quiz')) throw new Error('compile isolated không ra rule surfaces');
  await other.setContent(`<!doctype html><html><head><style>${boost}${baseline}</style></head><body id="page-mod-forum-view" class="path-mod-forum"><div class="card" id="unrelated-card">Plugin</div><div class="alert alert-info" id="unrelated-alert">Info</div><table class="table" id="unrelated-table"><tr><td>Cell</td></tr></table></body></html>`);
  const snapshot = () => other.evaluate(() => ['#unrelated-card','#unrelated-alert','#unrelated-table'].map(sel => {const s=getComputedStyle(document.querySelector(sel));return [s.backgroundColor,s.borderColor,s.borderRadius,s.color]}));
  const before = await snapshot(); await other.addStyleTag({content:isolated});
