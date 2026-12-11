@@ -222,3 +222,169 @@
     border-radius: $ntt-radius;
     box-shadow: $ntt-shadow-pop;
 }
+
+// Phản hồi khi chuyển trang (React: theme_ntt/NavLoading). Chỉ hiển thị, không đổi cách máy chủ xử lý.
+// - .ntt-nav-shield: lớp trong suốt phủ cả trang để khoá thao tác (tránh bấm đôi) trong lúc trang kế tiếp đang tải.
+// - .ntt-nav-progress: thanh tiến trình mảnh ngay dưới thanh điều hướng (nền xanh đậm của navbar sẽ nuốt màu chủ đạo nếu đặt trên cùng), hiện ngay khi bấm.
+// - .ntt-skeleton: khung xương + vòng xoay phủ vùng nội dung chính, chỉ hiện khi trang tải chậm (> 0,3 giây).
+.ntt-nav-shield {
+    cursor: progress;
+    inset: 0;
+    position: fixed;
+    z-index: 1080;
+}
+
+.ntt-nav-progress {
+    height: 3px;
+    inset: calc(#{$navbar-height} + 2px) 0 auto;
+    overflow: hidden;
+    pointer-events: none;
+    position: fixed;
+    z-index: 1085;
+
+    &::after {
+        animation: ntt-nav-progress 1.2s ease-in-out infinite;
+        background-color: var(--ntt-on-primary-soft);
+        content: "";
+        inset-block: 0;
+        inset-inline-start: 0;
+        position: absolute;
+        width: 35%;
+
+        @media (prefers-reduced-motion: reduce) {
+            animation: none;
+            width: 100%;
+        }
+    }
+}
+
+@keyframes ntt-nav-progress {
+    from {
+        transform: translateX(-100%);
+    }
+
+    to {
+        transform: translateX(300%);
+    }
+}
+
+.ntt-nav-busy {
+    position: relative;
+}
+
+.ntt-skeleton {
+    animation: ntt-skeleton-in .15s ease-out;
+    background-color: var(--ntt-surface);
+    inset: 0;
+    min-height: 22rem;
+    padding-inline: 1rem;
+    position: absolute;
+    z-index: 5;
+
+    @media (prefers-reduced-motion: reduce) {
+        animation: none;
+    }
+}
+
+@keyframes ntt-skeleton-in {
+    from {
+        opacity: 0;
+    }
+
+    to {
+        opacity: 1;
+    }
+}
+
+.ntt-skeleton__sticky {
+    display: flex;
+    flex-direction: column;
+    gap: .85rem;
+    inset-block-start: calc(#{$navbar-height} + 1rem);
+    padding-block-end: 1rem;
+    position: sticky;
+}
+
+.ntt-skeleton__status {
+    align-items: center;
+    color: var(--ntt-text-muted);
+    display: flex;
+    font-size: .9375rem;
+    font-weight: 600;
+    gap: .6rem;
+}
+
+.ntt-skeleton__spinner {
+    animation: ntt-skeleton-spin .8s linear infinite;
+    border: 3px solid var(--ntt-primary-soft);
+    border-block-start-color: var(--ntt-on-primary-soft);
+    border-radius: 50%;
+    flex: none;
+    height: 1.5rem;
+    width: 1.5rem;
+
+    @media (prefers-reduced-motion: reduce) {
+        animation-duration: 2s;
+    }
+}
+
+@keyframes ntt-skeleton-spin {
+    to {
+        transform: rotate(360deg);
+    }
+}
+
+.ntt-skeleton__line {
+    background-color: var(--ntt-border);
+    border-radius: .375rem;
+    display: block;
+    height: .9rem;
+    overflow: hidden;
+    position: relative;
+    width: 100%;
+
+    &::after {
+        animation: ntt-skeleton-shimmer 1.4s ease-in-out infinite;
+        background-image: linear-gradient(90deg, transparent, color-mix(in srgb, var(--ntt-surface) 65%, transparent), transparent);
+        content: "";
+        inset: 0;
+        position: absolute;
+        transform: translateX(-100%);
+
+        @media (prefers-reduced-motion: reduce) {
+            animation: none;
+            display: none;
+        }
+    }
+}
+
+.ntt-skeleton__line--title {
+    height: 1.6rem;
+    width: 38%;
+}
+
+.ntt-skeleton__line--short {
+    width: 55%;
+}
+
+.ntt-skeleton__grid {
+    display: grid;
+    gap: 1rem;
+    grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr));
+}
+
+.ntt-skeleton__card {
+    background-color: var(--ntt-surface);
+    border: 1px solid var(--ntt-border);
+    border-radius: $ntt-radius-card;
+    display: flex;
+    flex-direction: column;
+    gap: .7rem;
+    padding: 1.1rem;
+}
+
+@keyframes ntt-skeleton-shimmer {
+    to {
+        transform: translateX(100%);
+    }
+}
