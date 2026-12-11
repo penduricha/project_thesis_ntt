@@ -80,12 +80,6 @@ public class SecurityConfig {
                                 "/mobile/admin/auth/logout",
                                 "/mobile/admin/auth/login/auto/access-token",
                                 "/mobile/admin/auth/login/auto/refresh-token").permitAll()
-                        // Giữ GET để tương thích ngược với client cũ; client mới ưu tiên POST (nhất là refresh xoay token).
-                        .requestMatchers(HttpMethod.GET,
-                                "/web/admin/auth/login/auto/access-token",
-                                "/web/admin/auth/login/auto/refresh-token",
-                                "/mobile/admin/auth/login/auto/access-token",
-                                "/mobile/admin/auth/login/auto/refresh-token").permitAll()
                         // Health/liveness/readiness nội bộ (show-details: never; NGINX chặn /api/actuator ở biên).
                         .requestMatchers(HttpMethod.GET,
                                 "/actuator/health",
@@ -115,6 +109,7 @@ public class SecurityConfig {
                 }))
                 .addFilterBefore(new JwtAuthenticationFilter(tokenProvider, adminTokenService, adminRepository),
                         UsernamePasswordAuthenticationFilter.class)
+                .addFilterBefore(new AuthRequestBodyLimitFilter(), JwtAuthenticationFilter.class)
                 .addFilterAfter(new QbankRequestLimitFilter(authenticationRateLimiter), JwtAuthenticationFilter.class);
 
         return http.build();

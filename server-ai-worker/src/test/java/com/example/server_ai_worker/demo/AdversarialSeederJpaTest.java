@@ -11,7 +11,13 @@ import org.springframework.context.annotation.Import;
 import com.fasterxml.jackson.databind.ObjectMapper;
 
 /** Disposable H2 verifies real JPA persistence/idempotence; not MariaDB or an LLM run. */
-@DataJpaTest(properties = {"spring.jpa.hibernate.ddl-auto=create-drop"})
+@DataJpaTest(properties = {
+        "spring.jpa.hibernate.ddl-auto=create-drop",
+        "spring.datasource.url=jdbc:h2:mem:adversarial;DB_CLOSE_DELAY=-1",
+        "spring.datasource.driver-class-name=org.h2.Driver",
+        "spring.datasource.username=sa",
+        "spring.datasource.password="
+})
 @Import({DemoQuestionSeeder.class, AdversarialSeederJpaTest.JsonConfig.class})
 class AdversarialSeederJpaTest {
     @TestConfiguration

@@ -1,11 +1,13 @@
 // src/QuizPager.tsx
 import { useEffect, useState } from "react";
+import { createPortal } from "react-dom";
 
 // src/quizPagerEngine.ts
 var W = window;
 var FORM_ID = "responseform";
 var BODY_ID = "page-mod-quiz-attempt";
 var NAV_BUTTONS = /* @__PURE__ */ new Set(["mod_quiz-next-nav", "mod_quiz-prev-nav"]);
+var SLOW_AFTER = 700;
 var HEAVY_CONTENT = '[contenteditable="true"], .tox, .editor_atto, .filemanager, .filepicker';
 var KNOWN_YUI = /* @__PURE__ */ new Set(["moodle-mod_quiz-autosave", "core_question_flags", "mod_quiz"]);
 var RERUN_AMD = /^(?:(?:qtype_|qbehaviour_)[a-z0-9_]+|core_question)\/[\w-]+$/;
@@ -102,6 +104,7 @@ var createPager = (hooks) => {
   }
   let busy = false;
   let disposed = false;
+  let leaving = false;
   const navBlock = () => document.querySelector("#mod_quiz_navblock .qn_buttons");
   const autosave = () => W.M?.mod_quiz?.autosave;
   const pauseAutosave = () => {
@@ -149,6 +152,7 @@ var createPager = (hooks) => {
     form.dataset.formSubmitted = "true";
   };
   const hardNavigate = (href) => {
+    leaving = true;
     markSubmitted();
     window.location.assign(href);
   };
@@ -219,6 +223,18 @@ var createPager = (hooks) => {
     hooks.announce(doc.title);
   };
   const go = async (submitter, page, push) => {
+    leaving = false;
+    const timer = window.setTimeout(() => hooks.slow(true), SLOW_AFTER);
+    try {
+      await change(submitter, page, push);
+    } finally {
+      window.clearTimeout(timer);
+      if (!leaving) {
+        hooks.slow(false);
+      }
+    }
+  };
+  const change = async (submitter, page, push) => {
     busy = true;
     form.setAttribute("aria-busy", "true");
     pauseAutosave();
@@ -306,7 +322,7 @@ var createPager = (hooks) => {
 };
 
 // src/QuizPager.tsx
-import { jsxDEV } from "react/jsx-dev-runtime";
+import { Fragment, jsxDEV } from "react/jsx-dev-runtime";
 var setConnectionError = (visible) => {
   const box = document.getElementById("connection-error");
   if (box) {
@@ -316,17 +332,29 @@ var setConnectionError = (visible) => {
 function QuizPager() {
   const [announcement, setAnnouncement] = useState("");
   const [failed, setFailed] = useState(false);
+  const [slow, setSlow] = useState(false);
   useEffect(() => {
-    const dispose = createPager({ announce: setAnnouncement, fail: setFailed });
+    const dispose = createPager({ announce: setAnnouncement, fail: setFailed, slow: setSlow });
     return () => dispose?.();
   }, []);
   useEffect(() => {
     setConnectionError(failed);
     return () => setConnectionError(false);
   }, [failed]);
-  return /* @__PURE__ */ jsxDEV("div", { className: "visually-hidden", role: "status", "aria-live": "polite", "aria-atomic": "true", children: announcement }, void 0, false, {
+  return /* @__PURE__ */ jsxDEV(Fragment, { children: [
+    /* @__PURE__ */ jsxDEV("div", { className: "visually-hidden", role: "status", "aria-live": "polite", "aria-atomic": "true", children: announcement }, void 0, false, {
+      fileName: "src/QuizPager.tsx",
+      lineNumber: 50,
+      columnNumber: 13
+    }, this),
+    slow && createPortal(/* @__PURE__ */ jsxDEV("div", { className: "ntt-nav-progress", "aria-hidden": "true" }, void 0, false, {
+      fileName: "src/QuizPager.tsx",
+      lineNumber: 53,
+      columnNumber: 35
+    }, this), document.body)
+  ] }, void 0, true, {
     fileName: "src/QuizPager.tsx",
-    lineNumber: 46,
+    lineNumber: 49,
     columnNumber: 9
   }, this);
 }
@@ -347,7 +375,8 @@ export {
  *  3. when the redirect lands on attempt.php of the same attempt it replaces only what differs between two pages
  *     (the children of #responseform and the question buttons of the navigation block), re-runs the question JS of the
  *     new page, and pushes the new URL.
- * Nothing is shown while the request runs; the old page stays as it is until the new one is ready.
+ * Nothing is shown while the request runs; the old page stays as it is until the new one is ready. Only when the server
+ * needs more than 0.7 s a thin progress bar appears at the top (hooks.slow): no skeleton, nothing greyed or disabled.
  *
  * Whenever something is not understood the engine does the ordinary thing instead, so the student never loses answers:
  *  - the page being left or the page received uses an editor, file manager, drag and drop or any JS this engine does not
@@ -370,8 +399,9 @@ export {
  * Lifecycle (React owns when this runs, quizPagerEngine.ts owns what it does):
  *  - mount:   the engine attaches to #responseform (only on mod/quiz/attempt.php, only when the page uses nothing
  *             the engine cannot restart), nothing is rendered for sighted users;
- *  - update:  every page change is announced to screen readers through the live region below, and a failed request
- *             switches Moodle's own "connection error" message on (the answers stay in the form);
+ *  - update:  every page change is announced to screen readers through the live region below, a failed request
+ *             switches Moodle's own "connection error" message on (the answers stay in the form), and a server that
+ *             needs more than 0.7 s shows a thin progress bar at the top (nothing else: no skeleton, nothing disabled);
  *  - unmount: listeners are removed and the message is hidden again.
  *
  * Without this script quiz pages change the usual way (full reload).

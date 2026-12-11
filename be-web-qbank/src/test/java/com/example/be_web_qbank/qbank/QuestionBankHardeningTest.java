@@ -24,8 +24,7 @@ import org.springframework.security.core.Authentication;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionSynchronization;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestMethod;
+import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 import org.springframework.web.client.RestClient;
 
@@ -129,11 +128,11 @@ class QuestionBankHardeningTest {
     }
 
     @Test
-    void autoLoginAndRefreshAcceptPostAlongsideLegacyGet() throws Exception {
-        assertSupportsPostAndGet(AdminControllerMgmtWeb.class.getMethod("loginAdminAutoBySendAccessToken", String.class));
-        assertSupportsPostAndGet(AdminControllerMgmtWeb.class.getMethod("loginAdminAutoBySendRefreshToken", String.class));
-        assertSupportsPostAndGet(AdminControllerMgmtMobile.class.getMethod("loginAdminMobileAutoBySendAccessToken", String.class));
-        assertSupportsPostAndGet(AdminControllerMgmtMobile.class.getMethod("loginAdminMobileAutoBySendRefreshToken", String.class));
+    void autoLoginAndRefreshArePostOnly() throws Exception {
+        assertPostOnly(AdminControllerMgmtWeb.class.getMethod("loginAdminAutoBySendAccessToken", String.class));
+        assertPostOnly(AdminControllerMgmtWeb.class.getMethod("loginAdminAutoBySendRefreshToken", String.class));
+        assertPostOnly(AdminControllerMgmtMobile.class.getMethod("loginAdminMobileAutoBySendAccessToken", String.class));
+        assertPostOnly(AdminControllerMgmtMobile.class.getMethod("loginAdminMobileAutoBySendRefreshToken", String.class));
     }
 
     private static void assertReadOnly(Method method) {
@@ -142,11 +141,7 @@ class QuestionBankHardeningTest {
         assertTrue(tx.readOnly(), method.getName() + " should be readOnly = true");
     }
 
-    private static void assertSupportsPostAndGet(Method method) {
-        RequestMapping mapping = method.getAnnotation(RequestMapping.class);
-        assertNotNull(mapping, method.getName() + " should use @RequestMapping");
-        List<RequestMethod> methods = Arrays.asList(mapping.method());
-        assertTrue(methods.contains(RequestMethod.POST), method.getName() + " must accept POST");
-        assertTrue(methods.contains(RequestMethod.GET), method.getName() + " must keep legacy GET");
+    private static void assertPostOnly(Method method) {
+        assertNotNull(method.getAnnotation(PostMapping.class), method.getName() + " must accept POST only");
     }
 }

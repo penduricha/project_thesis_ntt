@@ -36,13 +36,13 @@ export function createTransactionalAuthTransport(client = axios.create({
       }
     },
     async validate(accessToken) {
-      const response = await client.get('/admin/auth/login/auto/access-token', {
+      const response = await client.post('/admin/auth/login/auto/access-token', null, {
         headers: { Authorization: `Bearer ${accessToken}` },
       })
       return response.status === 200 && response.data?.success === true
     },
     async refresh(refreshToken) {
-      const response = await client.get('/admin/auth/login/auto/refresh-token', {
+      const response = await client.post('/admin/auth/login/auto/refresh-token', null, {
         headers: { Authorization: `Bearer ${refreshToken}` },
       })
       const data = response.data?.data

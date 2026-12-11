@@ -45,6 +45,9 @@ public class SubjectAssignmentService {
         if (lecturer.getRole() != Role.LECTURER) {
             throw QBankException.badRequest("NOT_LECTURER", "Tài khoản không phải giảng viên.");
         }
+        if (!lecturer.isLoginAllowed()) {
+            throw QBankException.badRequest("LECTURER_INACTIVE", "Chỉ tài khoản ACTIVE mới được gán môn học.");
+        }
         if (!subjects.existsById(subjectId)) {
             throw QBankException.notFound("SUBJECT_NOT_FOUND", "Không tìm thấy môn học.");
         }
@@ -76,7 +79,7 @@ public class SubjectAssignmentService {
         Integer count = jdbc.queryForObject(
                 "SELECT COUNT(*) FROM ntt_subject_lecturers sl JOIN ntt_admins a ON a.admin_id = sl.admin_id "
                         + "WHERE sl.admin_id = ? AND sl.subject_id = ? AND a.role = 'LECTURER' "
-                        + "AND (a.account_status IS NULL OR a.account_status NOT IN ('LOCKED','DISABLED'))",
+                        + "AND a.account_status = 'ACTIVE'",
                 Integer.class, lecturerId, subjectId);
         return count != null && count > 0;
     }

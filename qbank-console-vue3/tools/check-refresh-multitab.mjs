@@ -30,7 +30,7 @@ function setup() {
   const calls = []
   const flights = modules.map(({ TokenLogin, AdminService, silentRefresher }, i) => {
     const token = new TokenLogin(oldAccess, 'test-refresh-old')
-    const service = new AdminService({ getAPIClientWithHeadersToken: value => ({ get: () => {
+    const service = new AdminService({ getAPIClientWithHeadersToken: value => ({ post: () => {
       calls.push(value); return replies[i].promise
     } }) }, { removeAdminIdFromLocalStorage() {} })
     silentRefresher.init({ tokenLogin: token, adminService: service })

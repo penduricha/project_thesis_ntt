@@ -184,7 +184,7 @@ class SecureStorageEnrollmentAuth implements EnrollmentAuth {
         ),
       );
       dio.interceptors.add(ServerConnection.interceptor());
-      final res = await dio.get<Map<String, dynamic>>(
+      final res = await dio.post<Map<String, dynamic>>(
         _refreshPath,
         options: Options(headers: {'Authorization': 'Bearer ${session.refreshToken}'}),
       );

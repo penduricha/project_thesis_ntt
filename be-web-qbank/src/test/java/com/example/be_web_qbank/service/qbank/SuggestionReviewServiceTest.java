@@ -1,6 +1,7 @@
 package com.example.be_web_qbank.service.qbank;
 
 import com.example.be_web_qbank.dto.qbank.SuggestionDecisionRequest;
+import com.example.be_web_qbank.enums.AccountStatus;
 import com.example.be_web_qbank.enums.Role;
 import com.example.be_web_qbank.enums.ai.SuggestionDecisionD;
 import com.example.be_web_qbank.exception.qbank.QBankException;
@@ -45,7 +46,7 @@ class SuggestionReviewServiceTest {
         QuestionRepository questions = mock(QuestionRepository.class);
         AdminRepository admins = mock(AdminRepository.class);
         AiTask task = new AiTask(); task.setCreatedBy(1L); task.setQuestionId(10L);
-        Admin admin = new Admin(); admin.setRole(Role.LECTURER);
+        Admin admin = new Admin(); admin.setRole(Role.LECTURER); admin.setAccountStatus(AccountStatus.ACTIVE);
         when(suggestions.findTaskIdBySuggestionId(3L)).thenReturn(Optional.of("task"));
         when(tasks.findById("task")).thenReturn(Optional.of(task));
         when(admins.findAdminByAdminId(2L)).thenReturn(admin);
@@ -67,7 +68,7 @@ class SuggestionReviewServiceTest {
         QuestionRevisionRepository revisions = mock(QuestionRevisionRepository.class);
         AdminRepository admins = mock(AdminRepository.class);
         AiTask task = new AiTask(); task.setCreatedBy(1L); task.setQuestionId(10L); task.setQuestionRevisionId(11L);
-        Admin admin = new Admin(); admin.setRole(Role.LECTURER);
+        Admin admin = new Admin(); admin.setRole(Role.LECTURER); admin.setAccountStatus(AccountStatus.ACTIVE);
         Question question = new Question(); question.setQuestionId(10L);
         AiSuggestion suggestion = new AiSuggestion(); suggestion.setTaskId("task");
         QuestionRevision old = new QuestionRevision(); old.setQuestionId(10L); old.setRevNo(1);

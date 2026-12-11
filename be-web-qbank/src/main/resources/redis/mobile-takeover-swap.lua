@@ -13,7 +13,7 @@ end
 if not admin or not admin:match('^[1-9][0-9]*$') or #admin > 19
    or not uuid(old) or not uuid(new) or old == new
    or not proof or #proof ~= 64 or not proof:match('^[0-9a-f]+$')
-   or not ttl or ttl ~= math.floor(ttl) or ttl < 1 or ttl > 2592000 then return -1 end
+   or not ttl or ttl ~= math.floor(ttl) or ttl < 1 or ttl > 604800 then return -1 end
 local tag = '{' .. admin .. '}'
 local challengePrefix = 'auth:takeover:' .. tag .. ':'
 if KEYS[1]:sub(1, #challengePrefix) ~= challengePrefix or #KEYS[1] ~= #challengePrefix + 64

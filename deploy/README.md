@@ -1,31 +1,31 @@
-> **Cảnh báo (cập nhật hardening mạng):** Compose mặc định chỉ dùng cho dev, không phải cấu hình production. DB/Redis/AI worker không còn publish port; NGINX HTTP mặc định chỉ bind loopback và Redis bắt buộc mật khẩu. Debug cục bộ cần overlay riêng. Tài khoản DB root mặc định vẫn là fallback tương thích, không dùng production. Xem [NETWORK-SECURITY.md](NETWORK-SECURITY.md) trước khi làm theo các hướng dẫn/cổng bên dưới; các đoạn cũ trong file này có thể chưa phản ánh thay đổi.
+> **Cảnh báo bảo mật:** Compose ở đây chỉ dành cho development. NGINX HTTP nằm trong profile `dev-http`, bind cố định vào loopback; profile không hoạt động nếu không được bật rõ ràng. `deploy/up.sh` chỉ nhận `DEPLOYMENT_MODE=development` và từ chối production. Không có cấu hình TLS production trong base Compose. DB/Redis/worker không publish port; AI worker không có egress mặc định. Ứng dụng không dùng MariaDB root. Xem [NETWORK-SECURITY.md](NETWORK-SECURITY.md) trước khi triển khai; không coi stack này là production-ready.
 
 > **Compose Moodle:** NGINX mount chỉ `public/` read-only; PHP-FPM và cron mount
 > `deploy/moodle/config.docker.php` thay cho `config.php` trong container và dùng
 > cùng biến môi trường. Cấu hình chạy tay trên host không bị thay đổi. Đây là
-> cấu hình dev, cần kiểm thử Docker thực tế trước sử dụng; WebSocket/Redis của
-> plugin Moodle chưa được bật trong Compose. Các phần cũ bên dưới có thể lỗi thời.
+> cấu hình development-only, cần kiểm thử Docker thực tế trước khi sử dụng;
+> WebSocket/Redis của plugin Moodle chưa được bật trong Compose. Tham chiếu
+> `NETWORK-SECURITY.md` để biết giới hạn hiện tại và các kiểm tra còn thiếu.
 
 # Triển khai — NGINX + Docker Compose
 
-Hạ tầng cho đồ án tốt nghiệp: **mọi thứ đi qua NGINX**, mỗi giao diện một cổng
-host riêng (5176 / 8085 / 8001). Bên trong vẫn là một tầng proxy duy nhất.
+Hạ tầng **development-only** cho đồ án: khi chọn `dev-http`, NGINX phục vụ ba giao diện qua các port host 5176 / 8085 / 8001, bind loopback. Không có cấu hình TLS production đầy đủ trong repository; không public trực tiếp stack này.
 
 ---
 
 ## Vì sao NGINX nằm ở `deploy/` chứ không trong project con
 
-NGINX phục vụ **đồng thời 4 project**:
+NGINX ở deployment layer để phục vụ các giao diện trình duyệt và proxy API tới backend; AI worker không được expose qua NGINX.
 
 | Project | Vai trò | Cổng **host** | Cổng nội bộ |
 |---|---|---|---|
-| `qbank-console-vue3` | Console quản trị chính (Vue 3) | **5176** | tĩnh |
-| `fe_web_admin` | Giao diện quản trị cũ (Vue 3) | **8085** | tĩnh |
-| `be-web-qbank` | Backend Spring Boot 3 (JDK 21) | *(qua NGINX 8085)* | 8080 |
-| `be-server-ai` | Worker AI tích hợp (Spring Boot, JDK 17; tách khỏi demo `server-ai-worker`) | *(nội bộ, không publish)* | 8082 |
-| `php_moodle_503` | Moodle 5.3 (PHP 8.3) | **8001** | 9000 (FastCGI) |
-| MariaDB | CSDL dùng chung | **3308** | 3306 |
-| Redis | Cache / khoá 2FA / hàng đợi | **6381** | 6379 |
+| `qbank-console-vue3` | Console quản trị chính (Vue 3) | **5176 (loopback dev only)** | tĩnh |
+| `fe_web_admin` | Giao diện quản trị cũ (Vue 3) | **8085 (loopback dev only)** | tĩnh |
+| `be-web-qbank` | Backend Spring Boot 3 (JDK 21) | qua NGINX dev | 8080 |
+| `be-server-ai` | Worker AI tích hợp (Spring Boot, JDK 17; tách khỏi demo `server-ai-worker`) | không publish | 8082 |
+| `php_moodle_503` | Moodle 5.3 (PHP 8.3) | **8001** (loopback HTTP dev) | 9000 (FastCGI) |
+| MariaDB | DB backend / AI / Moodle, qua credentials riêng | không publish | 3306 |
+| Redis | Hai Redis riêng: backend auth/session và AI worker | không publish | 6379 |
 
 ## Bảng cổng
 
@@ -35,12 +35,7 @@ NGINX phục vụ **đồng thời 4 project**:
 | `http://admin.local:8085` | fe_web_admin + API |
 | `http://moodle.local:8001` | Moodle |
 
-**Kết nối CSDL/Redis từ máy host** (dùng DBeaver, HeidiSQL, RedisInsight…):
-
-| Dịch vụ | Host : Port | User | Mật khẩu |
-|---|---|---|---|
-| MariaDB | `127.0.0.1:3308` | `root` | `MARIADB_PASSWORD` |
-| Redis | `127.0.0.1:6381` | — | `REDIS_PASSWORD` |
+**CSDL/Redis không được publish ra host** trong base Compose. Việc debug trực tiếp chỉ nên làm trên máy cá nhân đáng tin cậy, bằng `docker-compose.debug.yml`; overlay này bind port vào loopback và tuyệt đối không dùng production.
 
 **Cổng phải có trong URL.** Tên miền giả `*.local` đều trỏ về `127.0.0.1`, mà
 trình duyệt gọi cổng 80 — nên phải chỉ định cổng rõ ràng. Đã có trang 404 hướng
@@ -55,11 +50,10 @@ FastCGI. Container `moodle_php` vẫn nghe FastCGI trên 9000 nội bộ (không
 Nếu publish thẳng FastCGI ra ngoài thì trình duyệt không hiểu gì: nó gửi HTTP
 vào một cổng chờ gói tin nhị phân. Xem mục "Vì sao cần biết Moodle dùng FastCGI".
 
-**Vì sao Moodle dùng 8001 chứ không 9000:** 9000 là cổng mặc định của PHP-FPM.
-Nếu ai đó cài `php8.3-fpm` trên máy host, cổng 9000 của host bị chiếm và Docker
-báo `port is already allocated`. 8001 tránh hẳn rủi ro đó — và cũng tránh nhầm
-lẫn khi đọc log vì hai số `9000` khác nghĩa nhau (một là HTTP của NGINX, một là
-FastCGI nội bộ).
+**Vì sao Moodle dùng host port 8001:** NGINX nhận HTTP trên port 80 bên trong
+container rồi proxy FastCGI tới PHP-FPM port 9000 trên mạng Docker. Host port
+8001 chỉ là HTTP loopback cho NGINX; FastCGI port 9000 không được publish ra
+host. Như vậy không phụ thuộc host có PHP-FPM nào đang chiếm port 9000.
 
 ## CSDL và Redis
 
@@ -69,60 +63,34 @@ FastCGI nội bộ).
 |---|---|---|
 | `ntt_university` | be-web-admin và AI worker tích hợp | Migration SQL; JPA `update` chỉ dành cho dev |
 | `moodle_503` | Moodle | Moodle lúc cài đặt |
-| `ai_worker` | Chỉ dành cho demo worker độc lập | Không dùng cho luồng QBank tích hợp |
+| `ntt_demo_llm` | Sandbox tùy chọn cho demo worker độc lập | Không dùng cho luồng QBank tích hợp |
 
 `mysql-init/01-create-databases.sql` tạo các database khi volume mới khởi tạo.
 Trong Compose tích hợp, cả backend và worker đều dùng `MARIADB_DBS` để nhìn thấy
-cùng các task và revision. Đây là thay đổi so với cấu hình cũ: **không tự chuyển
-hoặc gộp dữ liệu từ `ai_worker`**. Trước khi đổi trên hệ thống có dữ liệu, sao
-lưu, kiểm kê, áp migrations và grant phù hợp, rồi kiểm thử trên staging. Không
-trỏ worker tích hợp vào database demo riêng. Tên database tùy chỉnh phải được
-provision trước; init script không tự tạo tên tùy chỉnh.
+cùng các task và revision. `ntt_demo_llm` chỉ là sandbox tùy chọn cho module
+`server-ai-worker/`; worker tích hợp không đọc/ghi database demo đó. Không tự
+chuyển hoặc gộp dữ liệu giữa hai schema. Trước khi đổi tên schema trên hệ thống
+có dữ liệu, sao lưu, kiểm kê, áp migrations/grants và kiểm thử trên staging.
+Tên database tùy chỉnh phải được provision trước; init script chỉ tạo các tên
+mặc định đã khai báo.
 
-### Redis: DB1 và DB2
+### Redis — hai instance, credential tách biệt
 
-Redis có 16 db đánh số `0`–`15`, dùng như các namespace riêng biệt:
+Base Compose chạy `redis` chỉ cho backend và `ai_redis` chỉ cho AI worker. Đây là hai process, volume, password và mạng riêng; **không dựa vào logical DB number như ranh giới bảo mật**. Backend Redis giữ session/auth/cache; AI Redis chỉ giữ queue/cache AI. Cả hai yêu cầu password ngẫu nhiên khác nhau, được truyền qua `REDIS_PASSWORD` và `AI_REDIS_PASSWORD`. Base Compose không publish port Redis.
 
-| DB | Dùng bởi | Nội dung |
-|---|---|---|
-| **1** | be-web-qbank | cache, khoá chờ xác nhận 2FA |
-| **2** | be-server-ai | hàng đợi tác vụ AI |
+Backend và worker giao tiếp HTTP qua mạng `worker_api` internal. Worker không nối vào mạng Redis backend; nó cũng không có Internet egress mặc định. `docker-compose.ai-egress.yml` là overlay tùy chọn nhưng chỉ thêm bridge tổng quát, không giới hạn hostname/port — không bật nếu chưa có firewall/egress gateway được kiểm thử.
 
-Cần tách vì hai ứng dụng dùng **cùng một Redis** — nếu chung db, chúng sẽ ghi
-đè key của nhau và lỗi rất khó tìm (một bên `FLUSHDB` là xoá sạch dữ liệu bên kia).
+### Tài khoản MariaDB và phạm vi quyền
 
-Kiểm tra:
+Không service ứng dụng nào dùng MariaDB `root`. Root chỉ có host `localhost` cho volume mới, và dùng nội bộ container để quản trị. Base Compose yêu cầu credential riêng: `BE_MARIADB_*`, `AI_MARIADB_*`, `MOODLE_DB_*`; tài khoản root không được truyền cho ứng dụng. `be-web-qbank/sql/2026-11-19-04-grants.sql` là mẫu least-privilege cho production DBA: backend DML trên schema; AI worker chỉ thao tác các bảng/cột task, issue type và suggestion. Người quản trị phải tạo users với secret thật trước khi áp GRANT.
 
-```bash
-docker compose exec redis redis-cli -a 1234 info keyspace
-# db1:keys=12,expires=3      <- spring
-# db2:keys=4,expires=0       <- ai worker
-```
+`deploy/up.sh` là tiện ích development-only. Nó tạo tài khoản backend có quyền DDL giới hạn schema để local `JPA_DDL_AUTO=update` hoạt động, rồi áp allow-list cho worker trước khi khởi động worker. Không dùng grant bootstrap của dev trên production. Mặc định ứng dụng và Compose là `validate`; chỉ `docker-compose.dev.yml` bật `update` cho backend trong local disposable DB. Đừng đổi `JPA_DDL_AUTO`/`AI_JPA_DDL_AUTO` sang `update` trên dữ liệu thật.
 
-### Dùng `root` cho ứng dụng — đọc kỹ
+**Volume MariaDB cũ cần DBA kiểm tra riêng:** `MARIADB_ROOT_HOST=localhost` chỉ tác động khi khởi tạo volume mới. Nó không thu hồi `root@'%'`, không đổi password và không xóa grants cũ trong volume tồn tại. Sao lưu, kiểm tra `SHOW GRANTS`, chuyển ứng dụng sang account riêng, kiểm thử staging rồi mới thay/thu hồi quyền cũ. Không tự chạy destructive migration.
 
-Cấu hình này cho cả ba thành phần kết nối bằng **`root`**, theo yêu cầu. Điều
-này **không nên làm ở production thật** vì vi phạm nguyên tắc least privilege:
-ứng dụng bị khai thác sẽ có toàn quyền trên toàn bộ MariaDB, kể cả `mysql.user`.
+### NGINX: cấu hình HTTP là dev-only
 
-Ở đồ án này chấp nhận được vì:
-- Mạng `data` là `internal: true` — không có đường ra Internet;
-- cổng `3308` chỉ mở cho công cụ kiểm tra dữ liệu của người phát triển.
-
-**Cơ chế:** image MariaDB chính thức chỉ tạo `'root'@'localhost'` theo mặc định,
-tức là chỉ kết nối được từ trong container. Biến `MARIADB_ROOT_HOST='%'` (đã
-đặt trong compose) tạo thêm `'root'@'%'` với `GRANT ALL ON *.*`. Đã kiểm tra
-trực tiếp trong `docker-entrypoint.sh` của image.
-
-Muốn siết lại sau này: bỏ `MARIADB_ROOT_HOST`, đặt `MARIADB_USER`/`MARIADB_PASSWORD`
-và cấp quyền riêng cho từng CSDL trong `mysql-init/`.
-
-Nó là **hạ tầng dùng chung**, không thuộc sở hữu của project nào. Đặt trong
-`be-web-admin/` thì cấu hình web server của Moodle lại nằm trong thư mục
-backend — sai về mặt kiến trúc và rất khó giải thích khi bảo vệ.
-
-Nhưng vẫn **tách bạch trách nhiệm**: mỗi project có đúng một file trong
-`nginx/conf.d/`. Sửa cấu hình của Moodle thì chỉ mở `moodle.conf`.
+`nginx` nằm trong profile `dev-http`, không chạy nếu chưa chọn profile; khi chạy, các port HTTP chỉ bind `127.0.0.1`. `deploy/up.sh` chỉ cho phép `DEPLOYMENT_MODE=development` và từ chối production. Repo không cung cấp một cấu hình production đầy đủ cho ba vhost; cần cấu hình TLS, chứng chỉ hợp lệ, proxy headers tin cậy, firewall và kiểm thử riêng trước khi public. Không bật profile `dev-http` trên public interface.
 
 ---
 
@@ -156,38 +124,34 @@ qua NGINX.
 
 ## Chạy song song: Docker và chạy tay
 
-Cổng host được chọn để **không đụng** cổng cũ, nên có thể chạy cả hai cách cùng lúc:
+Các port dưới đây là **development-only**. Khi `dev-http` profile được bật, NGINX bind loopback; các services dữ liệu vẫn không publish.
 
-| Thành phần | Chạy tay (demo tính năng) | Chạy Docker |
+| Thành phần | Chạy tay (demo tính năng) | Docker Compose base |
 |---|---|---|
-| QBank Console | `npm run dev` → **5173** | **5176** |
-| fe_web_admin | `npm run dev` → **5173** (Vite mặc định) | **8085** |
-| Spring Boot | `./gradlew bootRun` → **8080** | *(không publish riêng — gọi qua NGINX 8085)* |
-| AI worker | `./gradlew bootRun` → **8082** | **8086** (host) |
-| Moodle | `php -S localhost:8000` → **8000** | **8001** |
-| MariaDB | (cài sẵn trên máy) → **3306** | **3308** |
-| Redis | (cài sẵn trên máy) → **6379** | **6381** |
+| QBank Console | `npm run dev` → **5173** | **5176**, loopback HTTP |
+| fe_web_admin | `npm run dev` → **5173** (Vite mặc định) | **8085**, loopback HTTP |
+| Spring Boot | `./gradlew bootRun` → **8080** | không publish riêng |
+| AI worker | `./gradlew bootRun` → **8082** | không publish riêng |
+| Moodle | `php -S localhost:8000` → **8000** | **8001**, loopback HTTP |
+| MariaDB / Redis | tùy cài đặt local | không publish; debug overlay riêng |
 
-**Vì sao Spring Boot không có cổng host riêng:** yêu cầu là 8085, nhưng cổng
-8085 đã thuộc `nginx` (để phục vụ `admin.local`). Hai container cùng giữ một
-cổng host thì Docker từ chối khởi động. Vì vậy backend chỉ đi qua NGINX —
-đúng mục tiêu của đồ án. Cần gọi thẳng để debug thì mở `"8095:8080"`.
-
-**Cả 5 cặp cổng đều không đụng nhau**, nên chạy Docker và chạy tay **cùng lúc
-được** cho mọi thành phần. Riêng fe_web_admin chạy tay cũng dùng 5173 (Vite
-mặc định), trùng QBank Console — chỉ chạy một cái ở 5173, hoặc truyền
-`npm run dev -- --port 5177`.
+Chạy tay và Docker song song chỉ khi đã chọn port/config khác nhau. Không mở port nội bộ bằng cách sửa nhanh Compose trên môi trường public; dùng topology TLS riêng, firewall và kiểm tra proxy thay vì bỏ qua edge.
 
 ---
+
 
 ## Cấu trúc
 
 ```
 deploy/
-├── docker-compose.yml          # định nghĩa toàn bộ service + mạng
+├── docker-compose.yml          # base development services + isolated networks
+├── docker-compose.dev.yml      # opt-in local backend schema update
+├── docker-compose.debug.yml    # loopback-only DB/Redis/worker port mappings
+├── docker-compose.ai-egress.yml # opt-in general egress; not an egress firewall
 ├── .env.example                # mẫu biến môi trường (copy thành .env)
-├── build-containers.sh         # ★ quản lý vòng đời container (up/ps/logs/down/clean)
-├── up.sh                       # khởi động kèm kiểm tra tiên quyết
+├── build-containers.sh         # ★ local-only lifecycle wrapper
+├── up.sh                       # guarded local bootstrap and readiness checks
+├── provision-db-users.sh       # local development account/grant bootstrap
 ├── hosts-setup.sh              # thêm qbank.local / admin.local / moodle.local
 ├── nginx/
 │   ├── Dockerfile              # multi-stage: build 2 SPA rồi gói vào image NGINX
@@ -213,33 +177,15 @@ deploy/
 
 ## Kiến trúc mạng
 
-```
-Internet
-    │
-    ▼
-┌─────────┐  ← 3 cổng host: 5176 / 8085 / 8001
-│  nginx  │
-└────┬────┘
-     │  mạng "edge" (bên trong luôn là :80)
-     ├──────────────┬───────────────┐
-     ▼              ▼               ▼
-be_web_admin    moodle_php      (2 SPA tĩnh, cùng image NGINX)
-     │              │
-     │  mạng "data" (internal: true — KHÔNG có đường ra Internet)
-     ├──────────────┼───────────────┐
-     ▼              ▼               ▼
-  mariadb        redis          ai_worker  ← nginx KHÔNG với tới
-```
+- Browser → NGINX `dev-http` profile (loopback only) → `be_web_admin` and `moodle_php`.
+- `be_web_admin` uses `data` for backend Redis/MariaDB and `worker_api` for internal RPC to `ai_worker`.
+- `ai_worker` uses `ai_data` for its separate AI Redis and MariaDB; it has no route to backend Redis.
+- `moodle_php` and `moodle_cron` use `moodle_data` for MariaDB; neither can access Spring Redis.
 
-**Nguyên tắc:** chỉ `nginx` có `ports:`. Mọi service khác **không có** khai báo
-`ports:` nên không thể truy cập từ ngoài máy chủ. Kể cả khi backend bị khai
-thác, kẻ tấn công vẫn không có đường vào CSDL.
-
-`ai_worker` (`be-server-ai`) cố ý **không** nằm trong mạng `edge`: nó chỉ dùng internal-token
-(không xác thực người dùng), nếu lộ ra ngoài là ai cũng gọi được AI của đồ án. Mạng riêng
-`ai_egress` cho phép `ai_worker` gọi outbound HTTPS tới Google Colab (`*.trycloudflare.com`)
-mà vẫn cách ly hoàn toàn khỏi `nginx`. Quản trị viên cấu hình node Colab trực tiếp trong
-`qbank-console-vue3` qua proxy `ROLE_ADMIN` của `be-web-qbank` (`/api/web/admin/ai/nodes/**`).
+- `nginx` is an explicit `dev-http` profile and publishes only to `127.0.0.1`; it is not a TLS edge or a production listener. `deploy/up.sh` is development-only and rejects `DEPLOYMENT_MODE=production`.
+- Backend and AI worker share only the internal `worker_api` for RPC. The worker has its own internal `ai_data` network/Redis and a separate MariaDB identity. It cannot reach the backend Redis. Moodle uses `moodle_data` and has no Spring Redis access.
+- The base Compose has no AI Internet egress and no published DB/Redis/worker ports. `docker-compose.ai-egress.yml` is opt-in but only adds general egress; it does not filter destinations. Use only behind a separately tested deny-by-default egress gateway/firewall.
+- Do not treat this Compose stack as production. A real deployment needs reviewed TLS for every public vhost, certificate operations, trusted proxy/firewall topology, secrets management and database/Redis grants.
 
 ---
 
@@ -263,16 +209,19 @@ getent hosts qbank.local admin.local moodle.local
 cp deploy/.env.example deploy/.env
 ```
 
-Điền các giá trị **bắt buộc** (để trống là Compose dừng ngay, cố ý như vậy):
+Điền các giá trị **bắt buộc** trong `.env` (secret phải khác nhau; base Compose sẽ fail-fast nếu thiếu):
 
-| Biến | Cách tạo |
+| Biến | Giá trị / cách tạo |
 |---|---|
-| `MARIADB_ROOT_PASSWORD` | `openssl rand -base64 24` |
-| `MARIADB_PASSWORD` | `openssl rand -base64 24` |
+| `MARIADB_ROOT_PASSWORD` | Chỉ DBA/socket-local; `openssl rand -hex 32` |
+| `BE_MARIADB_USERNAME` / `BE_MARIADB_PASSWORD` | DB user backend, riêng; password `openssl rand -hex 32` |
+| `AI_MARIADB_USERNAME` / `AI_MARIADB_PASSWORD` | DB user AI worker, riêng; password `openssl rand -hex 32` |
+| `MOODLE_DB_USER` / `MOODLE_DB_PASS` | DB user Moodle, riêng; password `openssl rand -hex 32` |
+| `REDIS_PASSWORD` / `AI_REDIS_PASSWORD` | Hai Redis instance; hai secret khác nhau, mỗi secret `openssl rand -hex 32` |
 | `JWT_SECRET` | `openssl rand -base64 48` |
 | `TOTP_MASTER_KEY_V2` | `openssl rand -base64 32` |
 | `AI_INTERNAL_TOKEN` | `openssl rand -base64 32` |
-| `APP_SEED_DEFAULT_PASSWORD` | mật khẩu cho 10 tài khoản admin mẫu |
+| `APP_SEED_DEFAULT_PASSWORD` | Chỉ cần khi bật `APP_SEED_ENABLED=true`; giữ false mặc định |
 
 > **`TOTP_MASTER_KEY_V2` phải là Base64 của ĐÚNG 32 byte.** Nếu sai độ dài,
 > ứng dụng không khởi động được và thông báo lỗi nằm sâu trong log.
@@ -291,27 +240,22 @@ Repo này hiện là `1001 1001` (đã đặt làm mặc định); máy Linux kh
 > được cache theme** → Moodle mất CSS. Đây là lỗi phổ biến nhất khi chạy Moodle
 > bằng Docker với bind mount.
 
-### 4. Khởi động
+### 4. Khởi động development stack
 
 ```bash
 bash deploy/up.sh
 ```
 
-Hoặc thủ công:
-
-```bash
-docker compose -f deploy/docker-compose.yml up -d --build
-```
-
-Lần đầu mất **5–10 phút** (tải base image, build 2 SPA, build 2 Spring Boot).
+This helper verifies `DEPLOYMENT_MODE=development`, checks Docker Compose, starts the internal DB/Redis services, provisions local-only DB accounts, applies the AI table/column allow-list, and then starts the `dev-http` loopback profile. Do not replace this with a production deployment command; the repository does not contain a full production TLS Compose stack. First build may take several minutes.
 
 ### 5. Kiểm tra
 
 ```bash
-docker compose -f deploy/docker-compose.yml ps
+cd deploy
+docker compose --profile dev-http -f docker-compose.yml -f docker-compose.dev.yml ps
 ```
 
-Tất cả phải ở trạng thái `healthy` (trừ `moodle_php` và `moodle_cron` là `running`).
+Backend and AI worker readiness healthchecks should be healthy; NGINX and Moodle services should be running (they have no Compose healthcheck). The `dev-http` ports are reachable only from host loopback.
 
 | URL | Nội dung |
 |---|---|
@@ -330,7 +274,7 @@ Script gộp mọi thao tác thường ngày. Không cần nhớ `docker compose
 chmod +x deploy/build-containers.sh
 cd deploy
 
-./build-containers.sh up        # build và chạy cả 7 container
+./build-containers.sh up        # local-only: build/provision/start 8 services
 ./build-containers.sh ps        # xem trạng thái
 ./build-containers.sh logs      # log Spring Boot (be_web_admin)
 ./build-containers.sh down      # dừng, GIỮ dữ liệu
@@ -347,10 +291,7 @@ Lệnh phụ:
 ./build-containers.sh check              # kiểm tra cổng + CSDL + Redis
 ```
 
-**Vì sao 7 container chứ không phải 5:** `moodle_cron` chạy cùng image với
-`moodle_php` nhưng là container riêng. Moodle **bắt buộc** có cron hoạt động —
-thiếu nó thì sinh viên nộp bài xong không thấy điểm cập nhật, và đây là lỗi rất
-khó tìm vì mọi thứ "trông có vẻ chạy".
+**Tám services** gồm NGINX, MariaDB, backend Redis, AI Redis, backend, AI worker, Moodle PHP-FPM và Moodle cron. `moodle_cron` chạy cùng image với `moodle_php` nhưng là process/container riêng; AI Redis cũng tách biệt để worker không chạm backend session/auth state.
 
 **`clean` có xác nhận:** script hỏi gõ đúng chữ `xoa` mới xoá, vì `down -v`
 không thể hoàn tác. Mã nguồn trong repo không bị ảnh hưởng.
@@ -363,10 +304,10 @@ không thể hoàn tác. Mã nguồn trong repo không bị ảnh hưởng.
    ví dụ `http://moodle.local:8001`. Sử dụng đúng tên miền, không thay bằng
    `localhost`: cả ba cổng host đều chuyển tới cùng cổng NGINX và phân biệt
    ứng dụng theo hostname, không phải cổng host.
-2. Config Docker dùng `MOODLE_DB_NAME`, `MOODLE_DB_USER`, `MOODLE_DB_PASS` và
-   mặc định user/password từ cấu hình MariaDB demo. DB tên mặc định được tạo
-   khi volume mới; DB/user tùy chỉnh cần được người vận hành provision trước.
-   Với production phải cấp tài khoản riêng tối thiểu và mật khẩu mạnh.
+2. Config Docker dùng `MOODLE_DB_NAME`, `MOODLE_DB_USER`, `MOODLE_DB_PASS`.
+   `deploy/up.sh` provisions a Moodle-only development account on a new/local DB;
+   production DB users and grants must be provisioned independently by a DBA.
+   Moodle must never use the MariaDB root account.
 3. Moodledata là volume riêng; cron và web dùng cùng config và dữ liệu. Bản
    Moodle mới cần hoàn tất cài đặt theo Moodle. Import dữ liệu cũ phải backup
    và thực hiện theo hướng dẫn Moodle, không đổi `wwwroot` tùy tiện trên site
@@ -396,33 +337,30 @@ Không cần rebuild image — mã nguồn được bind mount, không copy.
 
 ---
 
-## Lệnh thường dùng
+## Lệnh thường dùng (development only)
 
 ```bash
 cd deploy
+DC=(docker compose --profile dev-http -f docker-compose.yml -f docker-compose.dev.yml)
 
-# Trạng thái
-docker compose ps
+# Trạng thái và log
+"${DC[@]}" ps
+"${DC[@]}" logs -f nginx
+"${DC[@]}" logs -f be_web_admin
 
-# Xem log một service
-docker compose logs -f nginx
-docker compose logs -f be_web_admin
+# Khởi động lại NGINX sau khi sửa cấu hình
+"${DC[@]}" restart nginx
+"${DC[@]}" exec nginx nginx -t
 
-# Khởi động lại sau khi sửa cấu hình NGINX
-docker compose restart nginx
+# Build lại backend sau khi sửa Java
+"${DC[@]}" up -d --build be_web_admin
 
-# Kiểm tra cú pháp cấu hình NGINX (không cần restart)
-docker compose exec nginx nginx -t
-
-# Build lại sau khi sửa mã backend
-docker compose up -d --build be_web_admin
-
-# Dừng (giữ dữ liệu)
-docker compose down
-
-# Dừng và XOÁ SẠCH dữ liệu
-docker compose down -v
+# Dừng (giữ dữ liệu) hoặc xóa local test data
+"${DC[@]}" down
+"${DC[@]}" down -v
 ```
+
+Base Compose exposes no DB/Redis ports. Do not add public port mappings for debugging; use the loopback-only debug overlay on a trusted machine.
 
 ---
 
@@ -431,34 +369,23 @@ docker compose down -v
 Đây là phần đáng đọc nhất — toàn bộ đều đã được xử lý trong cấu hình, ghi lại
 để hiểu **tại sao** cấu hình lại viết như vậy.
 
-### 1. Không có `spring-boot-actuator`
+### 1. Readiness healthchecks are internal and dependency-aware
 
-Repo **không** có dependency actuator, nên `/api/actuator/health` trả 404.
-Nếu healthcheck gọi endpoint đó thì nó **thất bại mãi mãi** và
-`depends_on: condition: service_healthy` làm `docker compose up` treo vô hạn.
-
-→ Đã đổi healthcheck sang: `wget -S` và chấp nhận **bất kỳ mã HTTP nào**
-(kể cả 401/403) là dấu hiệu server đang chạy. Chỉ lỗi kết nối mới là chết.
+The integrated backend and AI worker include Spring Boot Actuator. Compose probes
+`/api/actuator/health/readiness` inside each container and requires a JSON `UP`
+response; readiness includes MariaDB and Redis. Health details are disabled, and
+NGINX blocks `/api/actuator` at the edge. NGINX and Moodle do not define Compose
+healthchecks, so they are only awaited as running services. These checks still
+need Docker runtime verification; do not treat this configuration review as a
+successful startup test.
 
 ### 2. WebSocket bị cắt sau 60 giây
 
-`application.yaml` có `chat.ws.idle-timeout-seconds: 50` kèm ghi chú
-*"nhỏ hơn mốc 60s của Nginx"*. Mặc định `proxy_read_timeout` của NGINX là 60s
-→ hai bên tranh nhau đóng kết nối, log đầy lỗi 499/1006.
-
-→ Đã đặt `proxy_read_timeout 3600s` cho riêng location WebSocket, kèm
-`proxy_buffering off` (nếu buffer, tin nhắn chat bị giữ lại và có độ trễ).
+`proxy_read_timeout` mặc định 60s có thể ngắt kết nối chat. Dev NGINX đặt timeout 3600s và tắt `proxy_buffering`; backend vẫn áp idle timeout, đồng thời gắn socket với thời điểm hết hạn ACCESS JWT và đóng kết nối ở mốc đó. Cần test lại trên Spring/NGINX thật trước khi rollout.
 
 ### 3. `X-Forwarded-For` và thế đánh đổi bảo mật
 
-Backend mặc định bỏ qua forwarded headers (`forward-headers-strategy: none`),
-vì header do client gửi có thể giả mạo. Sau NGINX, IP ở audit và giới hạn login
-sẽ là IP proxy; nhiều người có thể dùng chung bucket. Compose không publish cổng
-backend, nhưng các container cùng mạng vẫn có thể kết nối trực tiếp.
-
-→ Trước khi bật xử lý forwarded headers, phải thiết kế và kiểm thử trusted proxy
-cụ thể, chặn mọi đường bypass và xử lý CDN/LB theo topology. Xem
-[NETWORK-SECURITY.md](NETWORK-SECURITY.md); không chỉ bật `native`.
+Spring vẫn bỏ qua forwarded-header processing mặc định. Riêng login limiter dùng `ClientIpResolver`: chỉ tin một IP literal trong `X-Real-IP` khi TCP peer khớp chính xác `APP_TRUSTED_PROXY_IPS`; NGINX dev ghi đè header bằng `$remote_addr`. Peer khác chỉ dùng `getRemoteAddr()`, và không đọc XFF tùy ý. Compose cấp NGINX IP tĩnh; nếu đổi subnet/proxy hoặc thêm CDN/LB, cập nhật topology, firewall và kiểm thử spoof IPv4/IPv6 trước khi tin IP đó. Xem [NETWORK-SECURITY.md](NETWORK-SECURITY.md); không chỉ bật Spring `native`.
 
 ### 4. `add_header` không cộng dồn
 
@@ -521,91 +448,31 @@ location tiền tố, NGINX dừng tìm kiếm, các location con bên trong b�
 
 ---
 
-## Kiểm chứng đã làm
+## Kiểm thử cần chạy
 
-Tôi **không có `nginx`, `docker` hay `php`** trong môi trường phát triển nên
-chưa chạy được `nginx -t` thật. Những gì đã kiểm tra tự động:
+Trước khi dùng local, chạy các kiểm tra cấu hình sau; chúng không thay thế build/test hoặc runtime smoke tests:
 
-| Hạng mục | Kết quả |
-|---|---|
-| YAML của `docker-compose.yml` | hợp lệ, parse được |
-| Số service có `ports:` | đúng **1** (chỉ nginx) |
-| Ngoặc `{}` cân bằng trong 7 file cấu hình | ✓ |
-| Mọi `include` snippet trỏ tới file có thật | ✓ |
-| Mọi `proxy_pass` / `fastcgi_pass` trỏ tới service có thật | ✓ |
-| Không có `location` lồng trong `location` | ✓ |
-| `bash -n` cho 2 script | ✓ |
-| `server_name` không trùng giữa 3 file | ✓ (12 tên) |
-| CORS khớp cổng publish | ✓ (5176 / 8085) |
-| Không trùng cổng host giữa các container | ✓ (5176/8085/8086/8001/3308/6381) |
-| `qbank-console-vue3` build được | ✓ 613ms |
-| `fe_web_admin` build được | ✓ 1.71s |
-
-**Còn phải chạy khi anh có Docker:** `docker compose build` và `nginx -t`.
-Đó là bước kiểm chứng cuối cùng tôi không thể làm thay.
-
----
-
-## Học được gì từ cấu hình này (dùng cho báo cáo)
-
-Các khái niệm DevOps thể hiện được trong đồ án này:
-
-| Khái niệm | Thể hiện ở đâu |
-|---|---|
-| **Reverse proxy** | NGINX nhận mọi request, chuyển tiếp tới backend |
-| **Single origin** | CORS rút từ 6 origin còn 2; WebSocket origin cũng gọn hơn |
-| **Static asset serving** | Vue build ra file tĩnh, NGINX phục vụ trực tiếp |
-| **Cache control** | `index.html` no-store, `assets/*` immutable 1 năm |
-| **Compression** | gzip cho text/CSS/JS/JSON, không nén ảnh |
-| **TLS termination** | chỗ để bật HTTPS (xem bên dưới) |
-| **Rate limiting** | `limit_req` chặn dò mật khẩu ở tầng proxy (không tốn CPU BCrypt) |
-| **Health check** | `/healthz` + healthcheck của từng container |
-| **Network segmentation** | 2 mạng `edge` / `data`, `internal: true` cho data |
-| **Least privilege** | container chạy user riêng, không root |
-| **Zero-downtime reload** | `nginx -s reload` không cắt kết nối đang mở |
-| **Multi-stage build** | image cuối chỉ chứa JRE + jar, không có mã nguồn |
-| **Layer caching** | copy `package.json`/`build.gradle` trước mã nguồn |
-
-### Muốn ấn tượng hơn: cân bằng tải
-
-Thứ duy nhất **demo trực tiếp được** và thường ăn điểm nhất:
-
-```nginx
-upstream be_pool {
-    server be_web_admin_1:8080;
-    server be_web_admin_2:8080;
-}
+```bash
+for script in deploy/up.sh deploy/provision-db-users.sh deploy/build-containers.sh; do bash -n "$script" || exit; done
+cd deploy
+docker compose --profile dev-http -f docker-compose.yml -f docker-compose.dev.yml config --quiet
 ```
 
-Rồi trong compose chạy 2 instance (cùng image, khác `container_name`), tắt một
-cái bằng `docker compose stop be_web_admin_2` và cho thấy hệ thống vẫn chạy.
-Đây là **thứ duy nhất chứng minh được bằng demo** — đáng làm nếu còn thời gian.
+Sau đó build/start bằng `bash deploy/up.sh`, kiểm tra `docker compose --profile dev-http -f docker-compose.yml -f docker-compose.dev.yml ps`, `nginx -t` bên trong container và smoke-test login/refresh/chat. Java/JUnit, MariaDB grants, Redis isolation, egress denial và TLS cần kiểm tra riêng; source config không chứng minh runtime an toàn.
+
+## Ranh giới production
+
+**Không bật `dev-http` trên interface public và không chỉnh nhanh port mapping để đưa stack này ra Internet.** `deploy/up.sh` và `build-containers.sh up` là development-only; `up.sh` từ chối `DEPLOYMENT_MODE` khác `development`. Base Compose không có TLS, không cấu hình production cho cả ba vhost và không phải production deployment. Dùng một topology TLS riêng đã review, provision DB accounts/migrations bằng DBA, giới hạn egress worker qua firewall/gateway, và nghiệm thu trên staging. Xem [NETWORK-SECURITY.md](NETWORK-SECURITY.md) — mẫu TLS hiện tại chỉ minh họa một vhost QBank, chưa phải Compose production hoàn chỉnh.
 
 ---
 
-## Bật HTTPS sau này
+## Một số quyết định kiến trúc
 
-Khi có tên miền thật:
-
-1. Sửa `nginx.conf`, thêm vào `server` block:
-   ```nginx
-   listen 443 ssl;
-   ssl_certificate     /etc/nginx/certs/fullchain.pem;
-   ssl_certificate_key /etc/nginx/certs/privkey.pem;
-   ssl_protocols TLSv1.2 TLSv1.3;
-   ```
-2. Thêm `server` block chuyển hướng:
-   ```nginx
-   server {
-       listen 80;
-       server_name qbank.local;  # và qbank.local:5176, localhost:5176
-       return 301 https://$host$request_uri;
-   }
-   ```
-3. Thêm header HSTS **sau khi** đã chắc HTTPS chạy ổn:
-   ```nginx
-   add_header Strict-Transport-Security "max-age=31536000" always;
-   ```
-
-Dùng chứng chỉ tự ký cho demo thì trình duyệt cảnh báo; Let's Encrypt chỉ dùng
-được với tên miền thật trỏ về máy chủ.
+| Quyết định | Ý nghĩa và giới hạn |
+|---|---|
+| NGINX `dev-http` profile | HTTP loopback-only cho local; không terminate TLS hoặc xác thực thay backend |
+| Spring backend và worker | Không publish port mặc định; RPC qua mạng Docker `worker_api` internal |
+| DB credentials | User riêng cho backend, worker, Moodle; worker chỉ có bảng/cột cần thiết sau khi grant đã được áp dụng |
+| Redis | Backend auth/session và AI worker dùng hai instance/password/network riêng; Redis ACL theo command/key chưa cấu hình, nên không gộp instance |
+| Hibernate | `validate` mặc định; chỉ local dev overlay bật `update` cho backend trên DB bỏ đi |
+| AI egress | Tắt trong base; tùy chọn overlay chỉ thêm bridge tổng quát, không phải allowlist/firewall |

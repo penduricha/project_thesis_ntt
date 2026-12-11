@@ -81,7 +81,7 @@ async function scenario(lost) {
     // separately and this browser scenario is still a mocked backend.
     const rejected = await page.evaluate(async () => {
       const login = await fetch('/api/web/admin/auth/login', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ adminId: 7, password: 'legacy' }) })
-      const token = await fetch('/api/web/admin/auth/login/auto/access-token', { headers: { Authorization: 'Bearer legacy-untrusted-access' } })
+      const token = await fetch('/api/web/admin/auth/login/auto/access-token', { method: 'POST', headers: { Authorization: 'Bearer legacy-untrusted-access' } })
       return [login.status, token.status]
     })
     assert.deepEqual(rejected, [426, 401])

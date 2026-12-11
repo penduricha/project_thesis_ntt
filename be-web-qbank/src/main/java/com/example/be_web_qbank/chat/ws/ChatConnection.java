@@ -6,43 +6,34 @@ import org.springframework.web.socket.TextMessage;
 import org.springframework.web.socket.WebSocketSession;
 
 import java.io.IOException;
+import java.time.Instant;
+import java.util.Objects;
 
-/**
- * Một kết nối WebSocket đang mở của một admin. Gói phiên đã bọc ConcurrentWebSocketSessionDecorator (cho phép nhiều
- * luồng gửi cùng lúc, có hạn thời gian và bộ đệm) cùng mốc "lần cuối thấy khung nào" để dọn kết nối im lặng.
- */
+/** A WebSocket connection bound to both its server-side session and ACCESS-token expiry. */
 public final class ChatConnection {
 
-    /** Khóa thuộc tính phiên: chứa ChatConnection để handler tra lại từ phiên gốc. */
+    /** Session attribute containing this wrapper for the handler. */
     public static final String ATTR = "chat.connection";
 
     private final AuthSessionStore.Identity identity;
+    private final Instant accessExpiresAt;
     private final WebSocketSession session;
     private volatile long lastSeenNanos = System.nanoTime();
 
-    public ChatConnection(AuthSessionStore.Identity identity, WebSocketSession decoratedSession) {
-        this.identity = identity;
-        this.session = decoratedSession;
+    public ChatConnection(AuthSessionStore.Identity identity, Instant accessExpiresAt, WebSocketSession decoratedSession) {
+        this.identity = Objects.requireNonNull(identity, "identity");
+        this.accessExpiresAt = Objects.requireNonNull(accessExpiresAt, "accessExpiresAt");
+        this.session = Objects.requireNonNull(decoratedSession, "decoratedSession");
     }
 
-    public Long adminId() {
-        return identity.adminId();
-    }
-
+    public Long adminId() { return identity.adminId(); }
     public AuthSessionStore.Identity identity() { return identity; }
+    public Instant accessExpiresAt() { return accessExpiresAt; }
+    public String sessionId() { return session.getId(); }
+    public boolean isOpen() { return session.isOpen(); }
 
-    public String sessionId() {
-        return session.getId();
-    }
-
-    public boolean isOpen() {
-        return session.isOpen();
-    }
-
-    /** Ghi nhận vừa thấy một khung từ client (ping, pong giao thức, hay bất kỳ khung nào). */
-    public void touch() {
-        lastSeenNanos = System.nanoTime();
-    }
+    /** Record that a client frame was observed. */
+    public void touch() { lastSeenNanos = System.nanoTime(); }
 
     public long idleMillis() {
         return (System.nanoTime() - lastSeenNanos) / 1_000_000L;
@@ -56,7 +47,7 @@ public final class ChatConnection {
         try {
             session.close(status);
         } catch (IOException | RuntimeException ignored) {
-            // Đóng một kết nối đã hỏng: không còn gì để làm.
+            // The connection may already be closed.
         }
     }
 }

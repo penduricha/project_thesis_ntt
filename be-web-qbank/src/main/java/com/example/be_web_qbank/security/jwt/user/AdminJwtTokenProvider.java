@@ -13,6 +13,7 @@ import org.springframework.stereotype.Component;
 
 import javax.crypto.SecretKey;
 import java.nio.charset.StandardCharsets;
+import java.time.Instant;
 import java.util.Date;
 
 @Slf4j
@@ -24,7 +25,7 @@ public class AdminJwtTokenProvider {
     // Thời gian hết hạn Access Token: 5 phút = 300,000 ms (khớp AdminAccessToken timeToLive = 300s)
     private static final long ACCESS_TOKEN_EXPIRATION = 5 * 60 * 1000L;
 
-    // Thời gian hết hạn Refresh Token: 7 ngày = 604,800,000 ms (giảm từ 30 ngày để hạn chế rủi ro token bị rò rỉ)
+    // Refresh token and server-side session reservation are both limited to 7 days.
     private static final long REFRESH_TOKEN_EXPIRATION = 7L * 24 * 60 * 60 * 1000L;
 
     private final SecretKey signingKey;
@@ -73,7 +74,7 @@ public class AdminJwtTokenProvider {
     }
 
     /**
-     * 2. Tạo Refresh Token (Thời hạn 30 ngày)
+     * 2. Tạo Refresh Token (thời hạn 7 ngày)
      */
     public String generateRefreshToken(Long adminId) { return generateRefreshToken(adminId, null); }
 
@@ -131,6 +132,18 @@ public class AdminJwtTokenProvider {
      */
     public Long parseRefreshTokenAdminId(String token) {
         return parseAdminIdWithType(token, "REFRESH");
+    }
+
+    /** Return the verified ACCESS-token expiry; a missing, expired, or wrong-type token is rejected. */
+    public Instant accessTokenExpiresAt(String token) {
+        if (token == null || token.isBlank()) return null;
+        try {
+            Claims claims = Jwts.parser().verifyWith(getSigningKey()).build().parseSignedClaims(token).getPayload();
+            if (!"ACCESS".equals(claims.get("token_type", String.class)) || claims.getExpiration() == null) return null;
+            return claims.getExpiration().toInstant();
+        } catch (JwtException | IllegalArgumentException | NullPointerException e) {
+            return null;
+        }
     }
 
     /** Session claims are mandatory for live tokens. Legacy tokens must log in again. */

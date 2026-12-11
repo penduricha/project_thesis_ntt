@@ -5,11 +5,11 @@
 #  CÁCH DÙNG
 #      chmod +x build-containers.sh
 #
-#      ./build-containers.sh up        # build và chạy tất cả container
+#      ./build-containers.sh up        # guarded local development bootstrap
 #      ./build-containers.sh ps        # xem trạng thái
 #      ./build-containers.sh logs      # xem log Spring Boot (be_web_admin)
 #      ./build-containers.sh down      # dừng, GIỮ dữ liệu
-#      ./build-containers.sh clean     # dừng và XOÁ dữ liệu DB + Redis
+#      ./build-containers.sh clean     # dừng và XOÁ local development data
 #
 #  CÁC LỆNH PHỤ (thêm vì sẽ cần khi demo)
 #      ./build-containers.sh logs nginx      # log service khác
@@ -19,11 +19,9 @@
 #      ./build-containers.sh check           # kiểm tra nhanh mọi cổng
 #      ./build-containers.sh rebuild <svc>   # build lại 1 service (sửa code)
 #
-#  GHI CHÚ VỀ SỐ CONTAINER: cấu hình này có **7 service**, không phải 5:
-#      nginx, mariadb, redis, be_web_admin, ai_worker, moodle_php, moodle_cron
-#  (moodle_cron chạy cùng image với moodle_php nhưng là container riêng, vì
-#  Moodle BẮT BUỘC có cron hoạt động — thiếu nó thì sinh viên nộp bài xong
-#  không thấy điểm cập nhật, lỗi rất khó tìm.)
+#  Development stack has 8 services: nginx (dev-http profile), mariadb,
+#  backend Redis, AI Redis, be_web_admin, ai_worker, moodle_php and moodle_cron.
+#  The two Redis instances intentionally have separate volumes and networks.
 # =============================================================================
 
 set -euo pipefail
@@ -36,7 +34,8 @@ RED=$'\e[31m'; GREEN=$'\e[32m'; YELLOW=$'\e[33m'
 BLUE=$'\e[34m'; BOLD=$'\e[1m'; NC=$'\e[0m'
 
 COMPOSE_FILE="docker-compose.yml"
-DC=(docker compose -f "$COMPOSE_FILE")
+# This helper is local development only. HTTP NGINX is deliberately opt-in by profile.
+DC=(docker compose --profile dev-http -f "$COMPOSE_FILE" -f docker-compose.dev.yml)
 
 ok()   { echo "${GREEN}✓${NC} $*"; }
 warn() { echo "${YELLOW}!${NC} $*"; }
@@ -55,37 +54,6 @@ require_docker() {
         || fail "Docker daemon chưa chạy. Bật Docker Desktop hoặc: sudo systemctl start docker"
 }
 
-# Kiểm tra .env và các biến bắt buộc — lặp lại logic của up.sh để script này
-# dùng độc lập được (không phải nhớ chạy up.sh trước).
-require_env() {
-    [[ -f .env ]] \
-        || fail "Chưa có deploy/.env.  Chạy:  cp .env.example .env   rồi điền các giá trị trống."
-
-    local missing=() k v hint
-    # MARIADB_ROOT_PASSWORD không còn dùng (xem ghi chú trong docker-compose.yml).
-    for k in MARIADB_PASSWORD JWT_SECRET TOTP_MASTER_KEY_V2 AI_INTERNAL_TOKEN APP_SEED_DEFAULT_PASSWORD; do
-        v="$(grep -E "^${k}=" .env | head -1 | cut -d= -f2- || true)"
-        [[ -z "${v// }" ]] && missing+=("$k")
-    done
-
-    if [[ ${#missing[@]} -gt 0 ]]; then
-        echo
-        echo "${RED}Các biến sau đang trống nhưng bắt buộc phải có:${NC}"
-        for k in "${missing[@]}"; do
-            case "$k" in
-                JWT_SECRET)                          hint="openssl rand -base64 48" ;;
-                TOTP_MASTER_KEY_V2|AI_INTERNAL_TOKEN) hint="openssl rand -base64 32" ;;
-                *)                                    hint="openssl rand -base64 24" ;;
-            esac
-            echo "   - $k   (gợi ý: $hint)"
-        done
-        echo
-        echo "Sửa file:  nano deploy/.env"
-        echo
-        exit 1
-    fi
-}
-
 # Đọc một biến từ .env mà không 'source' (giá trị có ký tự đặc biệt sẽ phá shell).
 env_val() { grep -E "^$1=" .env | head -1 | cut -d= -f2- || true; }
 
@@ -93,38 +61,9 @@ env_val() { grep -E "^$1=" .env | head -1 | cut -d= -f2- || true; }
 #  up — build và chạy
 # =============================================================================
 cmd_up() {
-    require_docker
-    require_env
-
-    local build_flag=""
-    # --build chỉ khi có --rebuild hoặc lần đầu. Mặc định vẫn build để chắc
-    # chắn image khớp mã nguồn: build lại rất nhanh nhờ layer cache.
-    build_flag="--build"
-
-    echo
-    echo "${BOLD}Build và khởi động 7 container...${NC}"
-    echo "  Lần đầu mất 5-10 phút (tải base image + build 2 SPA + 2 Spring Boot)."
-    echo "  Lần sau chỉ vài giây nhờ cache."
-    echo
-
-    "${DC[@]}" up -d $build_flag
-
-    echo
-    echo "${BOLD}Đang chờ các service healthy...${NC}"
-    # Chờ tối đa 180s. MariaDB + 2 Spring Boot khởi động chậm, nhất là lần đầu
-    # khi Hibernate tạo bảng và seed 500 câu hỏi.
-    local waited=0 limit=180
-    while (( waited < limit )); do
-        local started healthy
-        started=$("${DC[@]}" ps --services --filter status=running 2>/dev/null | wc -l || echo 0)
-        if "${DC[@]}" ps --format '{{.Name}} {{.Health}}' 2>/dev/null | grep -q "starting"; then
-            printf '\r  đang khởi động... %ds' "$waited"
-            sleep 5; waited=$((waited + 5)); continue
-        fi
-        break
-    done
-    echo -e "\r                              "
-
+    # Centralize local-only checks, DB account provisioning, schema bootstrap,
+    # TLS profile selection and readiness waiting in the reviewed entrypoint.
+    bash ./up.sh
     cmd_ps
     cmd_urls
 }
@@ -153,18 +92,13 @@ cmd_urls() {
     qbank="$(env_val QBANK_HOST_PORT 2>/dev/null || true)"; qbank="${qbank:-5176}"
     admin="$(env_val ADMIN_HOST_PORT 2>/dev/null || true)"; admin="${admin:-8085}"
     moodle="$(env_val MOODLE_HOST_PORT 2>/dev/null || true)"; moodle="${moodle:-8001}"
-    local mariadb_p redis_p
-    mariadb_p="$(env_val MARIADB_HOST_PORT 2>/dev/null || true)"; mariadb_p="${mariadb_p:-3308}"
-    redis_p="$(env_val REDIS_HOST_PORT 2>/dev/null || true)"; redis_p="${redis_p:-6381}"
-
     echo
-    echo "${BOLD}Địa chỉ truy cập${NC}"
+    echo "${BOLD}Local development URLs (loopback HTTP only)${NC}"
     echo "   ${GREEN}http://qbank.local:${qbank}${NC}     QBank Console + API"
     echo "   ${GREEN}http://admin.local:${admin}${NC}     fe_web_admin + API"
     echo "   ${GREEN}http://moodle.local:${moodle}${NC}    Moodle"
     echo
-    echo "   MariaDB 127.0.0.1:${mariadb_p} (user root)   Redis 127.0.0.1:${redis_p}"
-    echo
+    echo "   MariaDB/Redis are not published. Use the debug overlay only on a trusted host."
     echo "   Chưa thêm tên miền?  sudo bash hosts-setup.sh"
 }
 
@@ -196,8 +130,8 @@ cmd_clean() {
     require_docker
     echo
     echo "${RED}${BOLD}THAO TÁC NÀY XOÁ VĨNH VIỄN:${NC}"
-    echo "   - CSDL ntt_university, moodle_503, ai_worker"
-    echo "   - Toàn bộ dữ liệu Redis"
+    echo "   - CSDL ntt_university, moodle_503, ntt_demo_llm và các Redis volume"
+    echo "   - Toàn bộ dữ liệu Redis backend và AI worker"
     echo "   - Dữ liệu Moodle (moodledata: bài làm, file tải lên, cache)"
     echo
     echo "   Mã nguồn trong repo KHÔNG bị ảnh hưởng."
@@ -261,20 +195,27 @@ cmd_check() {
 
     echo
     echo "${BOLD}Kiểm tra CSDL / Redis${NC}"
-    if "${DC[@]}" exec -T mariadb mariadb -uroot -p"$(env_val MARIADB_PASSWORD)" -e 'SHOW DATABASES;' >/dev/null 2>&1; then
-        printf '  %s MariaDB  danh sách CSDL:\n' "${GREEN}✓${NC}"
-        "${DC[@]}" exec -T mariadb mariadb -uroot -p"$(env_val MARIADB_PASSWORD)" -N -e 'SHOW DATABASES;' 2>/dev/null \
+    local root_password redis_password ai_redis_password
+    root_password="$(env_val MARIADB_ROOT_PASSWORD)"
+    redis_password="$(env_val REDIS_PASSWORD)"
+    ai_redis_password="$(env_val AI_REDIS_PASSWORD)"
+    if "${DC[@]}" exec -T -e "MYSQL_PWD=${root_password}" mariadb mariadb --protocol=socket --user=root -e 'SHOW DATABASES;' >/dev/null 2>&1; then
+        printf '  %s MariaDB  database list:\n' "${GREEN}✓${NC}"
+        "${DC[@]}" exec -T -e "MYSQL_PWD=${root_password}" mariadb mariadb --protocol=socket --user=root -N -e 'SHOW DATABASES;' 2>/dev/null \
             | grep -vE '^(information_schema|performance_schema|mysql|sys)$' | sed 's/^/       /'
     else
-        printf '  %s MariaDB  không truy vấn được\n' "${RED}✗${NC}"
+        printf '  %s MariaDB  not reachable\n' "${RED}✗${NC}"
     fi
 
-    if "${DC[@]}" exec -T redis redis-cli -a "$(env_val REDIS_PASSWORD)" ping 2>/dev/null | grep -q PONG; then
-        printf '  %s Redis    PONG\n' "${GREEN}✓${NC}"
-        "${DC[@]}" exec -T redis redis-cli -a "$(env_val REDIS_PASSWORD)" info keyspace 2>/dev/null \
-            | grep -E '^db[0-9]+:' | sed 's/^/       /' || echo "       (chưa có key nào)"
+    if "${DC[@]}" exec -T -e "REDISCLI_AUTH=${redis_password}" redis redis-cli ping 2>/dev/null | grep -q PONG; then
+        printf '  %s Backend Redis    PONG\n' "${GREEN}✓${NC}"
     else
-        printf '  %s Redis    không trả lời\n' "${RED}✗${NC}"
+        printf '  %s Backend Redis    not reachable\n' "${RED}✗${NC}"
+    fi
+    if "${DC[@]}" exec -T -e "REDISCLI_AUTH=${ai_redis_password}" ai_redis redis-cli ping 2>/dev/null | grep -q PONG; then
+        printf '  %s AI Redis         PONG\n' "${GREEN}✓${NC}"
+    else
+        printf '  %s AI Redis         not reachable\n' "${RED}✗${NC}"
     fi
     echo
 }
