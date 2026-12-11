@@ -17,7 +17,8 @@
  *  3. when the redirect lands on attempt.php of the same attempt it replaces only what differs between two pages
  *     (the children of #responseform and the question buttons of the navigation block), re-runs the question JS of the
  *     new page, and pushes the new URL.
- * Nothing is shown while the request runs; the old page stays as it is until the new one is ready.
+ * Nothing is shown while the request runs; the old page stays as it is until the new one is ready. Only when the server
+ * needs more than 0.7 s a thin progress bar appears at the top (hooks.slow): no skeleton, nothing greyed or disabled.
  *
  * Whenever something is not understood the engine does the ordinary thing instead, so the student never loses answers:
  *  - the page being left or the page received uses an editor, file manager, drag and drop or any JS this engine does not
@@ -40,6 +41,8 @@ type Hooks = {
     announce: (text: string) => void;
     /** Show or hide Moodle's "connection error" message. */
     fail: (failed: boolean) => void;
+    /** True while the server is slow to answer (a thin progress bar only: no skeleton, nothing is greyed or disabled). */
+    slow: (slow: boolean) => void;
 };
 
 type AmdCall = {module: string; fn: string; args: unknown[]};
@@ -60,6 +63,8 @@ const W = window as any;
 const FORM_ID = 'responseform';
 const BODY_ID = 'page-mod-quiz-attempt';
 const NAV_BUTTONS = new Set(['mod_quiz-next-nav', 'mod_quiz-prev-nav']);
+/** A page change that answers faster than this shows nothing at all; slower ones get the thin progress bar. */
+const SLOW_AFTER = 700;
 // Nodes that mean "this question needs an editor or an uploader": the engine does not drive those.
 const HEAVY_CONTENT = '[contenteditable="true"], .tox, .editor_atto, .filemanager, .filepicker';
 // YUI modules that attempt.php always loads and that this engine knows how to keep running.
@@ -185,6 +190,7 @@ export const createPager = (hooks: Hooks): (() => void) | null => {
 
     let busy = false;
     let disposed = false;
+    let leaving = false; // Handing over to a normal page load: the bar stays until the browser replaces the page.
     const navBlock = () => document.querySelector<HTMLElement>('#mod_quiz_navblock .qn_buttons');
 
     // --- Autosave: Moodle stops it for good on submit; here it only pauses while the request is running. -----------
@@ -240,6 +246,7 @@ export const createPager = (hooks: Hooks): (() => void) | null => {
     };
 
     const hardNavigate = (href: string) => {
+        leaving = true;
         markSubmitted();
         window.location.assign(href);
     };
@@ -325,6 +332,19 @@ export const createPager = (hooks: Hooks): (() => void) | null => {
     };
 
     const go = async (submitter: HTMLElement | null, page: number | null, push: boolean) => {
+        leaving = false;
+        const timer = window.setTimeout(() => hooks.slow(true), SLOW_AFTER);
+        try {
+            await change(submitter, page, push);
+        } finally {
+            window.clearTimeout(timer);
+            if (!leaving) {
+                hooks.slow(false);
+            }
+        }
+    };
+
+    const change = async (submitter: HTMLElement | null, page: number | null, push: boolean) => {
         busy = true;
         form.setAttribute('aria-busy', 'true');
         pauseAutosave();
