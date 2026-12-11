@@ -85,6 +85,117 @@ body:not(.editing)[id^="page-course-view-"] {
     }
 }
 
+// ---- Trang Calendar: ô chọn khoá học có CÙNG giao diện với nút "Month" ---------------------------------------------------------------
+// Ô chọn khoá học là <select> gốc (calendar/renderer.php, không đổi): hộp đóng thì mỏng và đậm khác nút "Month" (viền nhạt hơn, chữ thường,
+// mũi tên to và đậm), còn danh sách thả xuống do trình duyệt vẽ nên có nền xanh hệ điều hành, góc vuông, không giống menu Bootstrap của "Month".
+// CSS không tô được popup của <select> gốc; `appearance: base-select` (Chrome/Edge 135+) cho phép tô cả hộp đóng lẫn popup mà vẫn là <select>
+// thật: bàn phím, đọc màn hình, trình chọn trên điện thoại và sự kiện change của Moodle (core_calendar/calendar) giữ nguyên.
+// Trình duyệt chưa hỗ trợ thì @supports bỏ qua toàn bộ khối này và giữ <select> như cũ.
+// Các giá trị dưới đây là giá trị đã đo của .btn.btn-outline-secondary.dropdown-toggle và .dropdown-menu/.dropdown-item (xem _navbar.scss, _buttons.scss);
+// menu "Month" không có bóng đổ (Bootstrap $enable-shadows = false) nên popup này cũng không có.
+// Màu viền/chữ/hover của hộp đóng lấy từ chính các biến --bs-btn-* của .btn-outline-secondary (sáng và tối), nên đổi màu ở đâu thì hai ô cùng đổi.
+// @extend phải nằm ngoài @supports (Sass không cho @extend từ trong at-rule); ngoài khối này nó chỉ khai báo biến CSS, không vẽ gì.
+select.cal_courses_flt {
+    @extend .btn-outline-secondary;
+}
+
+@supports (appearance: base-select) {
+    select.cal_courses_flt,
+    select.cal_courses_flt::picker(select) {
+        appearance: base-select;
+    }
+
+    // Hộp đóng = nút outline-secondary: viền + chữ cùng màu, đậm 600, hover/đang mở thì nền đặc đổi màu chữ, mũi tên chevron FontAwesome 9px của .dropdown-toggle::after.
+    select.cal_courses_flt {
+        align-items: center;
+        background-color: transparent;
+        background-image: none;
+        border: 1px solid var(--bs-btn-border-color);
+        border-radius: $ntt-radius;
+        box-shadow: none;
+        color: var(--bs-btn-color);
+        cursor: pointer;
+        display: inline-flex;
+        font-size: .875rem;
+        font-weight: 600;
+        padding: 0 1rem;
+        transition: background-color .15s ease, border-color .15s ease, color .15s ease;
+
+        &:focus {
+            box-shadow: none;
+        }
+
+        &::picker-icon {
+            color: inherit;
+            content: fa-content($fa-var-chevron-down);
+            font: var(--fa-font-solid);
+            font-size: 9px;
+            margin-inline-start: 4px;
+            rotate: none; // nút "Month" không xoay mũi tên khi mở
+            transition: none;
+            width: 9px;
+        }
+    }
+
+    // Trạng thái: _forms.scss đặt viền xanh cho .form-select:hover:not(:disabled):not(:focus) và .form-select:focus (khi popup mở tiêu điểm nằm trong popup
+    // nên ô không còn :focus mà vẫn :hover). Thêm lớp .form-select (markup có sẵn) + :not(:disabled) để thắng độ ưu tiên, không cần !important.
+    select.cal_courses_flt.form-select {
+        &:focus:not(:disabled) {
+            border-color: var(--bs-btn-border-color);
+        }
+
+        &:hover:not(:disabled),
+        &:open:not(:disabled) {
+            background-color: var(--bs-btn-hover-bg);
+            border-color: var(--bs-btn-hover-border-color);
+            color: var(--bs-btn-hover-color);
+        }
+    }
+
+    // Popup = .dropdown-menu: nền như menu "Month", viền mảnh, bo 8px, padding dọc .5rem, rộng tối thiểu 10rem, cách ô 2px, không bóng đổ.
+    select.cal_courses_flt::picker(select) {
+        background-color: var(--bs-body-bg);
+        border: 1px solid var(--ntt-border);
+        border-radius: $ntt-radius;
+        box-shadow: none;
+        margin-block: 2px;
+        max-block-size: min(24rem, 60vh);
+        min-inline-size: #{"max(10rem, anchor-size(self-inline))"}; // Sass không biết anchor-size(): chuyển nguyên văn sang CSS
+        padding: .5rem 0;
+    }
+
+    // Mục = .dropdown-item: chữ .875rem, đệm .25rem 1rem, hover xanh nhạt, mục đang chọn xanh đặc chữ trắng (không dấu tích).
+    select.cal_courses_flt option {
+        background-color: transparent;
+        border-radius: 0;
+        color: var(--ntt-text);
+        font-size: .875rem;
+        font-weight: 400;
+        line-height: 1.55;
+        min-block-size: 0;
+        padding: .25rem 1rem;
+        transition: background-color .15s ease, color .15s ease;
+        white-space: nowrap;
+
+        &::checkmark {
+            display: none;
+        }
+
+        &:hover,
+        &:focus,
+        &:focus-visible {
+            background-color: var(--ntt-primary-soft);
+            color: var(--ntt-on-primary-soft);
+            outline: 0;
+        }
+
+        &:checked {
+            background-color: var(--ntt-primary);
+            color: #fff;
+        }
+    }
+}
+
 // Hàng điều hướng tháng (‹ November | December 2026 | January ›), lưới tháng và chân trang: Boost đặt width 98% + margin auto nên mỗi
 // khối lùi vào ~13px so với tiêu đề và dải điều khiển. Cho cùng một cạnh trái/phải; giữ khoảng cách dọc 10px.
 #page-calendar-view .maincalendar {
