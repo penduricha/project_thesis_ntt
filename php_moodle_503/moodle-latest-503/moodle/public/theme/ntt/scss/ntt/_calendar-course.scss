@@ -409,3 +409,196 @@ a.arrow_link {
         }
     }
 }
+
+// ---- Lưới tháng gọn, vừa khung nhìn, ít phải cuộn ------------------------------------------------------------------------------------
+// Trước đây Boost đặt cứng chiều cao mỗi ô ngày 11.5em (~184px) nên cả tháng cao ~1000px và luôn phải cuộn. Nay chiều cao ô lấy từ biến
+// --ntt-cal-cell-h: island React CalendarFit.tsx đo chỗ còn lại dưới đầu trang và đặt giá trị chính xác (inline trên #region-main, ghi đè
+// ước lượng bên dưới). Chưa chạy JS thì dùng ước lượng theo 100dvh (đầu trang + dải điều khiển + chân lịch ≈ 23.5rem, chia 5 tuần),
+// nên không bị nhảy bố cục nhiều khi island vào cuộc. Cấu trúc HTML/JS của Moodle (popover, kéo thả, "N more", lọc theo loại) giữ nguyên.
+#page-calendar-view #region-main {
+    --ntt-cal-cell-h: clamp(4.75rem, calc((100dvh - 23.5rem) / 5), 15rem);
+}
+
+#page-calendar-view #region-main .maincalendar .calendarwrapper {
+    // Hàng điều hướng tháng sát dải điều khiển hơn, lưới sát hàng điều hướng.
+    .calendar-controls {
+        margin-bottom: 0;
+    }
+
+    .calendarmonth {
+        border-collapse: collapse;
+        margin: .5rem 0 0;
+
+        th,
+        td {
+            border: 1px solid var(--ntt-border);
+        }
+
+        // Tên thứ: nhỏ, đậm vừa, canh trái cùng lề với số ngày bên dưới.
+        th {
+            color: var(--ntt-text-muted);
+            font-size: .75rem;
+            font-weight: 600;
+            letter-spacing: .02em;
+            padding: .5rem;
+            text-transform: uppercase;
+        }
+
+        td {
+            padding: .25rem .375rem;
+            transition: background-color .15s ease;
+
+            // Chiều cao nội dung ô: thay quy tắc `td > div { height: 11.5em }` của Boost (độ ưu tiên 1-2-2, ở đây cao hơn).
+            > div {
+                height: var(--ntt-cal-cell-h);
+                overflow: hidden;
+            }
+
+            // Đến max-width: 768px Moodle dùng chế độ điện thoại riêng (ẩn sự kiện, ô vuông, `height: auto !important`): quy tắc đó vẫn thắng
+            // ở đó, nên lưới vừa khung nhìn chỉ có tác dụng từ 769px (khớp ngưỡng trong CalendarFit.tsx).
+
+            &.dayblank {
+                background-color: color-mix(in srgb, var(--ntt-text) 3%, transparent);
+            }
+
+            &.weekend:not(.today) {
+                background-color: color-mix(in srgb, var(--ntt-text) 2.5%, transparent);
+            }
+
+            &.today {
+                background-color: color-mix(in srgb, var(--ntt-primary) 7%, transparent);
+            }
+
+            // Boost tô xám cố định khi rê chuột (chữ số bị che ở chế độ tối); thay bằng nền xanh rất nhạt đúng token.
+            &.clickable:hover {
+                background-color: color-mix(in srgb, var(--ntt-primary) 6%, transparent);
+            }
+        }
+
+        // Số ngày: vòng tròn 1.75rem canh giữa bằng flex (Boost căn bằng padding 50% + line-height 0 nên số lệch khi là liên kết),
+        // cùng màu chữ cho ngày có và không có sự kiện; hôm nay giữ vòng tròn đặc của Boost.
+        .day-number-circle {
+            align-items: center;
+            border-radius: 50%;
+            color: var(--ntt-text);
+            display: inline-flex;
+            font-size: .8125rem;
+            font-weight: 500;
+            height: 1.75rem;
+            justify-content: center;
+            line-height: 1;
+            transition: background-color .15s ease, color .15s ease;
+            width: 1.75rem;
+
+            .day-number {
+                padding: 0;
+                width: auto;
+            }
+        }
+
+        // Hôm nay: vòng tròn đặc màu chính, chữ trắng (khai báo lại vì màu chữ chung ở trên thắng quy tắc `.today` của Boost).
+        td.today .day-number-circle {
+            background-color: var(--ntt-primary);
+            color: #fff;
+            font-weight: 700;
+        }
+
+        td a.day {
+            display: inline-block;
+            overflow: visible;
+            text-decoration: none;
+
+            &:hover .day-number-circle {
+                background-color: var(--ntt-primary-soft);
+                color: var(--ntt-on-primary-soft);
+            }
+
+            &:focus-visible {
+                border-radius: 50%;
+                outline: 2px solid var(--ntt-primary);
+                outline-offset: 1px;
+            }
+        }
+
+        // Danh sách sự kiện trong ô: chip một dòng, màu viền trái theo loại sự kiện (đúng bảng màu của "Events key").
+        ul {
+            display: flex;
+            flex-direction: column;
+            gap: 2px;
+            margin-top: 0;
+
+            li {
+                font-size: .75rem;
+                line-height: 1.35;
+                margin: 0;
+                padding: 0;
+            }
+
+            // Island CalendarFit ẩn chip không đủ chỗ; !important vì jQuery .show() của Moodle đặt display inline.
+            li[data-ntt-fit="hidden"] {
+                display: none !important; // stylelint-disable-line declaration-no-important
+            }
+
+            li[data-region="event-item"] {
+                --ntt-event: #{$calendarEventOtherBorderColor};
+
+                background-color: color-mix(in srgb, var(--ntt-event) 14%, transparent);
+                border-inline-start: 3px solid var(--ntt-event);
+                border-radius: 4px;
+                transition: background-color .15s ease;
+
+                &[data-eventtype-course] { --ntt-event: #{$calendarEventCourseBorderColor}; }
+                &[data-eventtype-site] { --ntt-event: #{$calendarEventGlobalBorderColor}; }
+                &[data-eventtype-category] { --ntt-event: #{$calendarEventCategoryBorderColor}; }
+                &[data-eventtype-group] { --ntt-event: #{$calendarEventGroupBorderColor}; }
+                &[data-eventtype-user] { --ntt-event: #{$calendarEventUserBorderColor}; }
+
+                &:hover {
+                    background-color: color-mix(in srgb, var(--ntt-event) 26%, transparent);
+                }
+
+                // Chấm tròn màu của Boost thừa khi đã có viền màu bên trái.
+                .calendar-circle {
+                    display: none;
+                }
+
+                > a {
+                    color: var(--ntt-text);
+                    display: block;
+                    max-width: 100%;
+                    padding: 1px 6px;
+                    text-decoration: none;
+
+                    &:hover .eventname {
+                        text-decoration: none;
+                    }
+                }
+            }
+
+            li.events-underway {
+                color: var(--ntt-text-muted);
+                overflow: hidden;
+                padding-inline: 6px;
+                text-overflow: ellipsis;
+                white-space: nowrap;
+            }
+
+            li[data-action="view-more-events"] {
+                strong {
+                    font-weight: 600;
+                }
+
+                a {
+                    color: var(--ntt-on-primary-soft);
+                    display: inline-block;
+                    padding: 0 6px;
+                    text-decoration: none;
+
+                    &:hover {
+                        text-decoration: underline;
+                    }
+                }
+            }
+        }
+    }
+}
