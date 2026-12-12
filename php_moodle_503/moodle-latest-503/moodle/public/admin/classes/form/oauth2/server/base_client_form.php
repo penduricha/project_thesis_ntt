@@ -16,9 +16,16 @@
 
 namespace core_admin\form\oauth2\server;
 
+use core\di;
+use core\exception\moodle_exception;
+use core\oauth2\server\client_manager;
 use core\oauth2\server\repository\scope_repository;
 use core\output\html_writer;
+use core\output\notification;
+use HTML_QuickForm_html;
 use moodleform;
+
+// cspell:ignore scopeslabel scopesfieldset moodleform
 
 /**
  * Base form for OAuth 2 client create/edit forms.
@@ -35,21 +42,21 @@ abstract class base_client_form extends moodleform {
      *
      * @var string
      */
-    protected const string SCOPE_ELEMENT_PREFIX = 'scope_';
+    protected const SCOPE_ELEMENT_PREFIX = 'scope_';
 
     /**
      * Name of the element that labels the scope list and carries its error.
      *
      * @var string
      */
-    protected const string SCOPE_LABEL = 'scopeslabel';
+    protected const SCOPE_LABEL = 'scopeslabel';
 
     /**
      * HTML id of the fieldset wrapping the scope checkboxes.
      *
      * @var string
      */
-    protected const string SCOPES_FIELDSET_ID = 'id_scopesfieldset';
+    protected const SCOPES_FIELDSET_ID = 'id_scopesfieldset';
 
     /**
      * Classes applied to the scopes fieldset when it carries a validation error.
@@ -62,7 +69,7 @@ abstract class base_client_form extends moodleform {
      *
      * @var string
      */
-    protected const string SCOPES_FIELDSET_ERROR_CLASS = 'border border-danger rounded p-2 mb-2';
+    protected const SCOPES_FIELDSET_ERROR_CLASS = 'border border-danger rounded p-2 mb-2';
 
     /**
      * The "Scopes" label text, including its required-field marker.
@@ -78,9 +85,9 @@ abstract class base_client_form extends moodleform {
      *
      * Its text is rewritten in {@see display()} once the scopes error, if any, is known.
      *
-     * @var \HTML_QuickForm_html|null
+     * @var HTML_QuickForm_html|null
      */
-    protected ?\HTML_QuickForm_html $scopesfieldsetopen = null;
+    protected ?HTML_QuickForm_html $scopesfieldsetopen = null;
 
     /**
      * Create an instance of a client form.
@@ -108,7 +115,7 @@ abstract class base_client_form extends moodleform {
     public function validation($data, $files): array {
         $errors = parent::validation($data, $files);
 
-        $errors += $this->validate_scope_fields($data, $files);
+        $errors += $this->validate_scope_fields($data);
 
         return $errors;
     }
@@ -186,7 +193,7 @@ abstract class base_client_form extends moodleform {
             'static',
             'redirecturis_footer',
             '',
-            \html_writer::span(get_string('oauth2server_clientcallbackurisdesc', 'admin'), 'text-muted small d-block'),
+            html_writer::span(get_string('oauth2server_clientcallbackurisdesc', 'admin'), 'text-muted small d-block'),
         );
     }
 
@@ -208,13 +215,10 @@ abstract class base_client_form extends moodleform {
         $firstredirecturi->setLabel(get_string('oauth2server_clientcallbackuris', 'admin'));
 
         // Remove the delete button from the first row.
-        $filteredelements = [];
-
-        foreach ($firstredirecturi->getElements() as $element) {
-            if (strpos($element->getName(), 'delete_redirecturi_field') === false) {
-                $filteredelements[] = $element;
-            }
-        }
+        $filteredelements = array_values(array_filter(
+            $firstredirecturi->getElements(),
+            static fn($element): bool => !str_contains((string) $element->getName(), 'delete_redirecturi_field'),
+        ));
 
         $firstredirecturi->setElements($filteredelements);
     }
@@ -241,6 +245,9 @@ abstract class base_client_form extends moodleform {
         // Tracks whether at least one URI has been set.
         $hasuriset = false;
 
+        // Resolved on first use only, so a form with no URIs never builds the manager.
+        $clientmanager = null;
+
         foreach ($redirecturis as $index => $redirecturi) {
             $uri = trim((string) ($redirecturi ?? ''));
 
@@ -252,13 +259,12 @@ abstract class base_client_form extends moodleform {
             // URI has been set. Next, let's validate it.
             $hasuriset = true;
 
-            $clientmanager = \core\di::get(\core\oauth2\server\client_manager::class);
+            $clientmanager ??= di::get(client_manager::class);
 
             try {
                 $clientmanager->validate_redirect_uri_format($uri);
-            } catch (\moodle_exception $e) {
+            } catch (moodle_exception) {
                 $errors["redirecturigroup[{$index}]"] = get_string('oauth2server_clientcallbackurisinvalid', 'admin');
-                continue;
             }
         }
 
@@ -278,12 +284,11 @@ abstract class base_client_form extends moodleform {
      * @return string Generated HTML.
      */
     protected function create_label(string $name, string $description): string {
-        $namespan = \html_writer::span($name, 'fw-semibold');
-        $descriptionspan = \html_writer::span($description, 'text-muted small');
+        $namespan = html_writer::span($name, 'fw-semibold');
+        $descriptionspan = html_writer::span($description, 'text-muted small');
 
-        return \html_writer::div($namespan . $descriptionspan, 'd-inline-flex flex-column ms-1');
+        return html_writer::div($namespan . $descriptionspan, 'd-inline-flex flex-column ms-1');
     }
-
 
     /**
      * Map the available scopes to form element names, keyed by element name.
@@ -321,9 +326,9 @@ abstract class base_client_form extends moodleform {
         // compete with, and duplicate, the fieldset's own focus announcement on a failed
         // submit. set_announce(false) keeps the info box exactly as it looks, without that
         // competing announcement.
-        $infonotification = new \core\output\notification(
+        $infonotification = new notification(
             get_string('oauth2server_client_scope_list', 'admin'),
-            \core\output\notification::NOTIFY_INFO,
+            notification::NOTIFY_INFO,
             false,
         );
         $infonotification->set_announce(false);
@@ -420,9 +425,9 @@ abstract class base_client_form extends moodleform {
      */
     #[\Override]
     public function display(): void {
-        if ($this->_form->getElementError(self::SCOPE_LABEL)) {
-            global $PAGE;
+        global $PAGE;
 
+        if ($this->_form->getElementError(self::SCOPE_LABEL)) {
             // Find the first element with an error by iterating in order they were added.
             $firsterrorelement = null;
             foreach ($this->_form->_elements as $element) {
@@ -440,7 +445,7 @@ abstract class base_client_form extends moodleform {
 
             // Only add autofocus/focus if scopes is the first error element.
             $isscopesfirsterror = ($firsterrorelement === self::SCOPE_LABEL);
-            $this->scopesfieldsetopen->setText($this->get_scopes_fieldset_open(true, $isscopesfirsterror));
+            $this->scopesfieldsetopen?->setText($this->get_scopes_fieldset_open(true, $isscopesfirsterror));
 
             if ($isscopesfirsterror) {
                 // Force focus onto the fieldset explicitly rather than relying on the autofocus
@@ -460,9 +465,9 @@ abstract class base_client_form extends moodleform {
      * Validate scope fields.
      *
      * @param array $data
-     * @param array $files
+     * @return array Array of errors indexed by form element name.
      */
-    private function validate_scope_fields(array $data, array $files): array {
+    private function validate_scope_fields(array $data): array {
         $errors = [];
         if (empty($this->get_submitted_scopes($data))) {
             // Reported against the label, which is the row that names the list.
