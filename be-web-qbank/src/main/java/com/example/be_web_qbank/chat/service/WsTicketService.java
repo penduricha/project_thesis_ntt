@@ -25,8 +25,17 @@ import java.util.Optional;
 @Service
 public class WsTicketService {
 
-    private static final String KEY_PREFIX = "chat:ws-ticket:";
     private static final int TICKET_BYTES = 32;
+
+    /** Separate Redis namespaces prevent a ticket issued for one socket from opening another channel. */
+    public enum Audience {
+        CHAT("chat:ws-ticket:"),
+        TWO_FA("2fa:ws-ticket:");
+
+        private final String keyPrefix;
+
+        Audience(String keyPrefix) { this.keyPrefix = keyPrefix; }
+    }
 
     public record Ticket(AuthSessionStore.Identity identity, Instant accessExpiresAt) { }
 
@@ -47,10 +56,15 @@ public class WsTicketService {
     }
 
     public WsTicketDto issue(AuthSessionStore.Identity identity, Instant accessExpiresAt) {
-        if (identity == null || accessExpiresAt == null || !accessExpiresAt.isAfter(Instant.now())) {
+        return issue(identity, accessExpiresAt, Audience.CHAT);
+    }
+
+    public WsTicketDto issue(AuthSessionStore.Identity identity, Instant accessExpiresAt, Audience audience) {
+        if (identity == null || accessExpiresAt == null || !accessExpiresAt.isAfter(Instant.now()) || audience == null) {
             throw new ChatException(HttpStatus.UNAUTHORIZED, "ACCESS_TOKEN_EXPIRED", "Phiên đăng nhập đã hết hạn.");
         }
-        rateLimiter.check("ticket", identity.adminId(), properties.getRate().getTicketsPerMinute(), 60);
+        String action = audience == Audience.CHAT ? "ticket" : "twofa-ticket";
+        rateLimiter.check(action, identity.adminId(), properties.getRate().getTicketsPerMinute(), 60);
 
         byte[] bytes = new byte[TICKET_BYTES];
         random.nextBytes(bytes);
@@ -61,21 +75,27 @@ public class WsTicketService {
         String value = identity.adminId() + "|" + identity.client().name() + "|" + identity.sessionId()
                 + "|" + accessExpiresAt.toEpochMilli();
         try {
-            redis.opsForValue().set(KEY_PREFIX + ticket, value, Duration.ofSeconds(ttl));
-        } catch (RuntimeException e) {
-            log.warn("Chat: Redis lỗi khi lưu vé WebSocket: {}", e.toString());
+            redis.opsForValue().set(audience.keyPrefix + ticket, value, Duration.ofSeconds(ttl));
+        } catch (RuntimeException ignored) {
+            // Never log the Redis command: it may contain the one-use ticket key.
+            log.warn("Realtime WS ticket store unavailable while issuing a ticket");
             throw ChatException.unavailable("REALTIME_UNAVAILABLE", "Kênh thời gian thực tạm thời không dùng được.");
         }
         return new WsTicketDto(ticket, ttl);
     }
 
-    /** Consume once; empty means malformed, replayed, expired, or not found. */
+    /** Consume a chat ticket once; empty means malformed, replayed, expired, or not found. */
     public Optional<Ticket> consume(String ticket) {
-        if (ticket == null || ticket.isBlank() || ticket.length() > 128) {
+        return consume(ticket, Audience.CHAT);
+    }
+
+    /** Consume an audience-bound ticket once; chat tickets cannot open the 2FA event channel, or vice versa. */
+    public Optional<Ticket> consume(String ticket, Audience audience) {
+        if (ticket == null || ticket.isBlank() || ticket.length() > 128 || audience == null) {
             return Optional.empty();
         }
         try {
-            String value = redis.execute(GET_AND_DELETE, List.of(KEY_PREFIX + ticket));
+            String value = redis.execute(GET_AND_DELETE, List.of(audience.keyPrefix + ticket));
             if (value == null) return Optional.empty();
             String[] parts = value.split("\\|", -1);
             if (parts.length != 4 || !parts[2].matches("[0-9a-fA-F-]{36}")) return Optional.empty();
@@ -86,8 +106,9 @@ public class WsTicketService {
             return Optional.of(new Ticket(identity, expiry));
         } catch (IllegalArgumentException e) {
             return Optional.empty();
-        } catch (RuntimeException e) {
-            log.warn("Chat: Redis lỗi khi đọc vé WebSocket: {}", e.toString());
+        } catch (RuntimeException ignored) {
+            // Never log the Redis command or key; the key contains the one-use ticket.
+            log.warn("Realtime WS ticket store unavailable while consuming a ticket");
             throw ChatException.unavailable("REALTIME_UNAVAILABLE", "Kênh thời gian thực tạm thời không dùng được.");
         }
     }

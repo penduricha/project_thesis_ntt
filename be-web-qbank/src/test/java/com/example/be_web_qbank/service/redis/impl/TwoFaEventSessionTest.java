@@ -4,12 +4,15 @@ import org.junit.jupiter.api.Test;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verify;
 
-/** Unit tests only. A live HTTP/SSE and Redis integration test is still required. */
+/** Unit tests only. A live HTTP/WebSocket and Redis integration test is still required. */
 class TwoFaEventSessionTest {
     @Test
     void revokedStreamIsRemovedBeforePublishingWhileOtherSessionRemains() {
-        var service = new TwoFaEventServiceImpl();
+        var sockets = mock(TwoFaWebSocketRegistry.class);
+        var service = new TwoFaEventServiceImpl(sockets);
         var firstAllowed = new AtomicBoolean(true);
         var firstChecks = new AtomicInteger();
         var secondChecks = new AtomicInteger();
@@ -24,7 +27,7 @@ class TwoFaEventSessionTest {
 
     @Test
     void validationOutageClosesStreamOnHeartbeat() {
-        var service = new TwoFaEventServiceImpl();
+        var service = new TwoFaEventServiceImpl(mock(TwoFaWebSocketRegistry.class));
         var checks = new AtomicInteger();
         service.subscribe(7L, () -> {
             if (checks.incrementAndGet() > 1) throw new IllegalStateException("store unavailable");
@@ -33,5 +36,15 @@ class TwoFaEventSessionTest {
         service.sendHeartbeat();
         service.publish(7L, TwoFaEventServiceImpl.PENDING);
         assertEquals(2, checks.get());
+    }
+
+    @Test
+    void statusChangePublishesWebSocketInvalidation() {
+        var sockets = mock(TwoFaWebSocketRegistry.class);
+        var service = new TwoFaEventServiceImpl(sockets);
+
+        service.publish(7L, TwoFaEventServiceImpl.NOT_ENABLED);
+
+        verify(sockets).publishStatusChanged(7L);
     }
 }

@@ -85,7 +85,8 @@ ai:
     # zero | few | few_cot (E2 | E3 | E4)
     question-check-mode: few_cot
     few-shot-count: 3
-    # Tiền kiểm tất định ở backend (trùng phương án, lộ đáp án, câu dẫn/phương án rỗng)
+    # Tiền kiểm tất định: trường rỗng, lộ đáp án, trùng phương án, chênh lệch độ dài cực đoan,
+    # và tra từ điển tiếng Việt thận trọng (chỉ token có ký tự/dấu tiếng Việt; không tự sửa).
     rule-preflight: true
     # Bật true nếu muốn LLM gợi ý thêm độ khó 1..5 vào suggested_difficulty
     suggest-difficulty: false

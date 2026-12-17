@@ -160,71 +160,115 @@ public class AdminControllerMgmtWeb {
     }
 
     // POST-only: rotating a refresh token mutates session state and must not be a GET.
+    // Idempotency-Key lets a client recover the exact pair if the first response is lost.
     @PostMapping("/auth/login/auto/refresh-token")
     public ResponseEntity<?> loginAdminAutoBySendRefreshToken(
-            @RequestHeader(value = "Authorization", required = false) String authHeader) throws RuntimeException {
+            @RequestHeader(value = "Authorization", required = false) String authHeader,
+            @RequestHeader(value = "Idempotency-Key", required = false) String requestId) throws RuntimeException {
 
-        // 1. Kiểm tra sự tồn tại & định dạng của Header Authorization
         if (authHeader == null || !authHeader.startsWith("Bearer ")) {
-            Map<String, Object> responseError = new HashMap<>();
-            responseError.put("success", false);
-            responseError.put("message", "Wrong format Header Authorization (Bearer <token>).");
-            responseError.put("data", null);
-            return ResponseEntity.status(HttpStatus.UNAUTHORIZED).body(responseError);
+            return ResponseEntity.status(HttpStatus.UNAUTHORIZED).body(Map.of(
+                    "success", false, "message", "Wrong format Header Authorization (Bearer <token>).", "data", Map.of()));
+        }
+        if (requestId != null && !AdminTokenServiceImpl.isValidRefreshIdempotencyKey(requestId)) {
+            return ResponseEntity.badRequest().body(Map.of(
+                    "success", false, "message", "Invalid refresh Idempotency-Key.", "data", Map.of()));
         }
 
-        // 2. Lấy Token ra khỏi chuỗi "Bearer "
         String jwtToken = authHeader.substring(7);
-
-        // 3. Verify chữ ký, hạn sử dụng và token_type == REFRESH
         if (!adminJwtTokenProvider.validateRefreshToken(jwtToken)) {
-            Map<String, Object> responseInvalid = new HashMap<>();
-            responseInvalid.put("success", false);
-            responseInvalid.put("message", "Token is invalid or expired.");
-            responseInvalid.put("data", null);
-            return ResponseEntity.status(HttpStatus.UNAUTHORIZED).body(responseInvalid);
+            return ResponseEntity.status(HttpStatus.UNAUTHORIZED).body(Map.of(
+                    "success", false, "message", "Token is invalid or expired.", "data", Map.of()));
         }
 
         AuthSessionStore.Identity identity = adminJwtTokenProvider.parseIdentity(jwtToken, "REFRESH");
-        boolean isTokenExist = identity != null && identity.client() == AuthSessionStore.Client.WEB
-                && adminTokenService.findAdminRefreshTokenByJwtToken(jwtToken);
-        if (!isTokenExist) {
-            Map<String, Object> responseNotFound = new HashMap<>();
-            responseNotFound.put("success", false);
-            responseNotFound.put("message", "Token is unexisted or revoked in Redis.");
-            responseNotFound.put("data", null);
-            // Trả về 401 Unauthorized khi token không tìm thấy trong Redis
-            return ResponseEntity.status(HttpStatus.UNAUTHORIZED).body(responseNotFound);
+        if (identity == null || identity.client() != AuthSessionStore.Client.WEB) {
+            return ResponseEntity.status(HttpStatus.UNAUTHORIZED).body(Map.of(
+                    "success", false, "message", "Token is unexisted or revoked in Redis.", "data", Map.of()));
         }
 
-        // 5. Trích xuất adminId từ Token hợp lệ
-        Long adminId = adminJwtTokenProvider.getAdminIdFromToken(jwtToken);
+        if (requestId != null) {
+            AdminTokenServiceImpl.RefreshReplay replay =
+                    adminTokenService.findRefreshReplay(jwtToken, requestId, AuthSessionStore.Client.WEB);
+            if (replay != null) {
+                if (!sessions.touch(identity)) {
+                    return ResponseEntity.status(HttpStatus.UNAUTHORIZED).body(Map.of(
+                            "success", false, "message", "Web session is unexisted or ended.", "data", Map.of()));
+                }
+                return refreshReplayResponse(replay);
+            }
+        }
 
-        // 6. Xoay vòng token: xóa refresh token cũ, tạo cặp token mới.
-        //    Phân biệt từ chối token với lỗi cấp token sau khi đã tiêu thụ token cũ.
-        if (!sessions.touch(identity) || !adminTokenService.removeAdminRefreshTokenByJwtToken(jwtToken)) {
-            Map<String, Object> responseRemoveFailed = new HashMap<>();
-            responseRemoveFailed.put("success", false);
-            responseRemoveFailed.put("message", "Can't remove old refresh token.");
-            responseRemoveFailed.put("data", null);
-            return ResponseEntity.status(HttpStatus.UNAUTHORIZED).body(responseRemoveFailed);
+        if (!adminTokenService.findAdminRefreshTokenByJwtToken(jwtToken)) {
+            if (requestId != null && adminTokenService.isRefreshRotationPending(
+                    jwtToken, requestId, AuthSessionStore.Client.WEB)) return refreshPendingResponse();
+            return ResponseEntity.status(HttpStatus.UNAUTHORIZED).body(Map.of(
+                    "success", false, "message", "Token is unexisted or revoked in Redis.", "data", Map.of()));
+        }
+
+        if (!sessions.touch(identity)) {
+            return ResponseEntity.status(HttpStatus.UNAUTHORIZED).body(Map.of(
+                    "success", false, "message", "Web session is unexisted or ended.", "data", Map.of()));
+        }
+        boolean removed = requestId == null
+                ? adminTokenService.removeAdminRefreshTokenByJwtToken(jwtToken)
+                : adminTokenService.removeAdminRefreshTokenByJwtToken(jwtToken, requestId);
+        if (!removed) {
+            if (requestId != null) {
+                AdminTokenServiceImpl.RefreshReplay replay =
+                        adminTokenService.findRefreshReplay(jwtToken, requestId, AuthSessionStore.Client.WEB);
+                if (replay != null && sessions.touch(identity)) return refreshReplayResponse(replay);
+                if (adminTokenService.isRefreshRotationPending(
+                        jwtToken, requestId, AuthSessionStore.Client.WEB)) return refreshPendingResponse();
+            }
+            return ResponseEntity.status(HttpStatus.UNAUTHORIZED).body(Map.of(
+                    "success", false, "message", "Can't remove old refresh token.", "data", Map.of()));
         }
 
         Map<String, Object> tokenNew = adminTokenService.createTokenAdmin(identity);
         if (tokenNew == null || tokenNew.isEmpty()) {
-            Map<String, Object> responseCreateFailed = new HashMap<>();
-            responseCreateFailed.put("success", false);
-            responseCreateFailed.put("message", "Can't create new tokens; refresh state is uncertain.");
-            responseCreateFailed.put("data", null);
-            return ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE).body(responseCreateFailed);
+            return ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE).body(Map.of(
+                    "success", false, "message", "Can't create new tokens; refresh state is uncertain.", "data", Map.of()));
+        }
+        if (requestId != null) {
+            Object access = tokenNew.get("accessToken");
+            Object refresh = tokenNew.get("refreshToken");
+            if (!(access instanceof String accessToken) || !(refresh instanceof String refreshToken)) {
+                return ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE).body(Map.of(
+                        "success", false, "message", "Refresh response is unavailable; retry with the same Idempotency-Key.", "data", Map.of()));
+            }
+            try {
+                adminTokenService.storeRefreshReplay(jwtToken, requestId, identity, accessToken, refreshToken);
+            } catch (RuntimeException e) {
+                log.warn("Cannot persist idempotent web refresh response; client may retry with the same request ID.");
+                return refreshPendingResponse();
+            }
         }
 
-        // 7. Trả về Response thành công (HTTP 200 OK)
         Map<String, Object> responseSuccess = new HashMap<>();
         responseSuccess.put("success", true);
         responseSuccess.put("message", "Auto login successfully.");
         responseSuccess.put("data", tokenNew);
         return ResponseEntity.ok(responseSuccess);
+    }
+
+    private ResponseEntity<?> refreshReplayResponse(AdminTokenServiceImpl.RefreshReplay replay) {
+        Map<String, Object> data = new HashMap<>();
+        data.put("adminId", replay.adminId());
+        data.put("accessToken", replay.accessToken());
+        data.put("refreshToken", replay.refreshToken());
+        Map<String, Object> body = new HashMap<>();
+        body.put("success", true);
+        body.put("message", "Auto login successfully.");
+        body.put("data", data);
+        return ResponseEntity.ok(body);
+    }
+
+    private ResponseEntity<?> refreshPendingResponse() {
+        return ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE)
+                .header(HttpHeaders.RETRY_AFTER, "1")
+                .body(Map.of("success", false, "message",
+                        "Refresh rotation is still being committed; retry with the same Idempotency-Key.", "data", Map.of()));
     }
 
     @GetMapping("/information/basic")

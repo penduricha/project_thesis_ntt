@@ -167,7 +167,8 @@ public class TotpDisableServiceImpl {
         // offset: -1 / 0 / +1 giống TOTP_LOGIN_OK, để thống kê độ trễ cho luận văn
         auditService.log(adminId, AuthEvent.TOTP_DISABLED, true, ip, userAgent,
                 "offset=" + outcome.matchedOffset());
-        // Mọi tab web chuyển sang "Chưa kích hoạt 2FA" mà không cần tải lại trang
+        // After the DB transaction commits, invalidate connected web tabs over WebSocket (and legacy SSE clients).
+        // The browser reloads status from the authoritative endpoint before changing its badge.
         eventService.publish(adminId, TwoFaEventServiceImpl.NOT_ENABLED);
     }
 

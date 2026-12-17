@@ -149,8 +149,8 @@ logging:
 # Mọi con số của module chat (xem ChatProperties). Giá trị bên dưới là mặc định, xóa dòng nào thì dùng mặc định trong mã.
 chat:
   ws:
-    # Origin pattern được phép bắt tay WebSocket. Ứng dụng mobile gốc không gửi
-    # Origin nên luôn qua.
+    # Allowlist Origin dùng chung cho chat, 2FA và liveness WebSocket.
+    # Native mobile chat có thể không gửi Origin; 2FA/liveness yêu cầu browser Origin hợp lệ.
     # BẮT BUỘC phải set CHAT_WS_ALLOWED_ORIGINS rõ ràng trong môi trường thật.
     # Không được để mặc định localhost.
     allowed-origin-patterns: ${CHAT_WS_ALLOWED_ORIGINS}

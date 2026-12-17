@@ -218,52 +218,90 @@ public class AdminControllerMgmtMobile {
 
     // ===================== AUTO LOGIN BẰNG REFRESH TOKEN =====================
     // POST-only: rotating a refresh token mutates session state and must not be a GET.
+    // Idempotency-Key lets a mobile client recover the exact pair if the first response is lost.
     @PostMapping("/auth/login/auto/refresh-token")
     public ResponseEntity<?> loginAdminMobileAutoBySendRefreshToken(
-            @RequestHeader(value = "Authorization", required = false) String authHeader) throws RuntimeException {
+            @RequestHeader(value = "Authorization", required = false) String authHeader,
+            @RequestHeader(value = "Idempotency-Key", required = false) String requestId) throws RuntimeException {
 
-        // 1. Kiểm tra sự tồn tại & định dạng của Header Authorization
         if (authHeader == null || !authHeader.startsWith("Bearer ")) {
             return ResponseEntity.status(HttpStatus.UNAUTHORIZED)
                     .body(errorBody("Wrong format Header Authorization (Bearer <token>)."));
         }
+        if (requestId != null && !AdminTokenServiceImpl.isValidRefreshIdempotencyKey(requestId)) {
+            return ResponseEntity.badRequest().body(errorBody("Invalid refresh Idempotency-Key."));
+        }
 
-        // 2. Lấy Token ra khỏi chuỗi "Bearer "
         String jwtToken = authHeader.substring(7);
-
-        // 3. Verify chữ ký, hạn sử dụng và token_type == REFRESH
         if (!adminJwtTokenProvider.validateRefreshToken(jwtToken)) {
             return ResponseEntity.status(HttpStatus.UNAUTHORIZED)
                     .body(errorBody("Token is invalid or expired."));
         }
 
-        // 4. Kiểm tra sự tồn tại của Refresh Token trong Redis DB
-        if (!adminTokenService.findAdminRefreshTokenByJwtToken(jwtToken)) {
-            return ResponseEntity.status(HttpStatus.UNAUTHORIZED)
-                    .body(errorBody("Token is unexisted or revoked in Redis."));
-        }
-
-        // 5. Trích xuất adminId từ Token hợp lệ
         AuthSessionStore.Identity identity = adminJwtTokenProvider.parseIdentity(jwtToken, "REFRESH");
-        Long adminId = identity == null ? null : identity.adminId();
-
-        if (identity == null || identity.client() != AuthSessionStore.Client.MOBILE || !sessions.touch(identity)) {
+        if (identity == null || identity.client() != AuthSessionStore.Client.MOBILE) {
             return ResponseEntity.status(HttpStatus.UNAUTHORIZED)
                     .body(errorBody("Mobile session is unexisted or ended."));
         }
 
-        // 7. Xoay vòng token: xoá refresh token cũ, tạo cặp token mới.
-        if (!adminTokenService.removeAdminRefreshTokenByJwtToken(jwtToken)) {
+        if (requestId != null) {
+            AdminTokenServiceImpl.RefreshReplay replay =
+                    adminTokenService.findRefreshReplay(jwtToken, requestId, AuthSessionStore.Client.MOBILE);
+            if (replay != null) {
+                if (!sessions.touch(identity)) {
+                    return ResponseEntity.status(HttpStatus.UNAUTHORIZED)
+                            .body(errorBody("Mobile session is unexisted or ended."));
+                }
+                return refreshReplayResponse(replay);
+            }
+        }
+
+        if (!adminTokenService.findAdminRefreshTokenByJwtToken(jwtToken)) {
+            if (requestId != null && adminTokenService.isRefreshRotationPending(
+                    jwtToken, requestId, AuthSessionStore.Client.MOBILE)) return refreshPendingResponse();
+            return ResponseEntity.status(HttpStatus.UNAUTHORIZED)
+                    .body(errorBody("Token is unexisted or revoked in Redis."));
+        }
+        if (!sessions.touch(identity)) {
+            return ResponseEntity.status(HttpStatus.UNAUTHORIZED)
+                    .body(errorBody("Mobile session is unexisted or ended."));
+        }
+
+        boolean removed = requestId == null
+                ? adminTokenService.removeAdminRefreshTokenByJwtToken(jwtToken)
+                : adminTokenService.removeAdminRefreshTokenByJwtToken(jwtToken, requestId);
+        if (!removed) {
+            if (requestId != null) {
+                AdminTokenServiceImpl.RefreshReplay replay =
+                        adminTokenService.findRefreshReplay(jwtToken, requestId, AuthSessionStore.Client.MOBILE);
+                if (replay != null && sessions.touch(identity)) return refreshReplayResponse(replay);
+                if (adminTokenService.isRefreshRotationPending(
+                        jwtToken, requestId, AuthSessionStore.Client.MOBILE)) return refreshPendingResponse();
+            }
             return ResponseEntity.status(HttpStatus.UNAUTHORIZED)
                     .body(errorBody("Can't remove old refresh token."));
         }
+
         Map<String, Object> tokenNew = adminTokenService.createTokenAdmin(identity);
         if (tokenNew == null || tokenNew.isEmpty()) {
             return ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE)
                     .body(errorBody("Can't create new tokens; refresh state is uncertain."));
         }
-
-        // 8. Gia hạn phiên mobile theo token mới
+        if (requestId != null) {
+            Object access = tokenNew.get("accessToken");
+            Object refresh = tokenNew.get("refreshToken");
+            if (!(access instanceof String accessToken) || !(refresh instanceof String refreshToken)) {
+                return ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE)
+                        .body(errorBody("Refresh response is unavailable; retry with the same Idempotency-Key."));
+            }
+            try {
+                adminTokenService.storeRefreshReplay(jwtToken, requestId, identity, accessToken, refreshToken);
+            } catch (RuntimeException e) {
+                log.warn("Cannot persist idempotent mobile refresh response; client may retry with the same request ID.");
+                return ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE)
+                        .body(errorBody("Refresh response is temporarily unavailable; retry with the same Idempotency-Key."));
+            }
+        }
 
         Map<String, Object> responseSuccess = new HashMap<>();
         responseSuccess.put("success", true);
@@ -336,6 +374,24 @@ public class AdminControllerMgmtMobile {
         body.put("message", "Tài khoản đã đăng nhập ở một thiết bị khác.");
         body.put("data", data);
         return body;
+    }
+
+    private ResponseEntity<?> refreshReplayResponse(AdminTokenServiceImpl.RefreshReplay replay) {
+        Map<String, Object> data = new HashMap<>();
+        data.put("adminId", replay.adminId());
+        data.put("accessToken", replay.accessToken());
+        data.put("refreshToken", replay.refreshToken());
+        Map<String, Object> body = new HashMap<>();
+        body.put("success", true);
+        body.put("message", "Auto login successfully.");
+        body.put("data", data);
+        return ResponseEntity.ok(body);
+    }
+
+    private ResponseEntity<?> refreshPendingResponse() {
+        return ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE)
+                .header(HttpHeaders.RETRY_AFTER, "1")
+                .body(errorBody("Refresh rotation is still being committed; retry with the same Idempotency-Key."));
     }
 
     private Map<String, Object> errorBody(String message) {

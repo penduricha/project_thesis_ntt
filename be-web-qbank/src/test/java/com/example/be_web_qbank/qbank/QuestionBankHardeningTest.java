@@ -130,9 +130,9 @@ class QuestionBankHardeningTest {
     @Test
     void autoLoginAndRefreshArePostOnly() throws Exception {
         assertPostOnly(AdminControllerMgmtWeb.class.getMethod("loginAdminAutoBySendAccessToken", String.class));
-        assertPostOnly(AdminControllerMgmtWeb.class.getMethod("loginAdminAutoBySendRefreshToken", String.class));
+        assertPostOnly(AdminControllerMgmtWeb.class.getMethod("loginAdminAutoBySendRefreshToken", String.class, String.class));
         assertPostOnly(AdminControllerMgmtMobile.class.getMethod("loginAdminMobileAutoBySendAccessToken", String.class));
-        assertPostOnly(AdminControllerMgmtMobile.class.getMethod("loginAdminMobileAutoBySendRefreshToken", String.class));
+        assertPostOnly(AdminControllerMgmtMobile.class.getMethod("loginAdminMobileAutoBySendRefreshToken", String.class, String.class));
     }
 
     private static void assertReadOnly(Method method) {

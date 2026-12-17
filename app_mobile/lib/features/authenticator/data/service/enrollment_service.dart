@@ -174,6 +174,8 @@ class SecureStorageEnrollmentAuth implements EnrollmentAuth {
         throw const AuthenticationUnavailable();
       }
 
+      final requestId = await AuthStorage(storage: _storage)
+          .getOrCreateRefreshIdempotencyKey(session.refreshToken);
       final dio = Dio(
         BaseOptions(
           baseUrl: NetworkConfiguration.requestSpringBoot(),
@@ -186,7 +188,10 @@ class SecureStorageEnrollmentAuth implements EnrollmentAuth {
       dio.interceptors.add(ServerConnection.interceptor());
       final res = await dio.post<Map<String, dynamic>>(
         _refreshPath,
-        options: Options(headers: {'Authorization': 'Bearer ${session.refreshToken}'}),
+        options: Options(headers: {
+          'Authorization': 'Bearer ${session.refreshToken}',
+          'Idempotency-Key': requestId,
+        }),
       );
       final data = res.data?['data'];
       final access = data is Map ? data['accessToken'] : null;
@@ -657,6 +662,7 @@ class EnrollmentService {
   // ---- Tắt 2FA ----
 
   /// Tắt 2FA trên server bằng mã TOTP hiện tại sinh từ [secret] đang lưu trong app.
+  /// Sau transaction thành công, backend phát invalidation qua WebSocket cho QBank; Flutter vẫn chỉ tin HTTP response.
   /// Ném [EnrollmentException] nếu thất bại (khi đó KHÔNG được xóa khóa cục bộ).
   /// Mỗi lần gọi = đúng MỘT request (không tự thử lại, vì server đếm từng lần sai).
   Future<DisableOutcome> disable({

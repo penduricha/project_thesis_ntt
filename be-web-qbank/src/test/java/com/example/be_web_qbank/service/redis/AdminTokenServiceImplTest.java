@@ -14,6 +14,8 @@ import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.data.redis.core.ValueOperations;
 
 import java.time.Duration;
+import java.util.HashMap;
+import java.util.Map;
 
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.*;
@@ -55,5 +57,64 @@ class AdminTokenServiceImplTest {
         assertFalse(service.findAdminRefreshTokenByJwtToken("token"));
         admin.setAccountStatus(AccountStatus.ACTIVE);
         assertTrue(service.findAdminRefreshTokenByJwtToken("token"));
+    }
+
+    @Test
+    void refreshReplayIsBoundToRequestIdAndOnlyReturnsAnActiveTokenPair() {
+        String oldRefresh = "old-refresh-token";
+        String requestId = "a".repeat(64);
+        String otherRequestId = "b".repeat(64);
+        String access = "new-access-token";
+        String refreshToken = "new-refresh-token";
+        AuthSessionStore.Identity identity = new AuthSessionStore.Identity(
+                7L, AuthSessionStore.Client.MOBILE, "00000000-0000-0000-0000-000000000007");
+
+        AdminRefreshTokenRepository refresh = mock(AdminRefreshTokenRepository.class);
+        AdminRefreshToken oldStored = new AdminRefreshToken();
+        AdminRefreshToken newStored = new AdminRefreshToken();
+        when(refresh.findAdminRefreshTokenByJwtToken(oldRefresh)).thenReturn(oldStored);
+        when(refresh.findAdminRefreshTokenByJwtToken(refreshToken)).thenReturn(newStored);
+        AdminAccessTokenRepository accessTokens = mock(AdminAccessTokenRepository.class);
+
+        AdminRepository admins = mock(AdminRepository.class);
+        Admin admin = new Admin();
+        admin.setAccountStatus(AccountStatus.ACTIVE);
+        when(admins.findAdminByAdminId(7L)).thenReturn(admin);
+        AdminJwtTokenProvider provider = mock(AdminJwtTokenProvider.class);
+        when(provider.parseRefreshTokenAdminId(oldRefresh)).thenReturn(7L);
+        when(provider.parseIdentity(oldRefresh, "REFRESH")).thenReturn(identity);
+        when(provider.parseIdentity(refreshToken, "REFRESH")).thenReturn(identity);
+        AuthSessionStore sessions = mock(AuthSessionStore.class);
+        when(sessions.isActive(identity)).thenReturn(true);
+
+        StringRedisTemplate redis = mock(StringRedisTemplate.class);
+        @SuppressWarnings("unchecked") ValueOperations<String, String> values = mock(ValueOperations.class);
+        when(redis.opsForValue()).thenReturn(values);
+        Map<String, String> redisValues = new HashMap<>();
+        when(values.get(anyString())).thenAnswer(invocation -> redisValues.get(invocation.getArgument(0)));
+        when(values.setIfAbsent(anyString(), anyString(), eq(Duration.ofDays(31)))).thenAnswer(invocation -> {
+            String key = invocation.getArgument(0);
+            String value = invocation.getArgument(1);
+            return redisValues.putIfAbsent(key, value) == null;
+        });
+        when(redis.hasKey(anyString())).thenAnswer(invocation -> redisValues.containsKey(invocation.getArgument(0)));
+        doAnswer(invocation -> {
+            redisValues.put(invocation.getArgument(0), invocation.getArgument(1));
+            return null;
+        }).when(values).set(anyString(), anyString(), eq(Duration.ofMinutes(10)));
+
+        AdminTokenServiceImpl service = new AdminTokenServiceImpl(accessTokens, refresh, admins, provider, redis, sessions);
+        assertTrue(service.removeAdminRefreshTokenByJwtToken(oldRefresh, requestId));
+        service.storeRefreshReplay(oldRefresh, requestId, identity, access, refreshToken);
+
+        assertEquals(new AdminTokenServiceImpl.RefreshReplay(7L, access, refreshToken),
+                service.findRefreshReplay(oldRefresh, requestId, AuthSessionStore.Client.MOBILE));
+        assertNull(service.findRefreshReplay(oldRefresh, otherRequestId, AuthSessionStore.Client.MOBILE));
+        assertNull(service.findRefreshReplay(oldRefresh, requestId, AuthSessionStore.Client.WEB));
+        assertFalse(service.isRefreshRotationPending(oldRefresh, requestId, AuthSessionStore.Client.MOBILE));
+
+        when(provider.parseRefreshTokenAdminId(refreshToken)).thenReturn(7L);
+        assertTrue(service.removeAdminRefreshTokenByJwtToken(refreshToken, "c".repeat(64)));
+        assertNull(service.findRefreshReplay(oldRefresh, requestId, AuthSessionStore.Client.MOBILE));
     }
 }

@@ -37,6 +37,7 @@ function copy() {
 <template>
   <div class="card">
     <h3>{{ $t('bank.exportMoodle') }}</h3>
+    <p class="mut">{{ $t('moodle.scopeNotice') }}</p>
     <p>{{ $t('bank.selected') }} <b>{{ picked.length }}</b> {{ $t('moodle.exportHint') }} <code>{{ $t('nav.courseTopic') }}</code> {{ $t('moodle.exportCats') }}</p>
     <div v-if="picked.length" class="chips">
       <span v-for="q in picked" :key="q.id" class="chip-rm">{{ code(q) }} <button type="button" :aria-label="$t('moodle.removePrefix') + code(q)" @click="S.sel.delete(q.id)">×</button></span>

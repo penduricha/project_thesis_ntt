@@ -1,0 +1,18 @@
+{
+  "scenario_id": "NOT_A_RESULT",
+  "run_id": "NOT_A_RESULT",
+  "timestamp_utc": "REPLACE_WITH_ACTUAL_UTC_TIMESTAMP",
+  "code_commit": "REPLACE_WITH_GIT_COMMIT",
+  "dataset_version": "REPLACE_WITH_APPROVED_DATASET_ID",
+  "platform": "REPLACE_WITH_ACTUAL_HARDWARE_OR_RUNTIME",
+  "split": "TEST",
+  "seed": 42,
+  "model": "not_applicable_for_E1",
+  "model_digest": "not_applicable_for_E1",
+  "prompt_version": "not_applicable_for_E1",
+  "temperature": 0,
+  "num_ctx": 0,
+  "num_predict": 0,
+  "runtime_version": "REPLACE_WITH_ACTUAL_JAVA_OR_OLLAMA_VERSION",
+  "notes": "Template only. Do not use placeholder values in a recorded run. Never include credentials or private endpoints."
+}

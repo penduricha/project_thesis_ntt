@@ -1,6 +1,7 @@
 package com.example.be_web_qbank.chat.ws;
 
 import com.example.be_web_qbank.security.AuthSessionStore;
+import com.example.be_web_qbank.security.WebSocketOriginValidator;
 import com.example.be_web_qbank.chat.exception.ChatException;
 import com.example.be_web_qbank.chat.service.WsTicketService;
 import jakarta.servlet.http.HttpServletRequest;
@@ -20,9 +21,9 @@ import java.util.Map;
 import java.util.Optional;
 
 /**
- * Chạy TRƯỚC khi nâng cấp kết nối: lấy vé bằng GETDEL (dùng một lần), kiểm tra số kết nối của admin, gắn adminId vào
- * thuộc tính phiên. Sai thì trả 401, 429 hoặc 503 và KHÔNG nâng cấp (không mở kết nối rồi mới đóng).
- * Kiểm tra Origin do chính đăng ký trong ChatWebSocketConfig.setAllowedOriginPatterns đảm nhiệm (trả 403).
+ * Chạy TRƯỚC khi nâng cấp kết nối: kiểm tra Origin nếu browser gửi (client mobile gốc không gửi Origin), lấy vé bằng
+ * GETDEL (dùng một lần), kiểm tra số kết nối của admin, gắn adminId vào thuộc tính phiên. Sai thì từ chối handshake.
+ * WebSocket registration kiểm tra lại cùng allowlist khi có Origin trước khi chấp nhận handshake.
  */
 @Slf4j
 @Component
@@ -36,12 +37,15 @@ public class ChatHandshakeInterceptor implements HandshakeInterceptor {
     private final ChatSessionRegistry registry;
     private final ChatProperties properties;
     private final AuthSessionStore sessions;
+    private final WebSocketOriginValidator originValidator;
 
-    public ChatHandshakeInterceptor(WsTicketService ticketService, ChatSessionRegistry registry, ChatProperties properties, AuthSessionStore sessions) {
+    public ChatHandshakeInterceptor(WsTicketService ticketService, ChatSessionRegistry registry, ChatProperties properties,
+                                    AuthSessionStore sessions, WebSocketOriginValidator originValidator) {
         this.ticketService = ticketService;
         this.registry = registry;
         this.properties = properties;
         this.sessions = sessions;
+        this.originValidator = originValidator;
     }
 
     @Override
@@ -53,6 +57,12 @@ public class ChatHandshakeInterceptor implements HandshakeInterceptor {
             return false;
         }
         HttpServletRequest http = servletRequest.getServletRequest();
+        // Check browser Origins before GETDEL. Native mobile chat clients send no Origin header.
+        String origin = http.getHeader("Origin");
+        if (origin != null && !origin.isBlank() && !originValidator.isAllowed(origin)) {
+            response.setStatusCode(HttpStatus.FORBIDDEN);
+            return false;
+        }
         String ticket = http.getParameter("ticket");
 
         Optional<WsTicketService.Ticket> ticketResult;

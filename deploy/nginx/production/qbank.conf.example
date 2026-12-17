@@ -37,6 +37,26 @@ server {
         include /etc/nginx/snippets/proxy-common.conf;
         proxy_pass http://be_web_admin:8080;
     }
+    location = /api/web/admin/2fa/events/ws {
+        limit_conn ws_conn 10;
+        proxy_set_header Upgrade $http_upgrade;
+        proxy_set_header Connection "upgrade";
+        proxy_read_timeout 3600s;
+        proxy_send_timeout 3600s;
+        proxy_buffering off;
+        include /etc/nginx/snippets/proxy-common.conf;
+        proxy_pass http://be_web_admin:8080;
+    }
+    location = /api/web/system/availability/ws {
+        limit_conn ws_conn 10;
+        proxy_set_header Upgrade $http_upgrade;
+        proxy_set_header Connection "upgrade";
+        proxy_read_timeout 3600s;
+        proxy_send_timeout 3600s;
+        proxy_buffering off;
+        include /etc/nginx/snippets/proxy-common.conf;
+        proxy_pass http://be_web_admin:8080;
+    }
     location ^~ /api/actuator {
         return 404;
     }

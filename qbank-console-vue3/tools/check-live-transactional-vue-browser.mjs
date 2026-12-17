@@ -24,7 +24,7 @@ async function scenario(lost) {
   })
   const page = await context.newPage()
   const both = deferred(), pagehide = deferred()
-  let refreshes = 0, probeTokens = [], logoutBody = null, deletes = [], sseTokens = [], loginHeaders = []
+  let refreshes = 0, probeTokens = [], logoutBody = null, deletes = [], wsTicketTokens = [], loginHeaders = []
   await context.route('**/api/web/**', async route => {
     const req = route.request(), path = new URL(req.url()).pathname
     const token = (req.headers().authorization || '').replace(/^Bearer\s+/i, '')
@@ -65,9 +65,9 @@ async function scenario(lost) {
       deletes.push({ token, generation: new URL(req.url()).searchParams.get('generation') })
       pagehide.resolve()
       data = { success: true, data: { deleted: true } }
-    } else if (path.endsWith('/admin/2fa/events')) {
-      sseTokens.push(token)
-      return route.fulfill({ status: 200, contentType: 'text/event-stream', body: 'event: 2fa-status\ndata: {"status":"ENABLED"}\n\n' })
+    } else if (path.endsWith('/admin/2fa/events/ws-ticket')) {
+      wsTicketTokens.push(token)
+      data = { ticket: 'one-use-transactional-ticket', expiresInSec: 30 }
     } else if (path.endsWith('/admin/2fa/status')) {
       data = { success: true, data: { totpEnabled: false, pending: false } }
     } else data = { success: true, data: [] }
@@ -120,16 +120,14 @@ async function scenario(lost) {
       assert.equal(state.session.accessToken, next.accessToken)
       assert.equal(state.session.refreshToken, next.refreshToken)
       assert.equal(await page.evaluate(() => window.legacyAccesses), 0, 'active transactional path must not read or write legacy token keys')
-      const stream = await page.evaluate(async () => {
+      const wsTicket = await page.evaluate(async () => {
         const { EnrollmentService } = await import('/src/auth/EnrollmentService.js')
         const { currentIdentity } = await import('/src/auth/transactionalRuntime.js')
-        const events = []
-        const result = await new EnrollmentService().readStatusStream(currentIdentity(), { onEvent: (name, data) => events.push([name, data]) })
-        return { result, events }
+        const response = await new EnrollmentService().postDataToIssueTwoFaWsTicket(currentIdentity())
+        return { status: response?.status, ticket: response?.data?.ticket }
       })
-      assert.equal(stream.result.opened, true)
-      assert.equal(stream.events[0][0], '2fa-status')
-      assert.deepEqual(sseTokens, [next.accessToken])
+      assert.deepEqual(wsTicket, { status: 200, ticket: 'one-use-transactional-ticket' })
+      assert.deepEqual(wsTicketTokens, [next.accessToken], 'ticket issuance must use the current IDB access token')
       await page.evaluate(async () => (await import('/src/store.js')).tfaOpen())
       await page.locator('.tfa-key').waitFor({ timeout: 5000 })
       await page.evaluate(() => window.dispatchEvent(new PageTransitionEvent('pagehide')))
@@ -149,5 +147,5 @@ async function scenario(lost) {
 try {
   await scenario(false)
   await scenario(true)
-  console.log('Opt-in live Vue: IDB login, no-Web-Locks refresh, SSE, 2FA pagehide, logout and lost response passed with mocked HTTP')
+  console.log('Opt-in live Vue: IDB login, no-Web-Locks refresh, WebSocket ticket auth, 2FA pagehide, logout and lost response passed with mocked HTTP')
 } finally { await browser.close() }

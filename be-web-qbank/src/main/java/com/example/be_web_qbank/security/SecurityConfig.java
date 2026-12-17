@@ -86,6 +86,9 @@ public class SecurityConfig {
                                 "/actuator/health/liveness",
                                 "/actuator/health/readiness").permitAll()
                         .requestMatchers("/actuator", "/actuator/**").hasRole("ADMIN")
+                        // The 2FA socket authenticates its one-use WEB ticket in the handshake interceptor;
+                        // this public liveness socket carries no account data and validates browser Origin.
+                        .requestMatchers("/web/admin/2fa/events/ws", "/web/system/availability/ws").permitAll()
                         // Assignment administration is never exposed to lecturers.
                         .requestMatchers("/web/admin/subject-assignments", "/web/admin/subject-assignments/**")
                                 .hasRole("ADMIN")
@@ -130,7 +133,7 @@ public class SecurityConfig {
         // Treat configuration as exact origins, not Spring wildcard patterns.
         config.setAllowedOrigins(origins);
         config.setAllowedMethods(List.of("GET", "POST", "PUT", "DELETE", "OPTIONS", "PATCH"));
-        config.setAllowedHeaders(List.of("Authorization", "Content-Type", "X-Requested-With", "Accept", "Origin", "X-Qbank-Session-Protocol"));
+        config.setAllowedHeaders(List.of("Authorization", "Content-Type", "X-Requested-With", "Accept", "Origin", "X-Qbank-Session-Protocol", "Idempotency-Key"));
         config.setExposedHeaders(List.of("Authorization", "Retry-After"));
         config.setAllowCredentials(true);
 

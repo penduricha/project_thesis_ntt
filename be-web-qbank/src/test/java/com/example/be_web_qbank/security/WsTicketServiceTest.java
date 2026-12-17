@@ -19,6 +19,8 @@ import static org.mockito.Mockito.*;
 class WsTicketServiceTest {
     private static final AuthSessionStore.Identity IDENTITY = new AuthSessionStore.Identity(
             7L, AuthSessionStore.Client.MOBILE, "00000000-0000-4000-8000-000000000007");
+    private static final AuthSessionStore.Identity WEB_IDENTITY = new AuthSessionStore.Identity(
+            7L, AuthSessionStore.Client.WEB, "00000000-0000-4000-8000-000000000008");
 
     @Test
     void ticketLifetimeAndPayloadAreBoundToAccessExpiry() {
@@ -41,6 +43,24 @@ class WsTicketServiceTest {
         assertEquals(Duration.ofSeconds(1), ttlCaptor.getValue());
         assertEquals("7|MOBILE|" + IDENTITY.sessionId() + "|" + accessExpiry.toEpochMilli(), valueCaptor.getValue());
         verify(rateLimiter).check("ticket", 7L, properties.getRate().getTicketsPerMinute(), 60);
+    }
+
+    @Test
+    void twoFaTicketUsesSeparateAudienceNamespace() {
+        StringRedisTemplate redis = mock(StringRedisTemplate.class);
+        @SuppressWarnings("unchecked")
+        ValueOperations<String, String> values = mock(ValueOperations.class);
+        when(redis.opsForValue()).thenReturn(values);
+        ChatProperties properties = new ChatProperties();
+        ChatRateLimiter rateLimiter = mock(ChatRateLimiter.class);
+        WsTicketService service = new WsTicketService(redis, properties, rateLimiter);
+
+        WsTicketDto issued = service.issue(WEB_IDENTITY, Instant.now().plusSeconds(60), WsTicketService.Audience.TWO_FA);
+
+        var keyCaptor = org.mockito.ArgumentCaptor.forClass(String.class);
+        verify(values).set(keyCaptor.capture(), anyString(), any(Duration.class));
+        assertTrue(keyCaptor.getValue().startsWith("2fa:ws-ticket:"));
+        assertTrue(keyCaptor.getValue().endsWith(issued.ticket()));
     }
 
     @Test

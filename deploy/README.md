@@ -11,6 +11,12 @@
 
 Hạ tầng **development-only** cho đồ án: khi chọn `dev-http`, NGINX phục vụ ba giao diện qua các port host 5176 / 8085 / 8001, bind loopback. Không có cấu hình TLS production đầy đủ trong repository; không public trực tiếp stack này.
 
+## CPU/RAM budget — not verified
+
+The thesis proposal's Compose budget (aggregate container RAM below 26 GB, with per-container limits) is **not established by this repository**. As reviewed on 2026-12-10, `deploy/docker-compose.yml` and the Compose overlays contain no `mem_limit`, `cpus`, or `deploy.resources.limits` declarations, and no representative deployment measurement is recorded. The `-XX:MaxRAMPercentage=75` JVM flags in the backend/worker Dockerfiles size the Java heap relative to the memory visible to the JVM; without an explicit container limit, they are not a 26 GB stack cap. This local-development Compose therefore **does not demonstrate that the proposal's resource target is met**.
+
+Before making a resource claim, configure and verify limits for the intended Compose/runtime version, record host CPU/RAM, Docker/Compose and image versions, collect per-container memory/CPU peaks under idle and representative concurrent-load runs, and report both the per-service values and aggregate peak against the proposal's budget. A one-time `docker stats` snapshot is not a peak measurement. Keep the result with the dated run metadata; do not infer an achieved target from configuration alone.
+
 ---
 
 ## Vì sao NGINX nằm ở `deploy/` chứ không trong project con
