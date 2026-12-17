@@ -3,6 +3,7 @@ import { runInNewContext } from 'node:vm'
 import assert from 'node:assert/strict'
 
 const src = readFileSync(new URL('../src/config.js', import.meta.url), 'utf8')
+const viteConfig = readFileSync(new URL('../vite.config.js', import.meta.url), 'utf8')
 function config(env) {
   const code = src.replace('const ENV = import.meta.env', 'const ENV = testEnv')
     .replaceAll('export const ', 'const ') + '\nresult = { API_BASE, DEMO_MODE, TRANSACTIONAL_AUTH }'
@@ -23,4 +24,6 @@ assert.equal(config({ PROD: false, VITE_DEMO_MODE: 'true' }).API_BASE, 'http://l
 assert.throws(() => config({ PROD: true, VITE_DEMO_MODE: ' TRUE ' }), /Demo mode/)
 assert.throws(() => config({ PROD: true, VITE_TRANSACTIONAL_AUTH: 'false' }), /Legacy web token/)
 assert.throws(() => config({ PROD: false, VITE_TRANSACTIONAL_AUTH: 'invalid' }), /Invalid VITE_TRANSACTIONAL_AUTH/)
-console.log('Production same-origin/HTTPS and demo-mode configuration checks passed')
+assert.match(viteConfig, /['"]\/api['"]\s*:\s*\{[\s\S]*?target:\s*['"]http:\/\/localhost:8080['"][\s\S]*?ws:\s*true/,
+  'Vite must proxy the same-origin API path and upgrade its WebSocket requests')
+console.log('Production same-origin/HTTPS, Vite WebSocket proxy and demo-mode configuration checks passed')

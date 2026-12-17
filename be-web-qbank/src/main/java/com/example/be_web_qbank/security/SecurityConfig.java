@@ -80,18 +80,15 @@ public class SecurityConfig {
                                 "/mobile/admin/auth/logout",
                                 "/mobile/admin/auth/login/auto/access-token",
                                 "/mobile/admin/auth/login/auto/refresh-token").permitAll()
-                        // Giữ GET để tương thích ngược với client cũ; client mới ưu tiên POST (nhất là refresh xoay token).
-                        .requestMatchers(HttpMethod.GET,
-                                "/web/admin/auth/login/auto/access-token",
-                                "/web/admin/auth/login/auto/refresh-token",
-                                "/mobile/admin/auth/login/auto/access-token",
-                                "/mobile/admin/auth/login/auto/refresh-token").permitAll()
                         // Health/liveness/readiness nội bộ (show-details: never; NGINX chặn /api/actuator ở biên).
                         .requestMatchers(HttpMethod.GET,
                                 "/actuator/health",
                                 "/actuator/health/liveness",
                                 "/actuator/health/readiness").permitAll()
                         .requestMatchers("/actuator", "/actuator/**").hasRole("ADMIN")
+                        // The 2FA socket authenticates its one-use WEB ticket in the handshake interceptor;
+                        // this public liveness socket carries no account data and validates browser Origin.
+                        .requestMatchers("/web/admin/2fa/events/ws", "/web/system/availability/ws").permitAll()
                         // Assignment administration is never exposed to lecturers.
                         .requestMatchers("/web/admin/subject-assignments", "/web/admin/subject-assignments/**")
                                 .hasRole("ADMIN")
@@ -115,6 +112,7 @@ public class SecurityConfig {
                 }))
                 .addFilterBefore(new JwtAuthenticationFilter(tokenProvider, adminTokenService, adminRepository),
                         UsernamePasswordAuthenticationFilter.class)
+                .addFilterBefore(new AuthRequestBodyLimitFilter(), JwtAuthenticationFilter.class)
                 .addFilterAfter(new QbankRequestLimitFilter(authenticationRateLimiter), JwtAuthenticationFilter.class);
 
         return http.build();
@@ -135,7 +133,7 @@ public class SecurityConfig {
         // Treat configuration as exact origins, not Spring wildcard patterns.
         config.setAllowedOrigins(origins);
         config.setAllowedMethods(List.of("GET", "POST", "PUT", "DELETE", "OPTIONS", "PATCH"));
-        config.setAllowedHeaders(List.of("Authorization", "Content-Type", "X-Requested-With", "Accept", "Origin", "X-Qbank-Session-Protocol"));
+        config.setAllowedHeaders(List.of("Authorization", "Content-Type", "X-Requested-With", "Accept", "Origin", "X-Qbank-Session-Protocol", "Idempotency-Key"));
         config.setExposedHeaders(List.of("Authorization", "Retry-After"));
         config.setAllowCredentials(true);
 

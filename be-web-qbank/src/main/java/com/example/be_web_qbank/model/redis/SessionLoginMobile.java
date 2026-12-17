@@ -54,8 +54,7 @@ import java.time.Instant;
  *  - kiểm tra "đã đăng nhập ở thiết bị khác" chỉ là existsById / findById (nhanh, không cần index);
  *  - đăng nhập lại thì không thể tạo thêm bản ghi thứ hai.
  *
- * TTL 30 ngày, bằng thời hạn refresh token (đổi cho khớp cấu hình của bạn).
- * Mỗi lần làm mới token thì save lại để gia hạn TTL.
+ * TTL 7 ngày, matching the refresh-token lifetime. Refresh rotation renews the server-side reservation.
  *
  * Thay thế bản cũ (id = jti) và có thể xoá luôn class MobileSession.
  */
@@ -63,7 +62,7 @@ import java.time.Instant;
 @Setter
 @NoArgsConstructor
 @AllArgsConstructor
-@RedisHash(value = "session_mobile", timeToLive = 2_592_000)
+@RedisHash(value = "session_mobile", timeToLive = 604_800)
 public class SessionLoginMobile implements Serializable {
 
     @Serial

@@ -1,4 +1,4 @@
-// Live opt-in Vue + mocked HTTP: account switch while 2FA/SSE is in flight,
+// Live opt-in Vue + mocked HTTP: account switch while a 2FA WebSocket ticket is in flight,
 // and an unavailable IndexedDB. No real Spring backend.
 import assert from 'node:assert/strict'
 import { pathToFileURL } from 'node:url'
@@ -16,7 +16,7 @@ try {
     const context = await browser.newContext()
     await context.addInitScript(() => { window.BroadcastChannel = undefined })
     const page = await context.newPage()
-    const enrollment = gate(), enrollmentStarted = gate(), stream = gate(), streamStarted = gate()
+    const enrollment = gate(), enrollmentStarted = gate(), ticketGate = gate(), ticketStarted = gate()
     let deletes = 0
     await context.route('**/api/web/**', async route => {
       const req = route.request(), path = new URL(req.url()).pathname
@@ -29,9 +29,9 @@ try {
         enrollmentStarted.resolve(); await enrollment.promise
         status = 201; data = { success: true, data: { secretKey: 'STALE_SECRET', generation: '3c9b881f-a727-4087-a5fb-d9a903276ffc' } }
       } else if (path.endsWith('/2fa/enrollment') && req.method() === 'DELETE') deletes++
-      else if (path.endsWith('/2fa/events')) {
-        streamStarted.resolve(); await stream.promise
-        return route.fulfill({ status: 200, contentType: 'text/event-stream', body: 'event: 2fa-status\ndata: {"status":"ENABLED"}\n\n' })
+      else if (path.endsWith('/2fa/events/ws-ticket')) {
+        ticketStarted.resolve(); await ticketGate.promise
+        data = { ticket: 'one-use-stale-ticket', expiresInSec: 30 }
       }
       await route.fulfill({ status, contentType: 'application/json', body: JSON.stringify(data) })
     })
@@ -43,24 +43,21 @@ try {
       await page.waitForURL(url => !url.hash.startsWith('#/login'))
       const pendingEnrollment = page.evaluate(async () => { await (await import('/src/store.js')).tfaOpen(); return true }).catch(error => ({ error: String(error) }))
       await wait(enrollmentStarted.promise, 'enrollment request')
-      const pendingStream = page.evaluate(async () => {
+      const pendingTicket = page.evaluate(async () => {
         const { EnrollmentService } = await import('/src/auth/EnrollmentService.js')
         const { currentIdentity } = await import('/src/auth/transactionalRuntime.js')
-        const events = []
-        try { await new EnrollmentService().readStatusStream(currentIdentity(), { onEvent: (...event) => events.push(event) }); return { events } }
-        catch (error) { return { events, code: error.code } }
-      }).catch(error => ({ events: [], code: String(error) }))
-      await wait(streamStarted.promise, 'SSE request')
+        return new EnrollmentService().postDataToIssueTwoFaWsTicket(currentIdentity())
+      })
+      await wait(ticketStarted.promise, '2FA WebSocket ticket request')
       // Another tab commits B without relying on notifications for authority.
       const peer = await context.newPage()
       await peer.goto(`${base}#/login`)
       const result = await peer.evaluate(async () => (await import('/src/auth/transactionalRuntime.js')).coordinatorForSession().login({ adminId: '7', password: 'b' }))
       assert.equal(result.success, true)
-      enrollment.resolve(); stream.resolve()
+      enrollment.resolve(); ticketGate.resolve()
       await pendingEnrollment
-      const streamResult = await pendingStream
-      assert.deepEqual(streamResult.events, [])
-      assert.equal(streamResult.code, 'AUTH_SESSION_CHANGED')
+      const ticketResult = await pendingTicket
+      assert.equal(ticketResult, null, 'a ticket response for the old account must be rejected after session switch')
       await page.waitForURL(url => url.hash.startsWith('#/login'))
       const state = await page.evaluate(async () => { const { S } = await import('/src/store.js'); const { sessionStore } = await import('/src/auth/transactionalRuntime.js'); return { secret: S.tfaSec, dialog: S.dlg.kind, session: (await sessionStore().read()).session } })
       assert.equal(state.secret, '')
@@ -68,7 +65,7 @@ try {
       assert.equal(state.session.accessToken, b.accessToken)
       assert.equal(state.session.refreshToken, b.refreshToken)
       assert.equal(deletes, 0)
-    } finally { enrollment.resolve(); stream.resolve(); await context.close() }
+    } finally { enrollment.resolve(); ticketGate.resolve(); await context.close() }
   }
   {
     const context = await browser.newContext()
@@ -86,5 +83,5 @@ try {
       assert.equal(loginRequests, 0, 'storage failure must fail before sending credentials')
     } finally { await context.close() }
   }
-  console.log('Opt-in live Vue: stale 2FA/SSE account switch and blocked IndexedDB fail-closed passed with mocked HTTP')
+  console.log('Opt-in live Vue: stale 2FA WebSocket-ticket account switch and blocked IndexedDB fail-closed passed with mocked HTTP')
 } finally { await browser.close() }

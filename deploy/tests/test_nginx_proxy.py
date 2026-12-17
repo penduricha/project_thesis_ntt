@@ -22,9 +22,33 @@ import time
 ROOT = Path(__file__).resolve().parents[2]
 NGINX = sys.argv[1] if len(sys.argv) > 1 else 'nginx'
 
+# Keep both the local edge and the separately maintained production example in
+# sync with the browser-facing WebSocket endpoints.
+WS_ROUTES = (
+    '/api/web/admin/2fa/events/ws',
+    '/api/web/system/availability/ws',
+)
+for config_path in (
+    ROOT / 'deploy/nginx/conf.d/qbank.conf',
+    ROOT / 'deploy/nginx/production/qbank.conf.example',
+):
+    config_text = config_path.read_text()
+    for route in WS_ROUTES:
+        match = re.search(rf'location = {re.escape(route)}\s*\{{(.*?)\n\s*\}}', config_text, re.S)
+        assert match, (config_path, route)
+        block = match.group(1)
+        assert re.search(r'proxy_set_header\s+Upgrade\s+\$http_upgrade;', block), (config_path, route)
+        assert re.search(r'proxy_set_header\s+Connection\s+"upgrade";', block), (config_path, route)
+        assert re.search(r'proxy_read_timeout\s+3600s;', block), (config_path, route)
+        assert re.search(r'proxy_send_timeout\s+3600s;', block), (config_path, route)
+        assert re.search(r'proxy_buffering\s+off;', block), (config_path, route)
+
+UPSTREAM_WS_REQUESTS = []
+
 class Upstream(http.server.BaseHTTPRequestHandler):
     def do_GET(self):
         if self.headers.get('Upgrade', '').lower() == 'websocket':
+            UPSTREAM_WS_REQUESTS.append((self.path, dict(self.headers)))
             self.send_response(101, 'Switching Protocols')
             self.send_header('Upgrade', 'websocket')
             self.send_header('Connection', 'upgrade')
@@ -230,17 +254,26 @@ with tempfile.TemporaryDirectory(prefix='ntt-nginx-') as temp:
             for act_path in ('/api/actuator/health', '/api/actuator/health/readiness', '/api/actuator/metrics'):
                 st, _, _ = request(act_path, {'Host': host})
                 assert st == 404, (host, act_path, st)
-        status, _, _ = request('/api/mobile/chat/ws?ticket=TEST_SECRET_TICKET', {'Connection': 'Upgrade', 'Upgrade': 'websocket'})
+        upgrade_headers = {
+            'Connection': 'Upgrade', 'Upgrade': 'websocket',
+            'Origin': f'http://qbank.local:{port}',
+        }
+        status, _, _ = request('/api/mobile/chat/ws?ticket=TEST_SECRET_TICKET', upgrade_headers)
         assert status == 101, status
-        status, _, _ = request('/api/mobile/chat/ws?ticket=TEST_SECRET_TICKET', {'Host': f'admin.local:{port}', 'Connection': 'Upgrade', 'Upgrade': 'websocket'})
+        status, _, _ = request('/api/mobile/chat/ws?ticket=TEST_SECRET_TICKET', {'Host': f'admin.local:{port}', **upgrade_headers})
         assert status == 101, status
+        for route in WS_ROUTES:
+            query = '?ticket=TEST_SECRET_2FA_TICKET' if route.endswith('/2fa/events/ws') else ''
+            status, _, _ = request(route + query, upgrade_headers)
+            assert status == 101, (route, status)
+            assert UPSTREAM_WS_REQUESTS[-1][1].get('Origin') == f'http://qbank.local:{port}', UPSTREAM_WS_REQUESTS[-1]
         statuses = [request('/api/mobile/admin/auth/login')[0] for _ in range(10)]
         assert 429 in statuses, statuses
         assert request('/api/mobile/admin/auth/login', {'Host': f'admin.local:{port}'})[0] == 429
         time.sleep(.1)
         log = (d / 'logs/access.log').read_text()
-        assert 'TEST_SECRET_TICKET' not in log and '203.0.113.9' not in log, log
-        print('NGINX proxy: syntax, headers, QBank and Moodle FastCGI XFF, WS 101, rate limit, log redaction OK')
+        assert 'TEST_SECRET_TICKET' not in log and 'TEST_SECRET_2FA_TICKET' not in log and '203.0.113.9' not in log, log
+        print('NGINX proxy: syntax, headers, QBank and Moodle FastCGI XFF, chat/2FA/liveness WS 101, rate limit, log redaction OK')
     finally:
         proc.terminate()
         proc.wait(timeout=10)

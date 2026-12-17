@@ -39,9 +39,9 @@ public class ChatProperties {
     @Setter
     public static class Ws {
         /**
-         * Mẫu Origin được phép bắt tay WebSocket (hỗ trợ ký tự * ở cổng, ví dụ http://localhost:*). Ứng dụng mobile gốc
-         * không gửi Origin nên luôn được qua. Flutter web khi chạy thử dùng cổng ngẫu nhiên nên cần mẫu, không liệt kê
-         * từng cổng cố định. Môi trường thật: thêm đúng tên miền https của trang web admin vào đây.
+         * Mẫu Origin trình duyệt cho chat, 2FA và liveness WebSocket (hỗ trợ * ở cổng, ví dụ http://localhost:*).
+         * Client chat mobile gốc có thể không gửi Origin; 2FA và liveness chỉ nhận browser Origin hợp lệ. Flutter web
+         * khi chạy thử dùng cổng ngẫu nhiên nên có thể cần mẫu; môi trường thật chỉ thêm origin HTTPS đã duyệt.
          */
         private List<String> allowedOriginPatterns =
                 new ArrayList<>(List.of("http://localhost:*", "http://127.0.0.1:*"));

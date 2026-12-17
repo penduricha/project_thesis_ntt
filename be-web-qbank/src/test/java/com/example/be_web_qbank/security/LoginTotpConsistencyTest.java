@@ -1,6 +1,7 @@
 package com.example.be_web_qbank.security;
 
 import com.example.be_web_qbank.dto.AdminLoginDTO;
+import com.example.be_web_qbank.enums.AccountStatus;
 import com.example.be_web_qbank.enums.LoginStatus;
 import com.example.be_web_qbank.model.jpa.Admin;
 import com.example.be_web_qbank.model.jpa.TotpCredential;
@@ -56,12 +57,30 @@ class LoginTotpConsistencyTest {
         Admin admin = new Admin();
         admin.setAdminId(7L);
         admin.setPassword("hash");
+        admin.setAccountStatus(AccountStatus.ACTIVE);
         admin.setTotpEnabled(enabled);
         when(admins.findAdminByAdminId(7L)).thenReturn(admin);
         when(admins.findForTotpUpdate(7L)).thenReturn(admin);
         when(passwords.matches("password", "hash")).thenReturn(true);
         when(credentials.findFirstByAdmin_AdminIdAndConfirmedTrueOrderByConfirmedAtDesc(7L))
                 .thenReturn(credential);
+    }
+
+    @Test
+    void pendingOrUnknownAccountStatusCannotAuthenticateOnWebOrMobile() {
+        for (AccountStatus blocked : new AccountStatus[]{AccountStatus.PENDING, AccountStatus.LOCKED,
+                AccountStatus.DISABLED, null}) {
+            account(false, Optional.empty());
+            Admin admin = admins.findAdminByAdminId(7L);
+            admin.setAccountStatus(blocked);
+
+            assertEquals(LoginStatus.BAD_CREDENTIALS, login.login(request, "peer", "ua").status(),
+                    "Web login must deny status " + blocked);
+            assertEquals(LoginStatus.BAD_CREDENTIALS,
+                    login.loginMobile(request, "peer", "ua", "device", "ANDROID").status(),
+                    "Mobile login must deny status " + blocked);
+        }
+        verifyNoInteractions(sessions, tokens);
     }
 
     @Test

@@ -63,23 +63,29 @@ public class AiResultParser {
         Map<SuggestionTargetField, String> fieldTexts = extractFieldTexts(input);
         List<Candidate> accepted = new ArrayList<>();
         Set<String> dedupKeys = new LinkedHashSet<>();
-        // Khoá (field|issue) của các lỗi do tiền kiểm tất định tìm ra — LLM báo lại đúng lỗi đó thì
-        // bỏ, tránh người duyệt thấy hai dòng cho cùng một vấn đề (vd. "Phương án B trống").
-        Set<String> preflightKeys = new LinkedHashSet<>();
+        // Tiền kiểm có thể phát hiện nhiều lỗi cùng loại trong một trường (ví dụ nhiều từ sai chính tả).
+        // Lỗi có bằng chứng được khử trùng theo field|issue|spanStart; lỗi cấu trúc không có span dùng
+        // field|issue để ngăn LLM lặp lại cảnh báo trống.
+        Set<String> preflightFieldKeys = new LinkedHashSet<>();
+        Set<String> preflightEvidenceKeys = new LinkedHashSet<>();
 
         // 1) Gộp kết quả tiền kiểm tất định (nếu bật)
         if (props.getLlm().isRulePreflight()) {
             for (RulePreflightChecker.Finding f : preflight.check(input)) {
+                if (accepted.size() >= MAX_SUGGESTIONS) {
+                    break;
+                }
                 TextLocator.Span span = f.originalText() == null
                         ? TextLocator.Span.empty()
                         : TextLocator.locate(fieldTexts.get(f.targetField()), f.originalText());
                 String key = f.targetField().getValue() + "|" + f.issueType();
-                // Khoá THÔ (field|issue) để nhánh LLM đối chiếu. Khoá tinh của LLM có thêm phần
-                // span nên không bao giờ trùng khoá thô này — đó là lý do phải giữ hai tập riêng:
-                //   • preflightKeys: "một lỗi thuộc (field, issue) đã được tiền kiểm bắt rồi".
-                //   • dedupKeys: chống LLM tự lặp lại cùng một lỗi.
-                preflightKeys.add(key);
-                if (dedupKeys.add(key)) {
+                String evidenceKey = span.isFound() ? key + "|" + span.start() : key;
+                if (span.isFound()) {
+                    preflightEvidenceKeys.add(evidenceKey);
+                } else {
+                    preflightFieldKeys.add(key);
+                }
+                if (dedupKeys.add(evidenceKey)) {
                     accepted.add(new Candidate(
                             f.issueType(),
                             f.severity(),
@@ -182,13 +188,15 @@ public class AiResultParser {
             Integer spanStart = span.isFound() ? span.start() : null;
             Integer spanEnd = span.isFound() ? span.end() : null;
 
-            // Tiền kiểm tất định thắng: nếu đã bắt được đúng (field, issue) này thì bỏ bản của
-            // LLM. Tiền kiểm chắc chắn 100% (so khớp chuỗi), còn LLM có thể diễn giải lệch.
-            if (preflightKeys.contains(resolvedField.getValue() + "|" + issueType)) {
+            // Tiền kiểm có bằng chứng thắng cho đúng span; chỉ các lỗi cấu trúc không có span mới
+            // chặn toàn bộ cặp (field, issue). Lỗi khác trong cùng trường vẫn được giữ lại.
+            String fieldIssueKey = resolvedField.getValue() + "|" + issueType;
+            if (preflightFieldKeys.contains(fieldIssueKey)
+                    || (spanStart != null && preflightEvidenceKeys.contains(fieldIssueKey + "|" + spanStart))) {
                 continue;
             }
 
-            String dedupKey = resolvedField.getValue() + "|" + issueType + "|"
+            String dedupKey = fieldIssueKey + "|"
                     + (spanStart != null ? spanStart : explanation.substring(0, Math.min(24, explanation.length())));
             if (!dedupKeys.add(dedupKey)) {
                 continue;

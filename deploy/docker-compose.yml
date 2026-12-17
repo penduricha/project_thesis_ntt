@@ -1,32 +1,15 @@
 # =============================================================================
 #  Docker Compose — toàn bộ hệ thống đồ án tốt nghiệp
 # =============================================================================
-#  Cách dùng (xem deploy/README.md để có hướng dẫn đầy đủ):
-#      cp deploy/.env.example deploy/.env      # rồi điền bí mật
-#      docker compose -f deploy/docker-compose.yml up -d --build
+#  Local development only (see deploy/README.md and NETWORK-SECURITY.md):
+#      cp deploy/.env.example deploy/.env       # fill distinct random secrets
+#      bash deploy/up.sh                         # guarded dev-only bootstrap
 #
-#  KIẾN TRÚC MẠNG — điểm quan trọng nhất của file này:
-#
-#    Internet
-#        │
-#        ▼
-#    ┌────────┐   chỉ container này mở cổng ra ngoài (:80)
-#    │ nginx  │
-#    └───┬────┘
-#        │  mạng nội bộ "backend" (không ai từ ngoài vào được)
-#        ├──────────────┬──────────────┬─────────────┐
-#        ▼              ▼              ▼             ▼
-#   be_web_admin    moodle_php    ai_worker       (không lộ ra ngoài)
-#        │              │              │
-#        └──────────────┴──────────────┘
-#                       ▼
-#              mariadb + redis  (chỉ backend gọi, không bao giờ public)
-#
-#  Nguyên tắc: mọi thứ trừ NGINX đều nằm trong mạng nội bộ và KHÔNG có
-#  `ports:` ánh xạ ra host. Đây là "defense in depth" — kể cả khi phát hiện
-#  lỗ hổng ở backend, kẻ tấn công vẫn không với tới được vì không có đường
-#  vào. Đặc biệt với ai_worker: nó dùng internal-token (không có xác thực
-#  người dùng), nếu lộ ra ngoài là cả thiên hạ gọi được AI của đồ án.
+#  NGINX is HTTP-only, opt-in via the dev-http profile, and bound to host loopback.
+#  There is no production TLS stack in this Compose file. DB, Redis, Spring and
+#  worker ports are not published by default. AI worker is isolated from backend
+#  Redis and has no Internet egress unless an explicitly selected overlay is used.
+#  Never treat this development topology or its bootstrap grants as production.
 # =============================================================================
 
 name: project-thesis-ntt
@@ -38,17 +21,29 @@ networks:
   # Mạng "edge": chỉ nginx + các thứ cần nhận kết nối từ nginx.
   edge:
     driver: bridge
+    ipam:
+      config:
+        - subnet: ${EDGE_NETWORK_SUBNET:-172.30.240.0/24}
 
-  # Mạng "data": chỉ backend + CSDL. Tách riêng để nginx KHÔNG nói chuyện
-  # trực tiếp được với MariaDB/Redis (giảm bề mặt tấn công nếu nginx bị lỗi).
+  # Backend + its Redis. MariaDB is attached separately to app-specific internal networks.
   data:
     driver: bridge
-    internal: true          # <-- mạng không có đường ra Internet
+    internal: true
 
-  # Mạng "ai_egress": chỉ gắn cho ai_worker (be-server-ai) để gọi outbound HTTPS
-  # tới Google Colab (*.trycloudflare.com). KHÔNG gắn nginx, mariadb hay redis.
-  ai_egress:
+  # AI worker gets only its own Redis plus MariaDB; no path to the auth/cache Redis.
+  ai_data:
     driver: bridge
+    internal: true
+
+  # Moodle has no need to access either Spring Redis instance.
+  moodle_data:
+    driver: bridge
+    internal: true
+
+  # Private backend-to-worker RPC only; this network cannot route to the Internet.
+  worker_api:
+    driver: bridge
+    internal: true
 
 # -----------------------------------------------------------------------------
 # Volume (dữ liệu phải sống sót khi xoá container)
@@ -56,6 +51,7 @@ networks:
 volumes:
   mariadb_data:
   redis_data:
+  ai_redis_data:
   moodle_data:
   # Mã nguồn Moodle: bind mount từ repo, không copy vào image.
   # Lý do: chủ project đang sửa theme liên tục. Bind mount nghĩa là sửa file
@@ -77,6 +73,7 @@ services:
     image: ntt/nginx:latest
     container_name: ntt_nginx
     restart: unless-stopped
+    profiles: ["dev-http"]
     ports:
       # 3 cổng host, mỗi cổng ứng với một tên miền (server_name) của NGINX.
       # Lý do cần 3 cổng chứ không chỉ 1: các tên miền giả *.local đều trỏ
@@ -97,13 +94,14 @@ services:
       #
       # Bên trong container vẫn là 80 (NGINX chỉ nghe 80), nên không phải
       # sửa listen trong cấu hình.
-      - "${NGINX_BIND_ADDRESS:-127.0.0.1}:${QBANK_HOST_PORT:-5176}:80"
-      - "${NGINX_BIND_ADDRESS:-127.0.0.1}:${ADMIN_HOST_PORT:-8085}:80"
-      - "${NGINX_BIND_ADDRESS:-127.0.0.1}:${MOODLE_HOST_PORT:-8001}:80"
-      # Bỏ comment khi có HTTPS (xem deploy/README.md phần "Bật HTTPS").
-      # - "443:443"
+      # HTTP-only development ports are deliberately loopback-bound. Public access
+      # must use the separately reviewed TLS reverse-proxy deployment.
+      - "127.0.0.1:${QBANK_HOST_PORT:-5176}:80"
+      - "127.0.0.1:${ADMIN_HOST_PORT:-8085}:80"
+      - "127.0.0.1:${MOODLE_HOST_PORT:-8001}:80"
     networks:
-      - edge
+      edge:
+        ipv4_address: ${NGINX_EDGE_IP:-172.30.240.10}
     depends_on:
       be_web_admin:
         condition: service_healthy
@@ -124,11 +122,13 @@ services:
     restart: unless-stopped
     networks:
       - data
+      - ai_data
+      - moodle_data
     environment:
-      MARIADB_ROOT_PASSWORD: ${MARIADB_ROOT_PASSWORD:-${MARIADB_PASSWORD:?Bắt buộc — xem deploy/.env.example}}
-      # Fallback % chỉ để tương thích dev cũ, KHÔNG dùng production.
-      # Provision user riêng; localhost chỉ ảnh hưởng lần khởi tạo volume mới.
-      MARIADB_ROOT_HOST: ${MARIADB_ROOT_HOST:-%}
+      MARIADB_ROOT_PASSWORD: ${MARIADB_ROOT_PASSWORD:?Set a distinct MariaDB root password}
+      # New volumes create only local root. Existing volumes require a DBA review;
+      # this init variable does not revoke an old root@'%' account.
+      MARIADB_ROOT_HOST: localhost
     volumes:
       - mariadb_data:/var/lib/mysql
       # Script tạo thêm CSDL cho ai-worker và Moodle. Chạy tự động lần đầu.
@@ -149,7 +149,7 @@ services:
       start_period: 30s
 
   # ===========================================================================
-  # Redis — cache + khoá chờ 2FA + hàng đợi AI
+  # Redis — authentication/session/cache state for be_web_admin only
   # ===========================================================================
   redis:
     image: redis:7-alpine
@@ -157,7 +157,6 @@ services:
     restart: unless-stopped
     networks:
       - data
-    # Bắt buộc mật khẩu. ACL riêng cho từng service là bước cần làm trước production.
     command: >
       sh -c 'exec redis-server --appendonly yes --requirepass "$$REDIS_PASSWORD"'
     environment:
@@ -166,6 +165,26 @@ services:
       - redis_data:/data
     healthcheck:
       test: ["CMD-SHELL", 'REDISCLI_AUTH="$$REDIS_PASSWORD" redis-cli ping | grep -q PONG']
+      interval: 10s
+      timeout: 3s
+      retries: 5
+
+  # A physically separate Redis and network for the AI worker. Logical Redis DB
+  # numbers are not security boundaries; this service cannot reach the auth Redis.
+  ai_redis:
+    image: redis:7-alpine
+    container_name: ntt_ai_redis
+    restart: unless-stopped
+    networks:
+      - ai_data
+    command: >
+      sh -c 'exec redis-server --appendonly yes --requirepass "$$AI_REDIS_PASSWORD"'
+    environment:
+      AI_REDIS_PASSWORD: ${AI_REDIS_PASSWORD:?Set a distinct AI Redis password}
+    volumes:
+      - ai_redis_data:/data
+    healthcheck:
+      test: ["CMD-SHELL", 'REDISCLI_AUTH="$$AI_REDIS_PASSWORD" redis-cli ping | grep -q PONG']
       interval: 10s
       timeout: 3s
       retries: 5
@@ -186,8 +205,9 @@ services:
     security_opt:
       - no-new-privileges:true
     networks:
-      - edge            # để nginx gọi tới
-      - data            # để gọi mariadb + redis
+      - edge            # NGINX calls the backend
+      - data            # backend-only Redis and MariaDB
+      - worker_api      # backend-to-AI-worker RPC
     environment:
       # --- Kết nối CSDL/Redis: dùng TÊN SERVICE của Docker, không phải 127.0.0.1.
       # Trong container, 127.0.0.1 là chính container đó, không phải máy chủ.
@@ -198,15 +218,14 @@ services:
       # nhau bằng cổng thật của service.
       MARIADB_PORT: "3306"
       MARIADB_DBS: ${MARIADB_DBS:-ntt_university}
-      # Backward compatible dev fallback dùng root; production phải provision user riêng.
-      MARIADB_USERNAME: ${BE_MARIADB_USERNAME:-${MARIADB_USERNAME:-root}}
-      MARIADB_PASSWORD: ${BE_MARIADB_PASSWORD:-${MARIADB_PASSWORD}}
+      MARIADB_USERNAME: ${BE_MARIADB_USERNAME:?Provision a dedicated backend DB account}
+      MARIADB_PASSWORD: ${BE_MARIADB_PASSWORD:?Set the backend DB password}
+      # Only the static NGINX peer is trusted to supply the overwritten X-Real-IP header.
+      APP_TRUSTED_PROXY_IPS: ${NGINX_EDGE_IP:-172.30.240.10}
       REDIS_PORT: "6379"          # cũng là cổng nội bộ, không phải 6381
       REDIS_USERNAME: default
       REDIS_PASSWORD: ${REDIS_PASSWORD:?Cần mật khẩu Redis mạnh}
-      # Redis DB 1 = cache của Spring điều phối. ai_worker dùng DB 2.
-      # Tách db để hai ứng dụng không ghi đè key của nhau (cùng một Redis
-      # nhưng namespace riêng — Redis hỗ trợ 16 db đánh số 0..15).
+      # Backend Redis is private to be_web_admin; DB index is namespacing, not isolation.
       REDIS_DBS: ${REDIS_DB_BE:-1}
       # --- Bí mật: đọc từ deploy/.env, không bao giờ ghi vào file này ---
       JWT_SECRET: ${JWT_SECRET:?Bắt buộc — openssl rand -base64 48}
@@ -215,7 +234,7 @@ services:
       # --- Seed dữ liệu mẫu: chỉ bật lần đầu, sau đó tắt ---
       APP_SEED_ENABLED: ${APP_SEED_ENABLED:-false}
       APP_SEED_DEFAULT_PASSWORD: ${APP_SEED_DEFAULT_PASSWORD:-}
-      JPA_DDL_AUTO: ${JPA_DDL_AUTO:-update}
+      JPA_DDL_AUTO: ${JPA_DDL_AUTO:-validate}
       # --- CORS: giờ chỉ cần origin công khai của NGINX ---
       # Trước đây phải liệt kê 6 origin (5173/5174/5375 trên localhost và
       # 127.0.0.1). Nhờ NGINX gộp về một origin, danh sách rút còn một mục.
@@ -263,10 +282,8 @@ services:
   # ai_worker (be-server-ai) — Spring Boot, JDK 17
   # ===========================================================================
   # Build từ be-server-ai/ (đã tách khỏi module demo server-ai-worker/).
-  # KHÔNG BAO GIỜ mở cổng ra ngoài: nó chỉ có internal-token, không xác thực
-  # người dùng. Chỉ be_web_admin (be-web-qbank) gọi tới qua mạng nội bộ `data`.
-  # Mạng `ai_egress` cho phép outbound HTTPS ra Google Colab (*.trycloudflare.com)
-  # mà vẫn cách ly hoàn toàn khỏi `nginx`.
+  # No host port and no Internet egress by default. Only the opt-in egress overlay
+  # may add a controlled outbound path; this service uses separate DB/Redis credentials.
   ai_worker:
     build:
       context: ..
@@ -279,28 +296,26 @@ services:
     security_opt:
       - no-new-privileges:true
     networks:
-      - data            # nginx KHÔNG nói chuyện được với nó
-      - ai_egress       # chỉ để gọi outbound HTTPS tới Colab (*.trycloudflare.com)
+      - ai_data
+      - worker_api
     environment:
       SPRING_BOOT_PORT: "8082"
       MARIADB_HOST: mariadb
-      REDIS_HOST: redis
+      REDIS_HOST: ai_redis
       MARIADB_PORT: "3306"
       # Tích hợp QBank: be-server-ai và be-web-qbank đọc chung bảng task/revision.
       # Muốn chạy demo độc lập trên ntt_demo_llm, dùng module server-ai-worker/.
       MARIADB_DBS: ${MARIADB_DBS:-ntt_university}
-      MARIADB_USERNAME: ${AI_MARIADB_USERNAME:-${MARIADB_USERNAME:-root}}
-      MARIADB_PASSWORD: ${AI_MARIADB_PASSWORD:-${MARIADB_PASSWORD}}
+      MARIADB_USERNAME: ${AI_MARIADB_USERNAME:?Provision a dedicated AI worker DB account}
+      MARIADB_PASSWORD: ${AI_MARIADB_PASSWORD:?Set the AI worker DB password}
       REDIS_PORT: "6379"
       REDIS_USERNAME: default
-      REDIS_PASSWORD: ${REDIS_PASSWORD:?Cần mật khẩu Redis mạnh}
-      # Redis DB 2 = của be-server-ai (be-web-qbank dùng DB 1).
-      REDIS_DBS: ${REDIS_DB_AI:-2}
+      REDIS_PASSWORD: ${AI_REDIS_PASSWORD:?Set a distinct AI Redis password}
+      REDIS_DBS: ${REDIS_DB_AI:-0}
       JWT_SECRET: ${JWT_SECRET}
       AI_INTERNAL_TOKEN: ${AI_INTERNAL_TOKEN}
-      # Dev trên volume trống mặc định update (không còn entity ntt_demo_*);
-      # Production đã chạy migration SQL hãy đặt AI_JPA_DDL_AUTO=validate.
-      JPA_DDL_AUTO: ${AI_JPA_DDL_AUTO:-update}
+      # Schema changes are applied through the backend migrations, not by the worker.
+      JPA_DDL_AUTO: ${AI_JPA_DDL_AUTO:-validate}
       # Node Colab/Ollama: để trống nếu chưa có máy LLM; quản trị viên có thể
       # cấu hình động ngay trên màn hình Cài đặt LLM của qbank-console-vue3.
       AI_NODE_1_URL: ${AI_NODE_1_URL:-}
@@ -312,7 +327,9 @@ services:
     depends_on:
       mariadb:
         condition: service_healthy
-      redis:
+      ai_redis:
+        condition: service_healthy
+      be_web_admin:
         condition: service_healthy
     healthcheck:
       # Dùng Spring Boot Actuator readiness probe thực (show-details: never, chỉ nội bộ container).
@@ -346,14 +363,14 @@ services:
     container_name: ntt_moodle_php
     restart: unless-stopped
     networks:
-      - edge            # để nginx gọi PHP-FPM
-      - data            # để gọi mariadb
+      - edge            # NGINX calls PHP-FPM
+      - moodle_data     # Moodle DB only
     environment: &moodle_environment
       MOODLE_DB_HOST: mariadb
       MOODLE_DB_PORT: "3306"
       MOODLE_DB_NAME: ${MOODLE_DB_NAME:-moodle_503}
-      MOODLE_DB_USER: ${MOODLE_DB_USER:-${MARIADB_USERNAME:-root}}
-      MOODLE_DB_PASS: ${MOODLE_DB_PASS:-${MARIADB_PASSWORD:?MARIADB_PASSWORD required}}
+      MOODLE_DB_USER: ${MOODLE_DB_USER:?Provision a dedicated Moodle DB account}
+      MOODLE_DB_PASS: ${MOODLE_DB_PASS:?Set the Moodle DB password}
       MOODLE_WWWROOT: ${MOODLE_WWWROOT:-http://moodle.local:8001}
     volumes:
       - ../php_moodle_503/moodle-latest-503/moodle:/var/www/moodle:rw
@@ -363,16 +380,8 @@ services:
     depends_on:
       mariadb:
         condition: service_healthy
-    # KHÔNG publish cổng của service này. Lý do quan trọng:
-    # Cổng 9000 của container này là FastCGI (giao thức nhị phân của PHP-FPM),
-    # KHÔNG phải HTTP. Nếu publish "9000:9000" và mở
-    # http://localhost:9000 trên trình duyệt, nó sẽ nhận dữ liệu nhị phân
-    # không đọc được (hoặc treo) — KHÔNG BAO GIỜ vào được Moodle.
-    #
-    # Cổng 9000 mà yêu cầu nhắc tới là cổng HOST của NGINX (xem service
-    # nginx ở trên: "9000:80"), tức NGINX nhận HTTP ở 9000 rồi tự chuyển
-    # sang FastCGI cho service này. Nhờ vậy vẫn là một cổng duy nhất cho
-    # Moodle như yêu cầu, và vẫn đi qua NGINX (đúng mục tiêu của đồ án).
+    # No host port: PHP-FPM speaks FastCGI, not HTTP. Only the opt-in dev-http
+    # NGINX profile accepts browser HTTP, bound to host loopback, and proxies here.
 
   # ===========================================================================
   # Cron cho Moodle
@@ -397,7 +406,7 @@ services:
     container_name: ntt_moodle_cron
     restart: unless-stopped
     networks:
-      - data
+      - moodle_data
     # user: www-data — BẮT BUỘC, không phải tuỳ chọn.
     # Image php-fpm chạy entrypoint bằng ROOT rồi tự drop xuống www-data.
     # Ở đây entrypoint bị override sang shell nên KHÔNG có bước drop đó:

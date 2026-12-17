@@ -153,10 +153,7 @@
                 border-color: var(--ntt-on-primary-soft);
             }
 
-            &[aria-current="location"] {
-                box-shadow: inset 0 -2px 0 var(--ntt-on-primary-soft);
-            }
-
+            // Bấm vào pill chỉ đổi màu viền như khi rê chuột: KHÔNG thêm gạch dưới (trước đây có box-shadow inset 0 -2px làm đáy pill dày hơn).
             &:focus-visible {
                 outline: 2px solid var(--ntt-on-primary-soft);
                 outline-offset: 2px;

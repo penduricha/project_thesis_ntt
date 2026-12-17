@@ -4,6 +4,9 @@
 !**/.env.example
 !**/.env.template
 python_demo_llm/endpoints.json
+# Consent-controlled assessment data, annotator identities, and raw run artifacts stay out of Git.
+evaluation/private-data/
+evaluation/raw-runs/
 node_modules/
 **/dist/
 **/.gradle/

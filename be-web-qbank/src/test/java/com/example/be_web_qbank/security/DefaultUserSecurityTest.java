@@ -168,7 +168,7 @@ class DefaultUserSecurityTest {
         when(tokens.findAdminAccessTokenByJwtToken("valid")).thenReturn(true);
 
         ChatJwtFilter filter = new ChatJwtFilter(provider, tokens, admins);
-        for (AccountStatus blocked : new AccountStatus[]{AccountStatus.LOCKED, AccountStatus.DISABLED}) {
+        for (AccountStatus blocked : new AccountStatus[]{AccountStatus.PENDING, AccountStatus.LOCKED, AccountStatus.DISABLED}) {
             SecurityContextHolder.clearContext();
             Admin admin = new Admin();
             admin.setAccountStatus(blocked);

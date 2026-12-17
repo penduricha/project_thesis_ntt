@@ -1,0 +1,12 @@
+{{!
+    theme_ntt override of core/local/toast/wrapper.
+
+    The toast region is unchanged. This partial is rendered once on every Boost page (standard_top_of_body_html), which
+    makes it the natural place for one presentation-only React island (theme_ntt/NavLoading): feedback while a navigation
+    link loads the next page (progress bar, page locked against double clicks, skeleton + spinner for slow pages). It does
+    nothing until a navigation link is clicked and it never changes what the server does.
+}}
+<div class="toast-wrapper mx-auto py-0 fixed-top" role="status" aria-live="polite"></div>
+<div class="ntt-navloading-host" data-loading-label="{{#str}} loadinghelp, core {{/str}}">
+    {{#react}}{"component":"@moodle/lms/theme_ntt/NavLoading"}{{/react}}
+</div>

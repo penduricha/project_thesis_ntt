@@ -3,6 +3,8 @@ import 'dart:convert';
 
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 
+import '../security/refresh_idempotency.dart';
+
 /// Phiên đăng nhập lưu trên máy: adminId + tên + cặp token do server cấp.
 class AuthSession {
   const AuthSession({
@@ -77,6 +79,7 @@ class AuthStorage {
   static const String _adminNameKey = adminNameKey;
   static const String _accessTokenKey = accessTokenKey;
   static const String _refreshTokenKey = refreshTokenKey;
+  static const String _refreshRequestStateKey = 'refresh_request_state';
 
   // Bản sao trong bộ nhớ, dùng chung toàn app để lấy adminId ngay (đồng bộ),
   // không cần await. Được nạp khi lưu phiên mới hoặc khi gọi readSession().
@@ -132,6 +135,29 @@ class AuthStorage {
     return false;
   });
 
+  /// Reuse the same unpredictable request ID for retries of one refresh token,
+  /// including after an app restart. A newly rotated token gets a new ID.
+  Future<String> getOrCreateRefreshIdempotencyKey(String refreshToken) => _serialized(() async {
+    final fingerprint = refreshTokenFingerprint(refreshToken);
+    final existing = await _storage.read(key: _refreshRequestStateKey);
+    if (existing != null) {
+      final separator = existing.indexOf(':');
+      if (separator == 64 && existing.indexOf(':', separator + 1) == -1) {
+        final existingFingerprint = existing.substring(0, separator);
+        final existingId = existing.substring(separator + 1);
+        if (existingFingerprint == fingerprint && isValidRefreshIdempotencyKey(existingId)) {
+          return existingId;
+        }
+      }
+    }
+    final requestId = newRefreshIdempotencyKey();
+    await _storage.write(
+      key: _refreshRequestStateKey,
+      value: '$fingerprint:$requestId',
+    );
+    return requestId;
+  });
+
   /// Commit a refresh only if the same refresh token is still current.
   Future<bool> saveSessionIfCurrent(String expectedRefresh, AuthSession session) => _serialized(() async {
     if (await _storage.read(key: _refreshTokenKey) != expectedRefresh) return false;
@@ -166,6 +192,15 @@ class AuthStorage {
           : _storage.write(key: _adminNameKey, value: adminName),
     ]);
     _cachedSession = session;
+    // Keep the old request ID until the new token pair is fully persisted. If
+    // the app dies during a partial write, the old refresh token can still use
+    // the server's replay slot. Stale metadata is harmless: the fingerprint
+    // forces a new ID for the newly persisted refresh token.
+    try {
+      await _storage.delete(key: _refreshRequestStateKey);
+    } catch (_) {
+      // Cleanup is best-effort; an old fingerprint cannot match the new token.
+    }
   }
 
   /// Chỉ cập nhật tên admin (dùng khi phiên cũ chưa có tên và vừa lấy được từ server).
@@ -221,6 +256,7 @@ class AuthStorage {
       _storage.delete(key: _adminNameKey),
       _storage.delete(key: _accessTokenKey),
       _storage.delete(key: _refreshTokenKey),
+      _storage.delete(key: _refreshRequestStateKey),
     ]);
   }
 }

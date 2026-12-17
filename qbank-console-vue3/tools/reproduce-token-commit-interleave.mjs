@@ -26,7 +26,7 @@ try {
   const { TokenLogin } = await server.ssrLoadModule('/src/auth/TokenLogin.js')
   const { AdminService } = await server.ssrLoadModule('/src/auth/AdminService.js')
   const token = new TokenLogin('access-A', 'refresh-A')
-  const service = new AdminService({ getAPIClientWithHeadersToken: () => ({ get: async () => ({
+  const service = new AdminService({ getAPIClientWithHeadersToken: () => ({ post: async () => ({
     status: 200, data: { data: { accessToken: 'access-A-new', refreshToken: 'refresh-A-new' } },
   }) }) })
   interleave = true
