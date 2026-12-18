@@ -450,7 +450,7 @@ export default {
   'error.loadFailed': 'Không tải được dữ liệu.',
   'net.offline': 'Không thể kết nối mạng.',
   'net.offlineHint': 'Không kết nối được tới máy chủ. Kiểm tra máy chủ đã chạy chưa, hoặc thử lại.',
-  'net.backOnline': 'Đã kết nối lại máy chủ.',
+  'net.backOnline': 'Đã kết nối thành công.',
   'net.retrying': 'Đang thử kết nối lại…',
 
   // ===== Lớp hiển thị chờ (skeleton) =====

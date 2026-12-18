@@ -1,6 +1,6 @@
 // Cấu hình mạng cho QBank Console (ghép từ fe_web_admin/services/NetworkConfiguration.js).
-// Ưu tiên VITE_API_BASE_URL (đầy đủ, vd http://localhost:8080/api/web hoặc /api/web qua proxy).
-// Nếu không có, ghép từ VITE_SPRING_* giống fe_web_admin để giữ cùng một .env.
+// Local Vite mặc định dùng /api/web để proxy cả REST và WebSocket tới Spring Boot HTTP.
+// Có thể ghi đè bằng VITE_API_BASE_URL; VITE_SPRING_* vẫn hỗ trợ cấu hình trực tiếp kiểu cũ.
 const ENV = import.meta.env
 
 function readString(key, fallback) {
@@ -32,6 +32,12 @@ function buildBase() {
     return direct.replace(/\/+$/, '')
   }
   if (direct) return direct.replace(/\/+$/, '')
+  const legacyNetworkKeys = [
+    'VITE_SPRING_PROTOCOL', 'VITE_SPRING_HOST', 'VITE_SPRING_PORT', 'VITE_SPRING_API_PREFIX',
+  ]
+  const hasLegacyNetworkOverride = legacyNetworkKeys.some(key => String(ENV[key] ?? '').trim() !== '')
+  if (!hasLegacyNetworkOverride) return '/api/web'
+
   const proto = readString('VITE_SPRING_PROTOCOL', 'http')
   const host = readString('VITE_SPRING_HOST', 'localhost')
   const port = readNumber('VITE_SPRING_PORT', 8080)

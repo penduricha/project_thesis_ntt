@@ -13,6 +13,7 @@ export const net = reactive({
   status: 'unknown',
   lastErrorAt: 0,
   lastOkAt: 0,
+  showRecoveryNotice: false,
 })
 
 export const isOffline = computed(() => net.status === 'offline')
@@ -21,6 +22,7 @@ export const isOnline = computed(() => net.status === 'online')
 const READY_TIMEOUT_MS = 8000
 const PONG_TIMEOUT_MS = 6000
 const MAX_BACKOFF_SECONDS = 30
+const RECOVERY_NOTICE_MS = 3500
 const waiters = new Set()
 
 let running = false
@@ -32,14 +34,37 @@ let pongTimer = null
 let readyTimer = null
 let reconnectTimer = null
 let stableTimer = null
+let recoveryNoticeTimer = null
 let pendingPing = null
 let onBrowserOnline = null
 let onVisibilityChange = null
 
+function clearRecoveryNotice() {
+  clearTimeout(recoveryNoticeTimer)
+  recoveryNoticeTimer = null
+  net.showRecoveryNotice = false
+}
+
 function setStatus(status, timestamp = Date.now()) {
-  if (status === 'online') net.lastOkAt = timestamp
-  if (status === 'offline') net.lastErrorAt = timestamp
-  const changed = net.status !== status
+  const previousStatus = net.status
+  if (status === 'online') {
+    net.lastOkAt = timestamp
+    if (previousStatus === 'offline') {
+      clearTimeout(recoveryNoticeTimer)
+      net.showRecoveryNotice = true
+      recoveryNoticeTimer = setTimeout(() => {
+        recoveryNoticeTimer = null
+        net.showRecoveryNotice = false
+      }, RECOVERY_NOTICE_MS)
+    }
+  }
+  if (status === 'offline') {
+    net.lastErrorAt = timestamp
+    clearRecoveryNotice()
+  } else if (status === 'unknown') {
+    clearRecoveryNotice()
+  }
+  const changed = previousStatus !== status
   net.status = status
   if (status === 'online' || status === 'offline') settleWaiters(status === 'online')
   return changed

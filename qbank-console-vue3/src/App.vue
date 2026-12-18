@@ -7,7 +7,7 @@ import Ico from './components/Ico.vue'
 import { COURSES, S, act, busy, list, toast, notYet, isUiAdmin, loadQuestions, resetQuestionSession, runAI, removeQuestions, editQuestion, openDialog, askDeleteCourse, toastHold, toastRelease } from './store.js'
 import { auth, logout } from './auth/authStore.js'
 import { REQUEST_STATUS } from './auth/AdminRepository.js'
-import { isOffline, startHealthCheck, probe } from './netStatus.js'
+import { isOffline, net, startHealthCheck, probe } from './netStatus.js'
 import { t as tr } from './i18n/index.js'
 
 const route = useRoute(), router = useRouter()
@@ -161,13 +161,7 @@ async function retryConnection() {
   retrying.value = true
   try {
     await probe()
-    if (!isOffline.value) {
-      if (auth.isAuthenticated) {
-        if (await loadQuestions()) toast(tr('net.backOnline'), 'ok')
-      } else {
-        toast(tr('net.backOnline'), 'ok')
-      }
-    }
+    if (!isOffline.value && auth.isAuthenticated) await loadQuestions()
   } finally { retrying.value = false }
 }
 </script>
@@ -175,14 +169,17 @@ async function retryConnection() {
 <template>
   <!-- Keep the backend outage notice visible on login/404 pages too; Spring may stop
        before the authenticated QBank shell has mounted. -->
-  <div v-if="isOffline" class="net-banner" role="alert">
-    <span class="net-banner__dot" aria-hidden="true"></span>
-    <b>{{ $t('net.offline') }}</b>
-    <span class="net-banner__hint">{{ $t('net.offlineHint') }}</span>
-    <button type="button" class="btn sm net-banner__btn" :disabled="retrying" @click="retryConnection">
-      {{ retrying ? $t('net.retrying') : $t('common.retry') }}
-    </button>
-  </div>
+  <Transition name="net-banner">
+    <div v-if="isOffline || net.showRecoveryNotice" class="net-banner"
+      :class="{ 'net-banner--success': !isOffline }" :role="isOffline ? 'alert' : 'status'">
+      <span class="net-banner__dot" aria-hidden="true"></span>
+      <b>{{ isOffline ? $t('net.offline') : $t('net.backOnline') }}</b>
+      <span v-if="isOffline" class="net-banner__hint">{{ $t('net.offlineHint') }}</span>
+      <button v-if="isOffline" type="button" class="btn sm net-banner__btn" :disabled="retrying" @click="retryConnection">
+        {{ retrying ? $t('net.retrying') : $t('common.retry') }}
+      </button>
+    </div>
+  </Transition>
   <RouterView v-if="isBarePage" />
   <template v-else>
   <a href="#view" class="skip" @click.prevent="focusView">{{ $t('common.skipNav') }}</a>
