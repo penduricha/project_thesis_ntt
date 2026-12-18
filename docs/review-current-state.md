@@ -1,5 +1,7 @@
 # Rà soát hiện trạng hệ thống — project_thesis_ntt
 
+> **Tài liệu lịch sử, không phải trạng thái hiện tại.** Rà soát này ghi nhận nhánh/code tại 2026-11-21; nhiều bảng UC, Moodle, Vue/Spring và AI đã thay đổi sau đó. Dùng `docs/proposal-gap-remediation.md` và `evaluation/README.md` cho kết luận hiện tại. Các số liệu demo ở dưới là dữ liệu tổng hợp, không phải kết quả luận văn.
+
 - **Ngày rà soát**: 2026-11-21
 - **Kỳ nhánh**: `arena/f960d1ff-project-thesis-ntt` (branched từ `22616a80c4189bcad2ee7011f1c775a79623be90` trên `feature/apply-ui-project-thesis`)
 - **Phạm vi**: rà soát static/code + kiểm tra từng số liệu trong báo cáo demo — không sửa code

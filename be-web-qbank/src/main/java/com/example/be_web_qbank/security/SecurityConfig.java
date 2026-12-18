@@ -1,8 +1,6 @@
 package com.example.be_web_qbank.security;
 
-import com.example.be_web_qbank.repository.jpa.AdminRepository;
 import com.example.be_web_qbank.security.jwt.JwtAuthenticationFilter;
-import com.example.be_web_qbank.security.jwt.user.AdminJwtTokenProvider;
 import com.example.be_web_qbank.service.redis.AdminTokenService;
 import jakarta.servlet.DispatcherType;
 import jakarta.servlet.http.HttpServletResponse;
@@ -42,9 +40,7 @@ public class SecurityConfig {
     @Order(2)
     public SecurityFilterChain filterChain(
             HttpSecurity http,
-            AdminJwtTokenProvider tokenProvider,
             AdminTokenService adminTokenService,
-            AdminRepository adminRepository,
             AuthenticationRateLimiter authenticationRateLimiter) throws Exception {
         http
                 .cors(Customizer.withDefaults())
@@ -80,18 +76,15 @@ public class SecurityConfig {
                                 "/mobile/admin/auth/logout",
                                 "/mobile/admin/auth/login/auto/access-token",
                                 "/mobile/admin/auth/login/auto/refresh-token").permitAll()
-                        // Giữ GET để tương thích ngược với client cũ; client mới ưu tiên POST (nhất là refresh xoay token).
-                        .requestMatchers(HttpMethod.GET,
-                                "/web/admin/auth/login/auto/access-token",
-                                "/web/admin/auth/login/auto/refresh-token",
-                                "/mobile/admin/auth/login/auto/access-token",
-                                "/mobile/admin/auth/login/auto/refresh-token").permitAll()
                         // Health/liveness/readiness nội bộ (show-details: never; NGINX chặn /api/actuator ở biên).
                         .requestMatchers(HttpMethod.GET,
                                 "/actuator/health",
                                 "/actuator/health/liveness",
                                 "/actuator/health/readiness").permitAll()
                         .requestMatchers("/actuator", "/actuator/**").hasRole("ADMIN")
+                        // The 2FA socket authenticates its one-use WEB ticket in the handshake interceptor;
+                        // this public liveness socket carries no account data and validates browser Origin.
+                        .requestMatchers("/web/admin/2fa/events/ws", "/web/system/availability/ws").permitAll()
                         // Assignment administration is never exposed to lecturers.
                         .requestMatchers("/web/admin/subject-assignments", "/web/admin/subject-assignments/**")
                                 .hasRole("ADMIN")
@@ -113,8 +106,9 @@ public class SecurityConfig {
                     response.setCharacterEncoding(StandardCharsets.UTF_8.name());
                     response.getWriter().write("{\"success\":false,\"message\":\"Unauthorized\",\"data\":null}");
                 }))
-                .addFilterBefore(new JwtAuthenticationFilter(tokenProvider, adminTokenService, adminRepository),
+                .addFilterBefore(new JwtAuthenticationFilter(adminTokenService),
                         UsernamePasswordAuthenticationFilter.class)
+                .addFilterBefore(new AuthRequestBodyLimitFilter(), JwtAuthenticationFilter.class)
                 .addFilterAfter(new QbankRequestLimitFilter(authenticationRateLimiter), JwtAuthenticationFilter.class);
 
         return http.build();
@@ -135,7 +129,7 @@ public class SecurityConfig {
         // Treat configuration as exact origins, not Spring wildcard patterns.
         config.setAllowedOrigins(origins);
         config.setAllowedMethods(List.of("GET", "POST", "PUT", "DELETE", "OPTIONS", "PATCH"));
-        config.setAllowedHeaders(List.of("Authorization", "Content-Type", "X-Requested-With", "Accept", "Origin", "X-Qbank-Session-Protocol"));
+        config.setAllowedHeaders(List.of("Authorization", "Content-Type", "X-Requested-With", "Accept", "Origin", "X-Qbank-Session-Protocol", "Idempotency-Key"));
         config.setExposedHeaders(List.of("Authorization", "Retry-After"));
         config.setAllowCredentials(true);
 

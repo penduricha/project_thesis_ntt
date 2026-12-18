@@ -49,6 +49,7 @@ async function save() {
 
 <template>
   <BaseModal :title="$t('bank.importMoodle')" :dirty="dirty" @close="emit('close')">
+    <p class="mut">{{ $t('moodle.scopeNotice') }}</p>
     <div class="course-field">
       <label for="imp-c">{{ $t('admin.assignedSubjects') }} <span style="color:var(--danger-strong)">*</span></label>
       <CourseCombobox uid="imp" :all="false" :placeholder="$t('course.searchPlaceholder')" :model-value="String(S.imp.c)" @update:model-value="pickCourse" />

@@ -59,7 +59,7 @@ class SessionSecurityTest {
         ChatSessionRegistry registry = new ChatSessionRegistry(new ChatProperties(), sessions);
         WebSocketSession raw = mock(WebSocketSession.class);
         when(raw.isOpen()).thenReturn(true);
-        ChatConnection connection = new ChatConnection(mobile, raw);
+        ChatConnection connection = new ChatConnection(mobile, java.time.Instant.now().plusSeconds(60), raw);
         assertTrue(registry.register(connection));
         when(sessions.state(mobile)).thenReturn(AuthSessionStore.State.REVOKED);
         registry.sendTo(connection, "sensitive");
@@ -74,12 +74,43 @@ class SessionSecurityTest {
         ChatSessionRegistry registry = new ChatSessionRegistry(new ChatProperties(), sessions);
         WebSocketSession raw = mock(WebSocketSession.class);
         when(raw.isOpen()).thenReturn(true);
-        ChatConnection connection = new ChatConnection(mobile, raw);
+        ChatConnection connection = new ChatConnection(mobile, java.time.Instant.now().plusSeconds(60), raw);
         assertTrue(registry.register(connection));
         when(sessions.state(mobile)).thenReturn(AuthSessionStore.State.UNAVAILABLE);
         registry.sendTo(connection, "sensitive");
         verify(raw, never()).sendMessage(any());
         verify(raw).close(org.springframework.web.socket.CloseStatus.SERVER_ERROR);
+    }
+
+    @Test
+    void outboundSocketClosesAtAccessTokenExpiryWithoutSendingData() throws Exception {
+        AuthSessionStore sessions = mock(AuthSessionStore.class);
+        ChatSessionRegistry registry = new ChatSessionRegistry(new ChatProperties(), sessions);
+        WebSocketSession raw = mock(WebSocketSession.class);
+        when(raw.isOpen()).thenReturn(true);
+        ChatConnection connection = new ChatConnection(mobile, java.time.Instant.now().minusSeconds(1), raw);
+        assertTrue(registry.register(connection));
+
+        registry.sendTo(connection, "sensitive");
+
+        verify(raw, never()).sendMessage(any());
+        verify(raw).close(ChatSessionRegistry.ACCESS_TOKEN_EXPIRED);
+        verifyNoInteractions(sessions);
+        assertEquals(0, registry.count(7L));
+    }
+
+    @Test
+    void idleSocketIsClosedAtAccessExpiryByTheRegistryTimer() throws Exception {
+        AuthSessionStore sessions = mock(AuthSessionStore.class);
+        ChatSessionRegistry registry = new ChatSessionRegistry(new ChatProperties(), sessions);
+        WebSocketSession raw = mock(WebSocketSession.class);
+        when(raw.isOpen()).thenReturn(true);
+        ChatConnection connection = new ChatConnection(mobile, java.time.Instant.now().plusMillis(250), raw);
+        assertTrue(registry.register(connection));
+
+        verify(raw, timeout(3_000)).close(ChatSessionRegistry.ACCESS_TOKEN_EXPIRED);
+        assertEquals(0, registry.count(7L));
+        verifyNoInteractions(sessions);
     }
 
     @Test

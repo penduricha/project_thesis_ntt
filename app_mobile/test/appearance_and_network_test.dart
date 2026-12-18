@@ -70,13 +70,13 @@ void main() {
     expect(AppPreferences.instance.locale, const Locale('es', 'ES'));
   });
 
-  test('read-only startup probe treats 401 as reachable and does not send credentials', () async {
+  test('startup probe treats 401 as reachable and does not send credentials', () async {
     final adapter = _Adapter();
     final client = Dio(BaseOptions(baseUrl: 'https://example.invalid'))..httpClientAdapter = adapter;
     adapter.offline = true;
     await ServerProbe.check(client: client);
     expect(ServerConnection.unavailable.value, isTrue);
-    expect(adapter.lastRequest?.method, 'GET');
+    expect(adapter.lastRequest?.method, 'POST');
     expect(adapter.lastRequest?.path, '/admin/auth/login/auto/access-token');
     expect(adapter.lastRequest?.headers.containsKey('Authorization'), isFalse);
     expect(adapter.lastRequest?.data, isNull);

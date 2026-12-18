@@ -37,9 +37,9 @@ spring:
     redis:
       host: ${REDIS_HOST:${IP_ADDRESS:127.0.0.1}}
       port: ${REDIS_PORT:6379}
-      username: ${REDIS_USERNAME:default}
-      # BUOC PHAU CAU HINH REDIS_PASSWORD O Moi MOI TRUONG. KHONG DE TRONG.
-      password: ${REDIS_PASSWORD:}
+      username: ${REDIS_USERNAME}
+      # Required; use a dedicated local demo Redis instance or a tested ACL identity.
+      password: ${REDIS_PASSWORD}
       database: ${REDIS_DBS:0}
       connect-timeout: 2000ms
       # Lettuce áp dụng timeout này cho cả lệnh chặn BRPOP; giữ ai.orchestrator.queue-block (5s) nhỏ hơn 10s.
@@ -47,9 +47,9 @@ spring:
 
   datasource:
     url: jdbc:mariadb://${MARIADB_HOST:${IP_ADDRESS:127.0.0.1}}:${MARIADB_PORT:3306}/${MARIADB_DBS:ntt_demo_llm}
-    username: ${MARIADB_USERNAME:root}
-    # BUOC PHAU CAU HINH MARIADB_PASSWORD O Moi MOI TRUONG. KHONG DE TRONG.
-    password: ${MARIADB_PASSWORD:}
+    # Dedicated demo account only; never fall back to MariaDB root.
+    username: ${MARIADB_USERNAME}
+    password: ${MARIADB_PASSWORD}
     driver-class-name: org.mariadb.jdbc.Driver
     hikari:
       connection-timeout: 5000
@@ -64,9 +64,8 @@ spring:
   jpa:
     open-in-view: false
     hibernate:
-      # Mặc định "update" để chạy thử độc lập trên ntt_demo_llm (tự tạo 3 bảng AI và 3 bảng demo).
-      # Khi ghép vào DB chính đã chạy script ER v4: đặt JPA_DDL_AUTO=validate và AI_DEMO_SEED_ISSUE_TYPES=false trong .env.
-      ddl-auto: ${JPA_DDL_AUTO:update}
+      # Safe default validates the schema. Set JPA_DDL_AUTO=update explicitly only for a disposable local demo DB.
+      ddl-auto: ${JPA_DDL_AUTO:validate}
     show-sql: false
     properties:
       hibernate:

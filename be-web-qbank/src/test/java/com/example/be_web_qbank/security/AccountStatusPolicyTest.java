@@ -3,19 +3,20 @@ package com.example.be_web_qbank.security;
 import com.example.be_web_qbank.enums.AccountStatus;
 import com.example.be_web_qbank.model.jpa.Admin;
 import org.junit.jupiter.api.Test;
-import static org.junit.jupiter.api.Assertions.*;
+
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class AccountStatusPolicyTest {
     @Test
-    void blocksLockedAndDisabledButKeepsLegacyAccountsUsable() {
+    void onlyActivatedAccountsCanLogIn() {
         Admin admin = new Admin();
-        for (AccountStatus status : new AccountStatus[]{AccountStatus.ACTIVE, AccountStatus.PENDING, null}) {
+        admin.setAccountStatus(AccountStatus.ACTIVE);
+        assertTrue(admin.isLoginAllowed());
+
+        for (AccountStatus status : new AccountStatus[]{AccountStatus.PENDING, AccountStatus.LOCKED, AccountStatus.DISABLED, null}) {
             admin.setAccountStatus(status);
-            assertTrue(admin.isLoginAllowed());
-        }
-        for (AccountStatus status : new AccountStatus[]{AccountStatus.LOCKED, AccountStatus.DISABLED}) {
-            admin.setAccountStatus(status);
-            assertFalse(admin.isLoginAllowed());
+            assertFalse(admin.isLoginAllowed(), "status must fail closed: " + status);
         }
     }
 }

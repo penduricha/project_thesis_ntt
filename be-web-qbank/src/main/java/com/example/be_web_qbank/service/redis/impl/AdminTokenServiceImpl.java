@@ -9,6 +9,7 @@ import com.example.be_web_qbank.repository.redis.AdminRefreshTokenRepository;
 import com.example.be_web_qbank.repository.jpa.AdminRepository;
 import com.example.be_web_qbank.security.jwt.user.AdminJwtTokenProvider;
 import com.example.be_web_qbank.service.redis.AdminTokenService;
+import com.example.be_web_qbank.service.redis.AdminTokenService.AuthenticatedAdmin;
 import io.lettuce.core.RedisBusyException;
 import org.springframework.stereotype.Service;
 import org.springframework.data.redis.core.StringRedisTemplate;
@@ -20,9 +21,16 @@ import java.util.HexFormat;
 import java.time.LocalDateTime;
 import java.util.HashMap;
 import java.util.Map;
+import java.util.Optional;
 
 @Service
 public class AdminTokenServiceImpl implements AdminTokenService {
+
+    private static final Duration REFRESH_REPLAY_TTL = Duration.ofMinutes(10);
+    private static final long REFRESH_PENDING_WINDOW_MS = Duration.ofMinutes(2).toMillis();
+    private static final String REFRESH_REQUEST_MARKER_PREFIX = "request:";
+
+    public record RefreshReplay(Long adminId, String accessToken, String refreshToken) { }
 
     private final AdminAccessTokenRepository adminAccessTokenRepository;
 
@@ -54,12 +62,37 @@ public class AdminTokenServiceImpl implements AdminTokenService {
     }
 
     @Override
+    public Optional<AuthenticatedAdmin> authenticateAccessToken(
+            String jwtToken, AuthSessionStore.Client expectedClient) throws RedisBusyException {
+        if (expectedClient == null) return Optional.empty();
+        return validateAccessToken(jwtToken, expectedClient);
+    }
+
+    @Override
     public boolean findAdminAccessTokenByJwtToken(String jwtToken) throws RedisBusyException {
-        AdminAccessToken adminAccessTokenFound = adminAccessTokenRepository
-                .findAdminAccessTokenByJwtToken(jwtToken);
-        if (adminAccessTokenFound == null) return false;
+        return validateAccessToken(jwtToken, null).isPresent();
+    }
+
+    /** One account read supplies both the login-allowed check and the current role. */
+    private Optional<AuthenticatedAdmin> validateAccessToken(
+            String jwtToken, AuthSessionStore.Client expectedClient) {
+        if (jwtToken == null || jwtToken.isBlank()) return Optional.empty();
         AuthSessionStore.Identity identity = adminJwtTokenProvider.parseIdentity(jwtToken, "ACCESS");
-        return identity != null && sessions.isActive(identity) && isAccountAllowed(identity.adminId());
+        if (identity == null || (expectedClient != null && identity.client() != expectedClient)) {
+            return Optional.empty();
+        }
+
+        AdminAccessToken storedToken = adminAccessTokenRepository.findAdminAccessTokenByJwtToken(jwtToken);
+        if (storedToken == null || !identity.adminId().equals(storedToken.getAdminId())
+                || !sessions.isActive(identity)) {
+            return Optional.empty();
+        }
+
+        // Intentionally read current DB state on each request: account locks and role changes take effect
+        // immediately, while this one result serves both authorization checks in the servlet filters.
+        Admin admin = adminRepository.findAdminByAdminId(identity.adminId());
+        if (admin == null || !admin.isLoginAllowed()) return Optional.empty();
+        return Optional.of(new AuthenticatedAdmin(identity, admin.getRole()));
     }
 
     @Override
@@ -85,15 +118,109 @@ public class AdminTokenServiceImpl implements AdminTokenService {
 //    String refreshToken = jwtTokenProvider.generateRefreshToken(adminFound.getAdminId());
     @Override
     public boolean removeAdminRefreshTokenByJwtToken(String jwtToken) throws RedisBusyException {
+        return consumeRefreshToken(jwtToken, "1");
+    }
+
+    /** Claims a one-use refresh token for a stable client request ID. */
+    public boolean removeAdminRefreshTokenByJwtToken(String jwtToken, String requestId) throws RedisBusyException {
+        if (!isValidRefreshIdempotencyKey(requestId)) return false;
+        String marker = refreshRequestMarker(requestId, System.currentTimeMillis());
+        return consumeRefreshToken(jwtToken, marker);
+    }
+
+    private boolean consumeRefreshToken(String jwtToken, String marker) throws RedisBusyException {
         if (adminJwtTokenProvider.parseRefreshTokenAdminId(jwtToken) == null) return false;
         AdminRefreshToken token = adminRefreshTokenRepository.findAdminRefreshTokenByJwtToken(jwtToken);
         if (token == null) return false;
         // A distributed one-use claim, kept longer than the maximum refresh-token lifetime.
         // If deletion fails, the claim remains and subsequent refresh attempts fail closed.
-        Boolean claimed = redis.opsForValue().setIfAbsent(consumedKey(jwtToken), "1", Duration.ofDays(31));
+        Boolean claimed = redis.opsForValue().setIfAbsent(consumedKey(jwtToken), marker, Duration.ofDays(31));
         if (!Boolean.TRUE.equals(claimed)) return false;
         adminRefreshTokenRepository.delete(token);
         return true;
+    }
+
+    public static boolean isValidRefreshIdempotencyKey(String requestId) {
+        return requestId != null && requestId.matches("[0-9a-f]{64}");
+    }
+
+    /** Returns the prior rotation result only for the same token, request ID and active client session. */
+    public RefreshReplay findRefreshReplay(String jwtToken, String requestId, AuthSessionStore.Client expectedClient) {
+        if (!isValidRefreshIdempotencyKey(requestId)) return null;
+        AuthSessionStore.Identity identity = refreshIdentity(jwtToken, expectedClient);
+        if (identity == null) return null;
+        String marker = redis.opsForValue().get(consumedKey(jwtToken));
+        if (!matchesRefreshRequest(marker, requestId)) return null;
+
+        String stored = redis.opsForValue().get(refreshReplayKey(jwtToken, requestId));
+        if (stored == null) return null;
+        int separator = stored.indexOf('\n');
+        if (separator <= 0 || separator == stored.length() - 1 || stored.indexOf('\n', separator + 1) >= 0) return null;
+        String accessToken = stored.substring(0, separator);
+        String refreshToken = stored.substring(separator + 1);
+        // The access token may have expired while the app was offline; the active
+        // refresh token in this cached pair is what makes the replay recoverable.
+        AuthSessionStore.Identity replayIdentity = refreshIdentity(refreshToken, expectedClient);
+        if (!identity.equals(replayIdentity) || !findAdminRefreshTokenByJwtToken(refreshToken)) return null;
+        return new RefreshReplay(identity.adminId(), accessToken, refreshToken);
+    }
+
+    /** A same-ID retry while the first rotation is still being committed must not be misreported as revoked. */
+    public boolean isRefreshRotationPending(String jwtToken, String requestId, AuthSessionStore.Client expectedClient) {
+        if (!isValidRefreshIdempotencyKey(requestId) || refreshIdentity(jwtToken, expectedClient) == null) return false;
+        if (redis.opsForValue().get(refreshReplayKey(jwtToken, requestId)) != null) return false;
+        String marker = redis.opsForValue().get(consumedKey(jwtToken));
+        String prefix = refreshRequestMarkerPrefix(requestId);
+        if (marker == null || !marker.startsWith(prefix)) return false;
+        try {
+            long claimedAt = Long.parseLong(marker.substring(prefix.length()));
+            long age = System.currentTimeMillis() - claimedAt;
+            return age >= 0 && age <= REFRESH_PENDING_WINDOW_MS;
+        } catch (NumberFormatException ignored) {
+            return false;
+        }
+    }
+
+    /** Persists the exact response before the controller sends it to the client. */
+    public void storeRefreshReplay(String jwtToken, String requestId, AuthSessionStore.Identity identity,
+                                   String accessToken, String refreshToken) {
+        if (!isValidRefreshIdempotencyKey(requestId) || identity == null ||
+                accessToken == null || accessToken.isBlank() || accessToken.indexOf('\n') >= 0 ||
+                refreshToken == null || refreshToken.isBlank() || refreshToken.indexOf('\n') >= 0) {
+            throw new IllegalArgumentException("Invalid refresh replay data");
+        }
+        AuthSessionStore.Identity tokenIdentity = refreshIdentity(jwtToken, identity.client());
+        AuthSessionStore.Identity replayIdentity = refreshIdentity(refreshToken, identity.client());
+        if (!identity.equals(tokenIdentity) || !identity.equals(replayIdentity) ||
+                !findAdminRefreshTokenByJwtToken(refreshToken) || !matchesRefreshRequest(
+                redis.opsForValue().get(consumedKey(jwtToken)), requestId)) {
+            throw new IllegalStateException("Refresh rotation claim changed");
+        }
+        redis.opsForValue().set(refreshReplayKey(jwtToken, requestId),
+                accessToken + '\n' + refreshToken, REFRESH_REPLAY_TTL);
+    }
+
+    private AuthSessionStore.Identity refreshIdentity(String jwtToken, AuthSessionStore.Client expectedClient) {
+        AuthSessionStore.Identity identity = adminJwtTokenProvider.parseIdentity(jwtToken, "REFRESH");
+        return identity != null && identity.client() == expectedClient && sessions.isActive(identity) &&
+                isAccountAllowed(identity.adminId()) ? identity : null;
+    }
+
+    private static boolean matchesRefreshRequest(String marker, String requestId) {
+        return marker != null && isValidRefreshIdempotencyKey(requestId) &&
+                marker.startsWith(refreshRequestMarkerPrefix(requestId));
+    }
+
+    private static String refreshRequestMarker(String requestId, long claimedAt) {
+        return refreshRequestMarkerPrefix(requestId) + claimedAt;
+    }
+
+    private static String refreshRequestMarkerPrefix(String requestId) {
+        return REFRESH_REQUEST_MARKER_PREFIX + sha256Hex(requestId) + ":";
+    }
+
+    private static String refreshReplayKey(String jwtToken, String requestId) {
+        return "auth:refresh:replay:" + sha256Hex(jwtToken) + ":" + sha256Hex(requestId);
     }
 
     @Override
@@ -153,9 +280,13 @@ public class AdminTokenServiceImpl implements AdminTokenService {
     }
 
     private static String consumedKey(String token) {
+        return "auth:refresh:consumed:" + sha256Hex(token);
+    }
+
+    private static String sha256Hex(String value) {
         try {
-            byte[] hash = MessageDigest.getInstance("SHA-256").digest(token.getBytes(StandardCharsets.UTF_8));
-            return "auth:refresh:consumed:" + HexFormat.of().formatHex(hash);
+            byte[] hash = MessageDigest.getInstance("SHA-256").digest(value.getBytes(StandardCharsets.UTF_8));
+            return HexFormat.of().formatHex(hash);
         } catch (java.security.NoSuchAlgorithmException e) {
             throw new IllegalStateException(e);
         }

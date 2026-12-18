@@ -40,3 +40,20 @@ tasks.withType(JavaCompile).configureEach {
 tasks.named('test') {
     useJUnitPlatform()
 }
+
+// Offline, repeatable E1 baseline over an explicitly supplied private JSON export.
+tasks.register('runE1Baseline', JavaExec) {
+    group = 'verification'
+    description = 'Run the proposal E1 three-rule baseline and write issue-label predictions.'
+    classpath = sourceSets.main.runtimeClasspath
+    dependsOn classes
+    mainClass.set('com.example.server_ai_worker.service.ai.E1BaselineBatchRunner')
+    doFirst {
+        def inputPath = project.findProperty('e1Input')
+        def outputPath = project.findProperty('e1Output')
+        if (!inputPath || !outputPath) {
+            throw new GradleException('Provide -Pe1Input=<questions.json> and -Pe1Output=<predictions.csv>.')
+        }
+        args inputPath.toString(), outputPath.toString()
+    }
+}

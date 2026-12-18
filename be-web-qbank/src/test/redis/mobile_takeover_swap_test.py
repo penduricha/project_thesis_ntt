@@ -39,13 +39,16 @@ def challenge(old, new, proof, expiry=True):
     command('SET', key, payload, *(('EX', '120') if expiry else ()))
     return key
 
-def swap(key, old, new, proof):
+def swap(key, old, new, proof, ttl=3600):
     return command('--eval', script, key, session(old), session(new), slot, info,
-                   ',', admin, old, new, proof, 3600)
+                   ',', admin, old, new, proof, ttl)
 
 try:
     old, a, b = str(uuid.uuid4()), str(uuid.uuid4()), str(uuid.uuid4())
     proof = secrets.token_hex(32)
+    long_ttl_challenge = challenge(old, a, proof)
+    assert swap(long_ttl_challenge, old, a, proof, 2_592_000) == '-1', '30-day session TTL must be rejected'
+    command('DEL', long_ttl_challenge)
     command('SET', session(old), 'MOBILE', 'EX', 3600)
     command('SET', slot, old, 'EX', 3600)
     key = challenge(old, a, proof, expiry=False)

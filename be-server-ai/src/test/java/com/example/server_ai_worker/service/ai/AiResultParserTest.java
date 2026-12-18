@@ -105,6 +105,33 @@ class AiResultParserTest {
     }
 
     @Test
+    void keepsMultipleDictionaryFindingsInOneFieldWithTheirEvidenceSpans() throws Exception {
+        ObjectNode input = om.createObjectNode();
+        input.put("stem", "Câu có ngườii và họcc cần rà soát.");
+        input.put("option_a", "HTTP");
+        input.put("option_b", "SQL");
+        input.put("option_c", "API");
+        input.put("option_d", "QWEN");
+        input.put("correct_label", "A");
+        String llmJson = """
+                {
+                  "analysis": {"self_solve_reasoning": "Xét câu hỏi.", "predicted_answer": "A", "matches_correct_label": true},
+                  "has_issue": false,
+                  "suggested_difficulty": null,
+                  "suggestions": []
+                }""";
+        ChatResult chat = new ChatResult(llmJson, llmJson, "qwen2.5:14b-instruct-q4_K_M",
+                null, null, 20, 100L, 40, 150L, "stop", 150L);
+
+        CheckOutcome outcome = parser.parseQuestionCheck("task-spelling", input, chat);
+        List<String> flagged = outcome.suggestions().stream()
+                .filter(item -> "spelling".equals(item.getIssueType()))
+                .map(item -> input.get("stem").asText().substring(item.getSpanStart(), item.getSpanEnd()))
+                .toList();
+        assertEquals(List.of("ngườii", "họcc"), flagged);
+    }
+
+    @Test
     void rejectsAttemptToModifyCorrectLabel() {
         ObjectNode input = om.createObjectNode();
         input.put("stem", "Câu hỏi mẫu?");

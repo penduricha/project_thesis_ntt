@@ -125,7 +125,7 @@ export class AdminService {
         try {
             response = await this.springConfigHeader
                 .getAPIClientWithHeadersToken(tokenLogin.getRefreshToken())
-                .get(ENDPOINTS.AUTO_LOGIN_REFRESH_TOKEN);
+                .post(ENDPOINTS.AUTO_LOGIN_REFRESH_TOKEN, null);
         } catch (error) {
             const status = error.response?.status;
             if (status === HTTP_UNAUTHORIZED) {
@@ -156,7 +156,7 @@ export class AdminService {
     async #loginWithAccessToken(accessToken) {
         const response = await this.springConfigHeader
             .getAPIClientWithHeadersToken(accessToken)
-            .get(ENDPOINTS.AUTO_LOGIN_ACCESS_TOKEN);
+            .post(ENDPOINTS.AUTO_LOGIN_ACCESS_TOKEN, null);
 
         if (response.status !== HTTP_OK) {
             return false;

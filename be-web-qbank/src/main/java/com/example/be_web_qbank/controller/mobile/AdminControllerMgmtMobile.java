@@ -2,8 +2,10 @@ package com.example.be_web_qbank.controller.mobile;
 
 import com.example.be_web_qbank.security.AuthSessionStore;
 import com.example.be_web_qbank.security.AuthenticationRateLimiter;
+import com.example.be_web_qbank.security.ClientIpResolver;
 import com.example.be_web_qbank.security.SessionLogoutService;
 import com.example.be_web_qbank.dto.AdminLoginDTO;
+import com.example.be_web_qbank.dto.MobileAdminLoginRequest;
 import com.example.be_web_qbank.dto.LoginOutcome;
 import com.example.be_web_qbank.enums.LoginStatus;
 import com.example.be_web_qbank.model.redis.SessionLoginMobile;
@@ -12,6 +14,7 @@ import com.example.be_web_qbank.service.jpa.impl.AdminLoginServiceImpl;
 import com.example.be_web_qbank.service.jpa.impl.AdminServiceImpl;
 import com.example.be_web_qbank.service.redis.impl.AdminTokenServiceImpl;
 import jakarta.servlet.http.HttpServletRequest;
+import jakarta.validation.Valid;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
@@ -38,6 +41,7 @@ public class AdminControllerMgmtMobile {
     private final AuthSessionStore sessions;
     private final SessionLogoutService logoutService;
     private final AuthenticationRateLimiter rateLimiter;
+    private final ClientIpResolver clientIpResolver;
 
     private final AdminJwtTokenProvider adminJwtTokenProvider;
 
@@ -46,7 +50,7 @@ public class AdminControllerMgmtMobile {
                                      AdminTokenServiceImpl adminTokenService,
                                      AuthSessionStore sessions, SessionLogoutService logoutService,
                                      AdminJwtTokenProvider adminJwtTokenProvider,
-                                     AuthenticationRateLimiter rateLimiter) {
+                                     AuthenticationRateLimiter rateLimiter, ClientIpResolver clientIpResolver) {
         this.adminService = adminService;
         this.adminLoginService = adminLoginService;
         this.adminTokenService = adminTokenService;
@@ -54,6 +58,7 @@ public class AdminControllerMgmtMobile {
         this.logoutService = logoutService;
         this.adminJwtTokenProvider = adminJwtTokenProvider;
         this.rateLimiter = rateLimiter;
+        this.clientIpResolver = clientIpResolver;
     }
 
     // ===================== LOGIN =====================
@@ -85,9 +90,9 @@ public class AdminControllerMgmtMobile {
     //      }
     //    }
     @PostMapping("/auth/login")
-    public ResponseEntity<?> loginAdminMobile(@RequestBody Map<String, Object> adminRequestLogin,
+    public ResponseEntity<?> loginAdminMobile(@Valid @RequestBody MobileAdminLoginRequest loginRequest,
                                               HttpServletRequest httpRequest) throws RuntimeException {
-        String remoteAddr = httpRequest.getRemoteAddr();
+        String remoteAddr = clientIpResolver.resolve(httpRequest);
         long wait = rateLimiter.reserve("mobile-login", remoteAddr == null ? "unknown" : remoteAddr, 5, Duration.ofMinutes(1));
         if (wait > 0) {
             return ResponseEntity.status(HttpStatus.TOO_MANY_REQUESTS)
@@ -95,10 +100,10 @@ public class AdminControllerMgmtMobile {
                     .body(errorBody("Quá nhiều lần đăng nhập. Vui lòng thử lại sau."));
         }
 
-        Long adminId = toLong(adminRequestLogin.get("adminId"));
-        String password = toStringOrNull(adminRequestLogin.get("password"));
-        String deviceName = toStringOrNull(adminRequestLogin.get("deviceName"));
-        String platform = toStringOrNull(adminRequestLogin.get("platform"));
+        Long adminId = loginRequest.adminId();
+        String password = loginRequest.password();
+        String deviceName = loginRequest.deviceName();
+        String platform = loginRequest.platform();
 
         if (adminId == null || password == null || password.isBlank()) {
             return ResponseEntity.badRequest()
@@ -109,10 +114,10 @@ public class AdminControllerMgmtMobile {
         //    Trước đây ở đây chỉ kiểm mật khẩu nên token cấp ra dùng được cả trên Web, bỏ qua 2FA.
         //    Chưa bật 2FA thì totpCode bị bỏ qua. Mọi lỗi xác thực đều dừng ở đây, chưa chạm tới phiên mobile,
         //    nên người chưa qua đủ các lớp xác thực không dò được trạng thái phiên.
-        AdminLoginDTO loginRequest = new AdminLoginDTO(adminId, password);
-        loginRequest.setTotpCode(toStringOrNull(adminRequestLogin.get("totpCode")));
+        AdminLoginDTO credentials = new AdminLoginDTO(adminId, password);
+        credentials.setTotpCode(loginRequest.totpCode());
         LoginOutcome outcome = adminLoginService.loginMobile(
-                loginRequest, httpRequest.getRemoteAddr(), httpRequest.getHeader("User-Agent"), deviceName, platform);
+                credentials, remoteAddr, httpRequest.getHeader("User-Agent"), deviceName, platform);
         if (outcome.status() == LoginStatus.MOBILE_CONFLICT) {
             Optional<SessionLoginMobile> existing = sessions.mobileInfo(adminId);
             return ResponseEntity.status(HttpStatus.CONFLICT).body(buildAlreadyLoggedInWarning(existing.orElse(null)));
@@ -133,7 +138,7 @@ public class AdminControllerMgmtMobile {
     public ResponseEntity<?> logoutAdminMobile(@RequestBody Map<String, Object> adminRequestLogout,
                                                HttpServletRequest httpRequest) {
 
-        String remoteAddr = httpRequest.getRemoteAddr();
+        String remoteAddr = clientIpResolver.resolve(httpRequest);
         long wait = rateLimiter.reserve("mobile-logout", remoteAddr == null ? "unknown" : remoteAddr, 10, Duration.ofMinutes(1));
         if (wait > 0) {
             return ResponseEntity.status(HttpStatus.TOO_MANY_REQUESTS)
@@ -167,8 +172,8 @@ public class AdminControllerMgmtMobile {
     }
 
     // ===================== AUTO LOGIN BẰNG ACCESS TOKEN =====================
-    // Ưu tiên POST (giữ GET tương thích ngược với client mobile cũ).
-    @RequestMapping(value = "/auth/login/auto/access-token", method = {RequestMethod.POST, RequestMethod.GET})
+    // POST-only keeps bearer credentials out of URL-based logging and cache semantics.
+    @PostMapping("/auth/login/auto/access-token")
     public ResponseEntity<?> loginAdminMobileAutoBySendAccessToken(
             @RequestHeader(value = "Authorization", required = false) String authHeader) throws RuntimeException {
 
@@ -212,53 +217,91 @@ public class AdminControllerMgmtMobile {
     }
 
     // ===================== AUTO LOGIN BẰNG REFRESH TOKEN =====================
-    // Ưu tiên POST vì xoay refresh token làm thay đổi trạng thái phiên; giữ GET tương thích ngược client cũ.
-    @RequestMapping(value = "/auth/login/auto/refresh-token", method = {RequestMethod.POST, RequestMethod.GET})
+    // POST-only: rotating a refresh token mutates session state and must not be a GET.
+    // Idempotency-Key lets a mobile client recover the exact pair if the first response is lost.
+    @PostMapping("/auth/login/auto/refresh-token")
     public ResponseEntity<?> loginAdminMobileAutoBySendRefreshToken(
-            @RequestHeader(value = "Authorization", required = false) String authHeader) throws RuntimeException {
+            @RequestHeader(value = "Authorization", required = false) String authHeader,
+            @RequestHeader(value = "Idempotency-Key", required = false) String requestId) throws RuntimeException {
 
-        // 1. Kiểm tra sự tồn tại & định dạng của Header Authorization
         if (authHeader == null || !authHeader.startsWith("Bearer ")) {
             return ResponseEntity.status(HttpStatus.UNAUTHORIZED)
                     .body(errorBody("Wrong format Header Authorization (Bearer <token>)."));
         }
+        if (requestId != null && !AdminTokenServiceImpl.isValidRefreshIdempotencyKey(requestId)) {
+            return ResponseEntity.badRequest().body(errorBody("Invalid refresh Idempotency-Key."));
+        }
 
-        // 2. Lấy Token ra khỏi chuỗi "Bearer "
         String jwtToken = authHeader.substring(7);
-
-        // 3. Verify chữ ký, hạn sử dụng và token_type == REFRESH
         if (!adminJwtTokenProvider.validateRefreshToken(jwtToken)) {
             return ResponseEntity.status(HttpStatus.UNAUTHORIZED)
                     .body(errorBody("Token is invalid or expired."));
         }
 
-        // 4. Kiểm tra sự tồn tại của Refresh Token trong Redis DB
-        if (!adminTokenService.findAdminRefreshTokenByJwtToken(jwtToken)) {
-            return ResponseEntity.status(HttpStatus.UNAUTHORIZED)
-                    .body(errorBody("Token is unexisted or revoked in Redis."));
-        }
-
-        // 5. Trích xuất adminId từ Token hợp lệ
         AuthSessionStore.Identity identity = adminJwtTokenProvider.parseIdentity(jwtToken, "REFRESH");
-        Long adminId = identity == null ? null : identity.adminId();
-
-        if (identity == null || identity.client() != AuthSessionStore.Client.MOBILE || !sessions.touch(identity)) {
+        if (identity == null || identity.client() != AuthSessionStore.Client.MOBILE) {
             return ResponseEntity.status(HttpStatus.UNAUTHORIZED)
                     .body(errorBody("Mobile session is unexisted or ended."));
         }
 
-        // 7. Xoay vòng token: xoá refresh token cũ, tạo cặp token mới.
-        if (!adminTokenService.removeAdminRefreshTokenByJwtToken(jwtToken)) {
+        if (requestId != null) {
+            AdminTokenServiceImpl.RefreshReplay replay =
+                    adminTokenService.findRefreshReplay(jwtToken, requestId, AuthSessionStore.Client.MOBILE);
+            if (replay != null) {
+                if (!sessions.touch(identity)) {
+                    return ResponseEntity.status(HttpStatus.UNAUTHORIZED)
+                            .body(errorBody("Mobile session is unexisted or ended."));
+                }
+                return refreshReplayResponse(replay);
+            }
+        }
+
+        if (!adminTokenService.findAdminRefreshTokenByJwtToken(jwtToken)) {
+            if (requestId != null && adminTokenService.isRefreshRotationPending(
+                    jwtToken, requestId, AuthSessionStore.Client.MOBILE)) return refreshPendingResponse();
+            return ResponseEntity.status(HttpStatus.UNAUTHORIZED)
+                    .body(errorBody("Token is unexisted or revoked in Redis."));
+        }
+        if (!sessions.touch(identity)) {
+            return ResponseEntity.status(HttpStatus.UNAUTHORIZED)
+                    .body(errorBody("Mobile session is unexisted or ended."));
+        }
+
+        boolean removed = requestId == null
+                ? adminTokenService.removeAdminRefreshTokenByJwtToken(jwtToken)
+                : adminTokenService.removeAdminRefreshTokenByJwtToken(jwtToken, requestId);
+        if (!removed) {
+            if (requestId != null) {
+                AdminTokenServiceImpl.RefreshReplay replay =
+                        adminTokenService.findRefreshReplay(jwtToken, requestId, AuthSessionStore.Client.MOBILE);
+                if (replay != null && sessions.touch(identity)) return refreshReplayResponse(replay);
+                if (adminTokenService.isRefreshRotationPending(
+                        jwtToken, requestId, AuthSessionStore.Client.MOBILE)) return refreshPendingResponse();
+            }
             return ResponseEntity.status(HttpStatus.UNAUTHORIZED)
                     .body(errorBody("Can't remove old refresh token."));
         }
+
         Map<String, Object> tokenNew = adminTokenService.createTokenAdmin(identity);
         if (tokenNew == null || tokenNew.isEmpty()) {
             return ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE)
                     .body(errorBody("Can't create new tokens; refresh state is uncertain."));
         }
-
-        // 8. Gia hạn phiên mobile theo token mới
+        if (requestId != null) {
+            Object access = tokenNew.get("accessToken");
+            Object refresh = tokenNew.get("refreshToken");
+            if (!(access instanceof String accessToken) || !(refresh instanceof String refreshToken)) {
+                return ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE)
+                        .body(errorBody("Refresh response is unavailable; retry with the same Idempotency-Key."));
+            }
+            try {
+                adminTokenService.storeRefreshReplay(jwtToken, requestId, identity, accessToken, refreshToken);
+            } catch (RuntimeException e) {
+                log.warn("Cannot persist idempotent mobile refresh response; client may retry with the same request ID.");
+                return ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE)
+                        .body(errorBody("Refresh response is temporarily unavailable; retry with the same Idempotency-Key."));
+            }
+        }
 
         Map<String, Object> responseSuccess = new HashMap<>();
         responseSuccess.put("success", true);
@@ -333,6 +376,24 @@ public class AdminControllerMgmtMobile {
         return body;
     }
 
+    private ResponseEntity<?> refreshReplayResponse(AdminTokenServiceImpl.RefreshReplay replay) {
+        Map<String, Object> data = new HashMap<>();
+        data.put("adminId", replay.adminId());
+        data.put("accessToken", replay.accessToken());
+        data.put("refreshToken", replay.refreshToken());
+        Map<String, Object> body = new HashMap<>();
+        body.put("success", true);
+        body.put("message", "Auto login successfully.");
+        body.put("data", data);
+        return ResponseEntity.ok(body);
+    }
+
+    private ResponseEntity<?> refreshPendingResponse() {
+        return ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE)
+                .header(HttpHeaders.RETRY_AFTER, "1")
+                .body(errorBody("Refresh rotation is still being committed; retry with the same Idempotency-Key."));
+    }
+
     private Map<String, Object> errorBody(String message) {
         Map<String, Object> body = new HashMap<>();
         body.put("success", false);
@@ -380,20 +441,6 @@ public class AdminControllerMgmtMobile {
             }
         }
         return body;
-    }
-
-    private Long toLong(Object value) {
-        if (value instanceof Number number) {
-            return number.longValue();
-        }
-        if (value instanceof String text && !text.isBlank()) {
-            try {
-                return Long.parseLong(text.trim());
-            } catch (NumberFormatException e) {
-                return null;
-            }
-        }
-        return null;
     }
 
     private String toStringOrNull(Object value) {

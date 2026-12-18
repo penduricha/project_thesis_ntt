@@ -59,7 +59,7 @@ try {
 
   const autoRequest = deferred()
   let autoSaved = false
-  const autoService = new AdminService({ getAPIClientWithHeadersToken: () => ({ get: () => autoRequest.promise }) }, {
+  const autoService = new AdminService({ getAPIClientWithHeadersToken: () => ({ post: () => autoRequest.promise }) }, {
     setAdminIdToLocalStorage: () => { autoSaved = true },
   })
   const oldAutoLogin = autoService.getDataToAutoLoginAccessToken(new TokenLogin(aRotated, a))

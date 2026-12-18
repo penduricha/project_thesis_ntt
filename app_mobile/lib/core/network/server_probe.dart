@@ -15,7 +15,7 @@ class ServerProbe {
   static Future<void> _check(Dio? injected) async {
     final client = injected ?? SpringConfigHeader().getApiClientNoHeaders();
     try {
-      await client.get<dynamic>('/admin/auth/login/auto/access-token');
+      await client.post<dynamic>('/admin/auth/login/auto/access-token');
       // Custom test clients need not have the shared interceptor.
       if (injected != null) ServerConnection.unavailable.value = false;
     } on DioException catch (error) {

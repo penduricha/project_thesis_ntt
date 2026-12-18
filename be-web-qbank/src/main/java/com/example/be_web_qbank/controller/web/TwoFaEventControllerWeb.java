@@ -13,8 +13,8 @@ import org.springframework.web.bind.annotation.*;
 import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
 
 /**
- * Luồng sự kiện trạng thái 2FA cho trang thông tin admin (Vue): mobile xác nhận xong thì web tự chuyển
- * từ "Đang chờ xác nhận" sang "Đã kích hoạt" mà không cần tải lại trang.
+ * Luồng SSE tương thích cho client cũ. QBank Vue hiện dùng WebSocket ticket ở TwoFaWebSocketTicketController;
+ * cả hai giao thức chỉ phát invalidation, client phải tải trạng thái chuẩn qua REST.
  */
 @Slf4j
 @RestController
