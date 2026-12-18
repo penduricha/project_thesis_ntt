@@ -19,8 +19,12 @@ assert.equal(config({ PROD: true, VITE_API_BASE_URL: 'https://qbank.example/api/
 for (const url of ['http://example.org/api/web', '//evil.example/api', 'https://u:p@example.org/api', 'https://example.org/api?token=x', '/api?token=x', '/api#fragment']) {
   assert.throws(() => config({ PROD: true, VITE_API_BASE_URL: url }), undefined, url)
 }
-assert.equal(config({ PROD: false }).API_BASE, 'http://localhost:8080/api/web')
-assert.equal(config({ PROD: false, VITE_DEMO_MODE: 'true' }).API_BASE, 'http://localhost:8080/api/web')
+assert.equal(config({ PROD: false }).API_BASE, '/api/web', 'local dev should use Vite proxy by default')
+assert.equal(config({ PROD: false, VITE_DEMO_MODE: 'true' }).API_BASE, '/api/web')
+assert.equal(config({ PROD: false, VITE_SPRING_PROTOCOL: 'http' }).API_BASE, 'http://localhost:8080/api/web',
+  'legacy direct Spring configuration remains supported when explicitly set')
+assert.equal(config({ PROD: false, VITE_API_BASE_URL: 'http://localhost:8080/api/web' }).API_BASE,
+  'http://localhost:8080/api/web')
 assert.throws(() => config({ PROD: true, VITE_DEMO_MODE: ' TRUE ' }), /Demo mode/)
 assert.throws(() => config({ PROD: true, VITE_TRANSACTIONAL_AUTH: 'false' }), /Legacy web token/)
 assert.throws(() => config({ PROD: false, VITE_TRANSACTIONAL_AUTH: 'invalid' }), /Invalid VITE_TRANSACTIONAL_AUTH/)
