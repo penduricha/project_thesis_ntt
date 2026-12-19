@@ -52,8 +52,23 @@ Không làm bước 4 thì chat vẫn dùng được: trang chat tự làm mới
 
 ### Redis
 
-Thêm vào `config.php` **cục bộ** của Moodle, trước dòng `require_once(__DIR__ . '/lib/setup.php');`.
-**Không commit mật khẩu** (đặt mật khẩu thật ở máy của bạn; `config.php` không nên nằm trong git):
+Cấu hình Redis nằm trong `config.php` của Moodle, **mật khẩu thì không**. `config.php` của repo đọc mật khẩu từ
+`config.local.php` (cùng thư mục, đã `.gitignore`, mẫu ở `config.local.php.example`) hoặc từ biến môi trường
+`MOODLE_REDIS_PASS` (biến môi trường được ưu tiên):
+
+```php
+// config.local.php  (KHÔNG commit)
+return [
+    'dbpass'     => '<mật-khẩu-mariadb>',
+    'redis_pass' => '<mật-khẩu-redis>',
+];
+```
+
+Nếu `config.php` của bạn còn mật khẩu viết thẳng, chạy một lần từ thư mục gốc Moodle (xem `--dry-run` trước nếu muốn):
+`php migrate_config_secrets.php`. Script chuyển mật khẩu sang `config.local.php` (quyền 600) và sửa `config.php`; nó không in
+mật khẩu ra màn hình. Mật khẩu cũ vẫn còn trong lịch sử git, nên hãy đổi mật khẩu MariaDB và Redis.
+
+Khối cấu hình trong `config.php`, đặt trước dòng `require_once(__DIR__ . '/lib/setup.php');`:
 
 ```php
 // Chat (plugin local_nttchat): hộp thư thông báo + kênh pub/sub cho WebSocket.
@@ -61,7 +76,7 @@ $CFG->local_nttchat_redis = [
     'host'    => '127.0.0.1',
     'port'    => 6379,
     'user'    => 'default',
-    'pass'    => '<mật-khẩu-redis>',
+    'pass'    => $nttsecret('MOODLE_REDIS_PASS', 'redis_pass'),   // hàm đọc bí mật có sẵn ở đầu config.php
     'db'      => 3,            // DB 1 = Spring (be-web-admin), DB 2 = ai-worker (deploy/docker-compose.yml): không dùng lại.
     'prefix'  => 'nttchat:',
     'timeout' => 0.3,
@@ -73,7 +88,7 @@ $CFG->session_redis_host = '127.0.0.1';
 $CFG->session_redis_port = 6379;
 $CFG->session_redis_database = 4;   // khác DB của Spring (1), ai-worker (2) và chat (3)
 $CFG->session_redis_prefix = 'mdlsess_';
-$CFG->session_redis_auth = '<mật-khẩu-redis>';
+$CFG->session_redis_auth = $nttsecret('MOODLE_REDIS_PASS', 'redis_pass');
 ```
 
 Phía Moodle cần PHP extension `redis` (`php -m | grep redis`) để ghi sự kiện. Máy chủ WebSocket tự nói giao thức

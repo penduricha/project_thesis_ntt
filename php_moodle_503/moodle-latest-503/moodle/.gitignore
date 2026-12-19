@@ -1,3 +1,5 @@
 .idea/
 
 .vscode/
+# Bí mật cục bộ (mật khẩu CSDL/Redis): xem config.local.php.example
+config.local.php

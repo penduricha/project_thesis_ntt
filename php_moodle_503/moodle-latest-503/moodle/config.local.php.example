@@ -1,0 +1,12 @@
+<?php
+// Mẫu cho config.local.php. Sao chép thành config.local.php (file đó đã nằm trong .gitignore, KHÔNG commit) rồi điền
+// mật khẩu thật. config.php đọc file này; biến môi trường MOODLE_DB_PASS / MOODLE_REDIS_PASS, nếu có, được ưu tiên.
+//
+//   cp config.local.php.example config.local.php && chmod 600 config.local.php
+
+return [
+    // Mật khẩu CSDL MariaDB của $CFG->dbuser.
+    'dbpass' => '',
+    // Mật khẩu Redis của local_nttchat (để trống nếu Redis không đặt mật khẩu).
+    'redis_pass' => '',
+];

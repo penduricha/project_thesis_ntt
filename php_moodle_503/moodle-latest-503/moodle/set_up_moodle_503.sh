@@ -95,6 +95,22 @@ php admin/cli/install.php \
   --shortname="Moodle503" \
   --non-interactive
 
+# install.php vừa sinh ra config.php mới chứa mật khẩu DB dạng chữ thường. Trong repo, config.php được git theo dõi và
+# đọc mật khẩu từ config.local.php (không commit) hoặc biến môi trường, nên: ghi mật khẩu vào config.local.php rồi
+# khôi phục config.php của repo, để mật khẩu không bị commit nhầm.
+if git ls-files --error-unmatch config.php >/dev/null 2>&1; then
+    if [ ! -e config.local.php ]; then
+        (
+            umask 077
+            MOODLE_REDIS_PASS="${MOODLE_REDIS_PASS:-}" php -r 'echo "<?php\nreturn ", var_export(["dbpass" => getenv("MOODLE_DB_PASS"), "redis_pass" => (string) getenv("MOODLE_REDIS_PASS")], true), ";\n";' > config.local.php
+        )
+        echo " -> Đã ghi mật khẩu vào config.local.php (không commit)."
+    else
+        echo " -> config.local.php đã có, giữ nguyên: bảo đảm 'dbpass' trong đó khớp với MOODLE_DB_PASS."
+    fi
+    git checkout -- config.php
+fi
+
 php admin/cli/cron.php
 
 php admin/cli/purge_caches.php
