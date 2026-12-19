@@ -169,6 +169,15 @@ $string['filtergroups'] = 'Filter groups by name';
 $string['filtergroupsnomatches'] = 'No groups match your search.';
 
 // Privacy.
-$string['privacy:metadata'] = 'The plugin stores no personal data of its own. Group chats are kept by the core messaging system. Short-lived new-message alerts (sender, a preview of up to 120 characters) are held in Redis for at most one day.';
+$string['privacy:metadata:redis'] = 'Short-lived "new message" alerts are kept in Redis for at most one day (and at most 100 per recipient) so that the chat can catch up after a dropped connection. The messages themselves are stored by the core messaging system.';
+$string['privacy:metadata:redis:userid'] = 'The ID of the user who receives the alert (the alert is stored in that user\'s inbox).';
+$string['privacy:metadata:redis:conversationid'] = 'The ID of the conversation the message belongs to.';
+$string['privacy:metadata:redis:messageid'] = 'The ID of the new message.';
+$string['privacy:metadata:redis:senderid'] = 'The ID of the user who sent the message.';
+$string['privacy:metadata:redis:sendername'] = 'The full name of the user who sent the message.';
+$string['privacy:metadata:redis:groupname'] = 'The name of the group conversation (empty for one-to-one chats).';
+$string['privacy:metadata:redis:preview'] = 'A preview of the message text (up to 120 characters).';
+$string['privacy:metadata:redis:timecreated'] = 'The time the message was sent.';
+$string['privacy:path:inbox'] = 'New-message alerts (Redis)';
 
 $string['chatjumplatest'] = 'Jump to latest messages';

@@ -288,6 +288,34 @@ class redis_store {
     }
 
     /**
+     * Hộp thư của người dùng có mục nào không (dùng cho xuất / xoá dữ liệu cá nhân).
+     *
+     * @param int $userid
+     * @return bool false nếu hộp thư trống hoặc Redis lỗi.
+     */
+    public function has_inbox(int $userid): bool {
+        $latest = $this->latest_id($userid);
+        return $latest !== null && $latest !== '0-0';
+    }
+
+    /**
+     * Xoá toàn bộ hộp thư Redis của một người dùng (yêu cầu xoá dữ liệu cá nhân).
+     *
+     * Dùng EVAL thay vì DEL để chạy giống nhau trên cả ext-redis lẫn redis_resp_client.
+     *
+     * @param int $userid
+     * @return bool false nếu Redis lỗi.
+     */
+    public function delete_inbox(int $userid): bool {
+        try {
+            $this->redis->eval("return redis.call('DEL', KEYS[1])", [$this->key($userid)], 1);
+            return true;
+        } catch (\Throwable $e) {
+            return false;
+        }
+    }
+
+    /**
      * Các mục có id lớn hơn $afterid, cũ trước.
      *
      * @param int $userid

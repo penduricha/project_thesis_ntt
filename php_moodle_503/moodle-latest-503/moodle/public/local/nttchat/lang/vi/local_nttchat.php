@@ -169,6 +169,15 @@ $string['filtergroups'] = 'Lọc nhóm theo tên';
 $string['filtergroupsnomatches'] = 'Không có nhóm nào khớp.';
 
 // Quyền riêng tư.
-$string['privacy:metadata'] = 'Plugin không lưu dữ liệu cá nhân của riêng nó. Nhóm chat do hệ thống nhắn tin của lõi lưu. Thông báo tin mới tạm thời (người gửi, đoạn xem trước tối đa 120 ký tự) chỉ nằm trong Redis tối đa một ngày.';
+$string['privacy:metadata:redis'] = 'Thông báo tin mới tạm thời được giữ trong Redis tối đa một ngày (và tối đa 100 mục cho mỗi người nhận) để khung chat bù tin sau khi mất kết nối. Bản thân tin nhắn do hệ thống nhắn tin của lõi lưu.';
+$string['privacy:metadata:redis:userid'] = 'ID người dùng nhận thông báo (thông báo nằm trong hộp thư của người này).';
+$string['privacy:metadata:redis:conversationid'] = 'ID hội thoại chứa tin nhắn.';
+$string['privacy:metadata:redis:messageid'] = 'ID tin nhắn mới.';
+$string['privacy:metadata:redis:senderid'] = 'ID người dùng đã gửi tin nhắn.';
+$string['privacy:metadata:redis:sendername'] = 'Họ tên đầy đủ của người gửi tin nhắn.';
+$string['privacy:metadata:redis:groupname'] = 'Tên hội thoại nhóm (để trống với chat 1-1).';
+$string['privacy:metadata:redis:preview'] = 'Đoạn xem trước nội dung tin nhắn (tối đa 120 ký tự).';
+$string['privacy:metadata:redis:timecreated'] = 'Thời điểm tin nhắn được gửi.';
+$string['privacy:path:inbox'] = 'Thông báo tin mới (Redis)';
 
 $string['chatjumplatest'] = 'Đến tin nhắn mới nhất';
