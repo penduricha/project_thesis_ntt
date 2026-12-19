@@ -218,7 +218,7 @@ Nếu proxy ở máy khác, đặt **Bind address** là địa chỉ nội bộ 
 
 ## Kiểm thử đã chạy
 
-Trên Moodle 5.3 + MariaDB + Redis thật (phiên bản 1.2.0):
+Trên Moodle 5.3 + MariaDB + Redis thật (phiên bản 1.2.0; giao diện React 1.3.0 xem phần cuối):
 
 - 23 kiểm tra giao thức WebSocket bằng socket thô: Origin lạ / thiếu Origin bị 403, bắt tay đúng
   `Sec-WebSocket-Accept`, vé ký sai / hết hạn / dùng lại bị từ chối, chưa xác thực thì bị đóng, ping–pong, mỗi
@@ -230,20 +230,44 @@ Trên Moodle 5.3 + MariaDB + Redis thật (phiên bản 1.2.0):
 - 6 kiểm tra cắt kết nối: sự kiện đăng xuất của Moodle chỉ cắt đúng phiên đó (phiên khác của cùng người dùng và người
   dùng khác giữ nguyên); khoá tài khoản cắt mọi phiên của người đó.
 
-## Bộ lọc nhóm React (Moodle 5.3)
+## Giao diện React (Moodle 5.3, từ phiên bản 1.3.0)
 
-Trang quản lý nhóm có thêm bộ lọc tên nhóm chạy ngay trong trình duyệt, kể cả tìm tiếng Việt không dấu.
-React chỉ ẩn/hiện các thẻ đã được `groups.js` tải; nó không gọi API, không thay nội dung, quyền, xác nhận
-hay xử lý các nút trên thẻ. Sau khi `groups.js` tải lại danh sách, bộ lọc đang nhập được áp dụng lại.
-Nếu React/ESM không khởi chạy (bao gồm Moodle cũ hơn chưa có autoinit), danh sách và các thao tác cũ vẫn
-hoạt động, nhưng không có bộ lọc. Đây không phải điều hướng SPA và không loại bỏ tải trang giữa các mục Moodle.
+Trang chat (`chat.php`) và trang Nhóm chat (`index.php`) là hai component React chạy bằng cơ chế ESM/React có sẵn
+của Moodle 5.3, **không** dùng bundler riêng và không còn module AMD `chat`/`groups`.
 
-Source tại `js/esm/src/GroupFilter.tsx`, các bản build production và developer nằm trong `js/esm/build/`.
-Build theo công cụ ESM của Moodle 5.3 sau khi cài dependencies và tạo aliases (`grunt jsconfig`, `grunt esm`);
-`grunt esm` có thể dựng lại **tất cả** component, vì vậy kiểm tra diff trước khi đưa các file build vào git.
-Sau khi cập nhật plugin, chạy nâng cấp Moodle và purge caches theo phần Cài đặt phía trên.
+| Thành phần | Vị trí |
+|---|---|
+| Nguồn TypeScript | `js/esm/src/` — `chat/` (trang chat), `groups/` (trang nhóm), `ui/` (ô chọn người, icon), `host.ts` (cầu nối Moodle), `strings.ts`, `types.ts`, `util.ts` |
+| Bản build (được commit) | `js/esm/build/` — mỗi file `.ts`/`.tsx` thành một module `.js` (production), `.dev.js` và `.dev.js.map` (developer). Các file import nhau bằng đường dẫn tương đối, Moodle phục vụ chúng qua import map |
+| Điểm gắn | `templates/chat.mustache` và `templates/groups.mustache` chỉ có một `div` với `data-react-component` + `data-react-props` (JSON do `chat.php` / `index.php` dựng) |
+| Chuỗi ngôn ngữ | `chat.php` / `index.php` nạp bằng `strings_for_js` **đúng danh sách** trong `js/esm/src/strings.ts` (`CHAT_STRINGS`, `GROUPS_STRINGS`). Thêm khoá mới thì sửa cả hai nơi; thiếu khoá thì React tự hỏi máy chủ nhưng trang sẽ chậm hơn |
+| Giữ nguyên dạng AMD | `amd/src/realtime.js` (thông báo nổi + số chưa đọc), `socket.js` (WebSocket), `navicon.js` (biểu tượng trên thanh trên). Giao diện React dùng `realtime` và `socket` qua `js/esm/src/host.ts` |
 
-Kiểm thử trình duyệt độc lập với dữ liệu mô phỏng: từ thư mục gốc repo chạy
-`PLAYWRIGHT_MODULE=/đường/dẫn/playwright-core/index.mjs CHROMIUM_PATH=/đường/dẫn/chromium node deploy/tests/test-moodle-react-filter.mjs`.
-Thêm `MOODLE_JS_DEV=1` để thử bản developer. Test dùng React/autoinit Moodle có sẵn trong repo nhưng **không**
-thay thế kiểm thử đăng nhập, quyền và thao tác nhóm qua Moodle/PHP/MariaDB thật.
+Sau khi sửa file trong `js/esm/src/`, dựng lại từ thư mục gốc Moodle:
+
+```
+npm install            # lần đầu
+npx grunt esm          # sinh tsconfig.aliases.json và dựng mọi component ESM
+```
+
+`grunt esm` dựng **tất cả** component của Moodle; chỉ lấy `js/esm/build/` của plugin này vào git
+(`git add -f`, vì `.gitignore` gốc bỏ qua thư mục `build/`). Sau khi cập nhật plugin, chạy
+`php admin/cli/upgrade.php` và `php admin/cli/purge_caches.php`.
+
+Hành vi đáng biết:
+- Quyền gửi tin lấy từ `cansendmessagetoconversation` của lõi: bị chặn / sai cài đặt riêng tư thì ô nhập bị khoá và
+  có dòng giải thích; lỗi gửi hiện đúng lý do do lõi trả về (kèm nút gửi lại khi còn được phép gửi).
+- Mở `chat.php?id=<id>` cho hội thoại chưa nằm trong danh sách vẫn mở được (lấy bằng `core_message_get_conversation`).
+  Sự kiện `document` `nttchat:open` (do `realtime.js` bắn khi bấm thông báo nổi) mở đúng hội thoại ngay trên trang.
+- Nhóm hội thoại không do plugin quản lý (tạo ở nơi khác của Moodle) vẫn hiện ở tab **Nhóm**, nhưng chi tiết không có
+  nút rời / đổi tên / giải tán.
+- Cài đặt "Message icon opens the chat page" tắt: trang Nhóm chat không có `chat.php` để chuyển tới nên mở ngăn kéo
+  tin nhắn của lõi (`core_message/message_drawer_helper`).
+- Bộ lọc nhóm trên trang Nhóm chat chạy trong trình duyệt, bỏ dấu tiếng Việt, không gọi máy chủ.
+- Thanh tab Tất cả / Cá nhân / Nhóm đúng mẫu ARIA (mũi tên, Home, End), có `tabpanel` gắn nhãn.
+
+Kiểm thử trình duyệt trên Moodle đang chạy thật: từ thư mục gốc repo
+`PLAYWRIGHT_MODULE=… NTT_USER_A=… NTT_USER_B=… NTT_NAME_B="…" NTT_PASSWORD=… node deploy/tests/test-nttchat-react.mjs`
+(xem phần đầu file để biết đủ biến môi trường). Bài này gửi một tin thật nên chỉ chạy trên Moodle thử.
+`deploy/tests/test_moodle_compose_http.py` kiểm tra thêm rằng hai trang dựng đúng điểm gắn React và import map trỏ tới
+module có thật.

@@ -1157,11 +1157,6 @@ body.nttchat-app-page #page.drawers {
     }
 }
 
-/* Bộ lọc React chỉ ẩn các thẻ đã có; không thay đổi nội dung hay quyền trong thẻ. */
-.local-nttchat [data-region="group"][hidden] {
-    display: none !important;
-}
-
 .nttchat-app .nttchat-send-permission {
     margin: 0;
     padding: .65rem 1rem;

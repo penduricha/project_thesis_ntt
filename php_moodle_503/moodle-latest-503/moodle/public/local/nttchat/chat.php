@@ -46,26 +46,28 @@ echo $OUTPUT->header();
 if (empty($CFG->messaging)) {
     echo $OUTPUT->notification(get_string('messagingdisabled', 'local_nttchat'), \core\output\notification::NOTIFY_WARNING);
 } else {
+    // Chuỗi giao diện nạp sẵn vào M.str để React không phải hỏi máy chủ (danh sách khớp js/esm/src/strings.ts; thiếu khoá
+    // nào thì giao diện tự hỏi riêng khoá đó).
     $PAGE->requires->strings_for_js([
-        'chatsearchplaceholder', 'chatnewchat', 'chatnewgroup', 'chatnoconversations', 'chatnomatches', 'chatplaceholder',
-        'chattyping', 'chattypingmany', 'chatonline', 'chatlive', 'chatreconnecting', 'chatdelayed', 'chatpolling', 'chatloadolder',
-        'chatnomessages', 'chatsendfailed', 'chatsendreason', 'chatunknownsenderror', 'chatsendnotallowed', 'chattoday', 'chatyesterday', 'chatstartchat', 'chatyou', 'chatpicker',
-        'chatpickerempty', 'chatloaderror', 'chatretry', 'chatgroupdetails', 'chatdetails', 'chatsend', 'chatback',
-        'membercount', 'members', 'owner', 'courseroom', 'courseroomhelp', 'courseroomreadonly', 'groupname',
-        'groupnameplaceholder', 'creategroup', 'cancel', 'save', 'add', 'remove', 'leavegroup', 'leaveconfirm', 'deletegroup',
-        'deleteconfirm', 'removeconfirm', 'searchmembers', 'searchplaceholder', 'nosearchresults', 'selectedmembers',
-        'nomembersselected', 'newgroup', 'chatconversationmuted',
+        'add', 'cancel', 'chatback', 'chatdelayed', 'chatdetails', 'chatemptytext', 'chatemptytitle', 'chatgroupdetails',
+        'chatjumplatest', 'chatlive', 'chatloaderror', 'chatloadolder', 'chatmanagegroups', 'chatnewchat', 'chatnewgroup',
+        'chatnoconversations', 'chatnomatches', 'chatnomessages', 'chatonline', 'chatpagetitle', 'chatpicker',
+        'chatpickerempty', 'chatplaceholder', 'chatpolling', 'chatreconnecting', 'chatretry', 'chatsearchplaceholder',
+        'chatsend', 'chatsendfailed', 'chatsendnotallowed', 'chatsendreason', 'chatstartchat', 'chattabsall', 'chattabsdirect',
+        'chattabsgroups', 'chattoday', 'chattyping', 'chattypingmany', 'chatunknownsenderror', 'chatyesterday', 'chatyou',
+        'courseroom', 'courseroomreadonly', 'creategroup', 'deleteconfirm', 'deletegroup', 'groupname', 'groupnameplaceholder',
+        'leaveconfirm', 'leavegroup', 'membercount', 'members', 'newgroup', 'nosearchresults', 'owner', 'remove',
+        'removeconfirm', 'save', 'searchmembers',
     ], 'local_nttchat');
-    echo $OUTPUT->render_from_template('local_nttchat/chat', [
-        'userid' => (int) $USER->id,
-        'groupsurl' => (new moodle_url('/local/nttchat/index.php'))->out(false),
-    ]);
-    $PAGE->requires->js_call_amd('local_nttchat/chat', 'init', [[
+    // Giao diện do React dựng (js/esm/src/chat/ChatPage.tsx); Moodle tự gắn component và truyền props này.
+    $chatprops = json_encode([
         'userid' => (int) $USER->id,
         'open' => $conversationid,
         'ws' => \local_nttchat\ws\endpoint::is_enabled(),
         'lang' => str_replace('_', '-', current_language()),
-    ]]);
+        'groupsurl' => (new moodle_url('/local/nttchat/index.php'))->out(false),
+    ], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+    echo $OUTPUT->render_from_template('local_nttchat/chat', ['chatprops' => $chatprops]);
 }
 
 echo $OUTPUT->footer();

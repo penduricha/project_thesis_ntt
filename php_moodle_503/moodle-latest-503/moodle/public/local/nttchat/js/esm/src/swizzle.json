@@ -1,0 +1,26 @@
+{
+  "chat/ChatPage": {
+    "eject": "risky",
+    "wrap": "risky"
+  },
+  "chat/Composer": {
+    "eject": "risky",
+    "wrap": "risky"
+  },
+  "chat/DetailsPanel": {
+    "eject": "risky",
+    "wrap": "risky"
+  },
+  "chat/MessageList": {
+    "eject": "risky",
+    "wrap": "risky"
+  },
+  "groups/GroupsPage": {
+    "eject": "risky",
+    "wrap": "risky"
+  },
+  "ui/PeoplePicker": {
+    "eject": "risky",
+    "wrap": "risky"
+  }
+}

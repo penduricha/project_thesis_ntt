@@ -15,7 +15,7 @@
 // along with Moodle.  If not, see <http://www.gnu.org/licenses/>.
 
 /**
- * Trang "Nhóm chat": tạo / quản lý nhóm chat và bắt đầu chat đơn. Mọi thao tác chạy bằng AJAX (xem amd/src/groups.js).
+ * Trang "Nhóm chat": tạo / quản lý nhóm chat và bắt đầu chat đơn. Giao diện React (js/esm/src/groups); mọi thao tác chạy bằng AJAX.
  *
  * @package    local_nttchat
  * @copyright  2026 NTTU
@@ -40,17 +40,22 @@ echo $OUTPUT->header();
 if (empty($CFG->messaging)) {
     echo $OUTPUT->notification(get_string('messagingdisabled', 'local_nttchat'), \core\output\notification::NOTIFY_WARNING);
 } else {
-    // React chỉ bổ sung bộ lọc tại chỗ; nghiệp vụ nhóm vẫn do groups.js và API Moodle xử lý.
-    $filterprops = json_encode([
-        'label' => get_string('filtergroups', 'local_nttchat'),
-        'nomatches' => get_string('filtergroupsnomatches', 'local_nttchat'),
-    ], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
-    echo $OUTPUT->render_from_template('local_nttchat/groups', ['filterprops' => $filterprops]);
+    $PAGE->requires->strings_for_js([
+        'add', 'cancel', 'courseroom', 'courseroomhelp', 'creategroup', 'deleteconfirm', 'deletegroup', 'directmessage',
+        'directmessagehelp', 'filtergroups', 'filtergroupsnomatches', 'groupname', 'groupnameplaceholder', 'leaveconfirm',
+        'leavegroup', 'manage', 'membercount', 'members', 'needmembers', 'newgroup', 'nogroups', 'nomembersselected',
+        'nosearchresults', 'openchat', 'owner', 'pageintro', 'remove', 'removeconfirm', 'save', 'searchmembers',
+        'searchplaceholder', 'selectedmembers', 'sendmessage', 'yourgroups',
+    ], 'local_nttchat');
+    // Giao diện do React dựng (js/esm/src/groups/GroupsPage.tsx). chaturl rỗng (quản trị tắt trang chat) thì mở hội thoại
+    // bằng ngăn kéo tin nhắn của lõi.
     $usechatpage = get_config('local_nttchat', 'chatpageicon') !== '0';
-    $PAGE->requires->js_call_amd('local_nttchat/groups', 'init', [[
+    $groupsprops = json_encode([
         'userid' => (int) $USER->id,
         'chaturl' => $usechatpage ? (new moodle_url('/local/nttchat/chat.php'))->out(false) : '',
-    ]]);
+        'lang' => str_replace('_', '-', current_language()),
+    ], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+    echo $OUTPUT->render_from_template('local_nttchat/groups', ['groupsprops' => $groupsprops]);
 }
 
 echo $OUTPUT->footer();

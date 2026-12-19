@@ -61,21 +61,18 @@ with opener.open(request, timeout=30) as response:
     page = response.read().decode('utf-8', errors='replace')
     assert response.status == 200, response.status
     assert '/login/logout.php' in page, 'admin login did not reach an authenticated page'
-# Exercise the real PHP template and Moodle import-map loader for the React island.
-status, _, page = get('/local/nttchat/index.php')
-assert status == 200, ('group page', status)
-
+# Exercise the real PHP templates and Moodle import-map loader for the React pages (chat and groups).
 class ReactPageParser(HTMLParser):
     def __init__(self):
         super().__init__()
-        self.props = None
+        self.components = {}
         self.in_import_map = False
         self.import_map_text = ''
 
     def handle_starttag(self, tag, attrs):
         attrs = dict(attrs)
-        if attrs.get('data-react-component') == '@moodle/lms/local_nttchat/GroupFilter':
-            self.props = json.loads(attrs['data-react-props'])
+        if attrs.get('data-react-component', '').startswith('@moodle/lms/local_nttchat/'):
+            self.components[attrs['data-react-component']] = json.loads(attrs['data-react-props'])
         if tag == 'script' and attrs.get('type') == 'importmap':
             self.in_import_map = True
 
@@ -87,15 +84,23 @@ class ReactPageParser(HTMLParser):
         if tag == 'script':
             self.in_import_map = False
 
-parsed = ReactPageParser()
-parsed.feed(page)
-assert parsed.props and parsed.props.get('label') and parsed.props.get('nomatches'), 'React filter props missing'
-imports = json.loads(parsed.import_map_text)['imports']
-module_url = urllib.parse.urljoin(BASE, imports['@moodle/lms/'] + 'local_nttchat/GroupFilter')
-assert urllib.parse.urlsplit(module_url).netloc == urllib.parse.urlsplit(BASE).netloc, module_url
-with opener.open(module_url, timeout=30) as response:
-    module = response.read().decode('utf-8')
-    assert response.status == 200 and 'react' in module, 'React component module unavailable'
+for path, component, prop_keys in (
+    ('/local/nttchat/index.php', '@moodle/lms/local_nttchat/groups/GroupsPage', ('userid', 'lang')),
+    ('/local/nttchat/chat.php', '@moodle/lms/local_nttchat/chat/ChatPage', ('userid', 'ws', 'lang', 'groupsurl')),
+):
+    status, _, page = get(path)
+    assert status == 200, (path, status)
+    parsed = ReactPageParser()
+    parsed.feed(page)
+    assert component in parsed.components, ('React mount point missing', path, list(parsed.components))
+    for key in prop_keys:
+        assert key in parsed.components[component], ('React prop missing', path, key)
+    imports = json.loads(parsed.import_map_text)['imports']
+    module_url = urllib.parse.urljoin(BASE, imports['@moodle/lms/'] + component.removeprefix('@moodle/lms/'))
+    assert urllib.parse.urlsplit(module_url).netloc == urllib.parse.urlsplit(BASE).netloc, module_url
+    with opener.open(module_url, timeout=30) as response:
+        module = response.read().decode('utf-8')
+        assert response.status == 200 and 'react' in module, ('React component module unavailable', module_url)
 
 # These paths must never reveal the configuration or CLI code.
 for path in ('/config.php', '/config.php/file.jpg', '/admin/cli/cron.php', '/moodledata/'):

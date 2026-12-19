@@ -1,0 +1,6 @@
+import{createContext as p,memo as m,useContext as d,useEffect as c,useRef as f,useState as v}from"react";import{DEFAULT_AVATAR as E,hue as y,initials as h}from"../util";import{IconGroup as g}from"./icons";import{jsx as s,jsxs as k}from"react/jsx-runtime";/**
+ * Thành phần giao diện dùng chung (chuỗi dịch, ảnh đại diện, chip...).
+ *
+ * @module     local_nttchat/ui/shared
+ * @license    http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
+ */const x=p(null),A=()=>{const e=d(x);if(!e)throw new Error("EnvContext ch\u01B0a \u0111\u01B0\u1EE3c cung c\u1EA5p");return e},w=m(({name:e,url:t,size:r="m",group:n=!1,gap:o=!1,children:i})=>{const[l,a]=v(!1);c(()=>a(!1),[t]);const u=!!t&&!E.test(t)&&!l;return k("span",{className:`nttchat-avatar nttchat-avatar--${r}${o?" is-gap":""}`,"aria-hidden":"true",style:{"--h":y(e)},children:[o?null:u?s("img",{src:t,alt:"",loading:"lazy",onError:()=>a(!0)}):n?s(g,{}):h(e),i]})});w.displayName="Avatar";const R=e=>{const t=f(e);t.current=e,c(()=>{const r=n=>{n.key==="Escape"&&t.current()};return document.addEventListener("keydown",r),()=>document.removeEventListener("keydown",r)},[])},N=()=>{const{host:e}=A();return async t=>{try{return await t(),!0}catch(r){return e.notifyError(r),!1}}};export{w as Avatar,x as EnvContext,A as useEnv,R as useEscape,N as useSafely};
