@@ -30,13 +30,10 @@ defined('MOODLE_INTERNAL') || die();
  */
 function xmldb_local_nttchat_upgrade($oldversion) {
     if ($oldversion < 2026112800) {
-        // 1.1.0: phòng chat tự động theo khoá học. Dựng phòng cho các khoá học đã có; lỗi (ví dụ chưa có dữ liệu)
-        // không được làm hỏng nâng cấp, tác vụ định kỳ sẽ làm lại.
-        try {
-            \local_nttchat\course_room_service::sync_all();
-        } catch (\Throwable $e) {
-            debugging('local_nttchat: chưa dựng được phòng khoá học khi nâng cấp: ' . $e->getMessage(), DEBUG_DEVELOPER);
-        }
+        // 1.1.0: phòng chat tự động theo khoá học. Không dựng phòng ngay trong lúc nâng cấp: trên site có hàng nghìn khoá
+        // học việc đó kéo dài và có thể quá thời gian của trang nâng cấp. Tác vụ định kỳ sync_course_rooms (mỗi giờ,
+        // db/tasks.php) dựng phòng cho mọi khoá học có sẵn; quản trị viên có thể chạy ngay bằng
+        // `php admin/cli/scheduled_task.php --execute='\local_nttchat\task\sync_course_rooms'`.
         upgrade_plugin_savepoint(true, 2026112800, 'local', 'nttchat');
     }
     return true;

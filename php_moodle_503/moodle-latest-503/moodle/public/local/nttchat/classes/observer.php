@@ -101,7 +101,7 @@ class observer {
                 $store->publish_kick((int) $event->objectid, ws\token::session_tag($sessionid));
             }
         } catch (\Throwable $e) {
-            debugging('local_nttchat: không cắt được kết nối WebSocket: ' . $e->getMessage(), DEBUG_DEVELOPER);
+            log::warning('could not disconnect the WebSocket session of a logged-out user', $e);
         }
     }
 
@@ -125,7 +125,7 @@ class observer {
                 $store->publish_kick($userid);
             }
         } catch (\Throwable $e) {
-            debugging('local_nttchat: không cắt được kết nối WebSocket: ' . $e->getMessage(), DEBUG_DEVELOPER);
+            log::warning('could not disconnect the WebSocket connections of a suspended or deleted user', $e);
         }
     }
 
@@ -143,7 +143,7 @@ class observer {
         try {
             course_room_service::sync_user((int) $event->courseid, (int) $event->relateduserid);
         } catch (\Throwable $e) {
-            debugging('local_nttchat: không cập nhật được phòng khoá học: ' . $e->getMessage(), DEBUG_DEVELOPER);
+            log::warning('could not update the course chat room after an enrolment change', $e);
         }
     }
 
@@ -156,7 +156,7 @@ class observer {
         try {
             course_room_service::rename_room((int) $event->courseid);
         } catch (\Throwable $e) {
-            debugging('local_nttchat: không đổi được tên phòng khoá học: ' . $e->getMessage(), DEBUG_DEVELOPER);
+            log::warning('could not rename the course chat room', $e);
         }
     }
 
@@ -169,7 +169,7 @@ class observer {
         try {
             course_room_service::delete_room((int) $event->objectid, (int) $event->contextid);
         } catch (\Throwable $e) {
-            debugging('local_nttchat: không xoá được phòng khoá học: ' . $e->getMessage(), DEBUG_DEVELOPER);
+            log::warning('could not delete the course chat room', $e);
         }
     }
 
@@ -224,6 +224,7 @@ class observer {
                 require_once($CFG->dirroot . '/message/lib.php');
                 $html = (string) message_format_message_text($message);
             } catch (\Throwable $e) {
+                log::warning('could not format the message for the WebSocket event; sending it without HTML', $e);
                 $html = '';
             }
             if (\core_text::strlen($html) > self::MAX_HTML_LENGTH) {
@@ -252,7 +253,7 @@ class observer {
                 $store->publish([$sender], $event + ['mine' => true]);
             }
         } catch (\Throwable $e) {
-            debugging('local_nttchat: không báo được tin mới: ' . $e->getMessage(), DEBUG_DEVELOPER);
+            log::warning('could not publish the new-message alert', $e);
         }
     }
 }

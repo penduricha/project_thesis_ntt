@@ -106,7 +106,7 @@ class redis_store {
             self::$instance = new self($redis, (string) ($config['prefix'] ?? 'nttchat:'));
         } catch (\Throwable $e) {
             self::$failed = true;
-            debugging('local_nttchat: không kết nối được Redis: ' . $e->getMessage(), DEBUG_DEVELOPER);
+            log::warning('could not connect to Redis', $e);
             return null;
         }
         return self::$instance;
@@ -169,6 +169,7 @@ class redis_store {
             return (bool) $this->redis->set($this->prefix . 'ws:ticket:' . hash('sha256', $ticket), '1',
                 ['nx', 'ex' => $ttl]);
         } catch (\Throwable $e) {
+            log::warning('could not register a WebSocket ticket in Redis', $e);
             return false;
         }
     }
@@ -187,6 +188,7 @@ class redis_store {
                 "redis.call('DEL', KEYS[1]); return 1 else return 0 end",
                 [$this->prefix . 'ws:ticket:' . hash('sha256', $ticket)], 1) === 1;
         } catch (\Throwable $e) {
+            log::warning('could not consume a WebSocket ticket in Redis', $e);
             return false;
         }
     }
@@ -205,7 +207,7 @@ class redis_store {
             $this->redis->expire($key, self::TTL);
             return $id ?: null;
         } catch (\Throwable $e) {
-            debugging('local_nttchat: ghi Redis lỗi: ' . $e->getMessage(), DEBUG_DEVELOPER);
+            log::warning('could not write to the Redis inbox', $e);
             return null;
         }
     }
@@ -268,7 +270,7 @@ class redis_store {
             if ($this->redis instanceof redis_resp_client) {
                 $this->redis->discard();
             }
-            debugging('local_nttchat: push batch Redis lỗi: ' . $e->getMessage(), DEBUG_DEVELOPER);
+            log::warning('could not write the batch of Redis inbox entries and events', $e);
         }
     }
 
@@ -283,6 +285,7 @@ class redis_store {
             $rows = $this->redis->xRevRange($this->key($userid), '+', '-', 1);
             return $rows ? (string) array_key_first($rows) : '0-0';
         } catch (\Throwable $e) {
+            log::warning('could not read the latest Redis inbox id', $e);
             return null;
         }
     }
@@ -311,6 +314,7 @@ class redis_store {
             $this->redis->eval("return redis.call('DEL', KEYS[1])", [$this->key($userid)], 1);
             return true;
         } catch (\Throwable $e) {
+            log::warning('could not delete a Redis inbox', $e);
             return false;
         }
     }
@@ -327,6 +331,7 @@ class redis_store {
         try {
             $rows = $this->redis->xRange($this->key($userid), self::after($afterid), '+', $count);
         } catch (\Throwable $e) {
+            log::warning('could not read the Redis inbox', $e);
             return null;
         }
         $result = [];
@@ -382,7 +387,7 @@ class redis_store {
             $this->redis->publish($this->ws_channel(), $payload);
             return true;
         } catch (\Throwable $e) {
-            debugging('local_nttchat: phát sự kiện lỗi: ' . $e->getMessage(), DEBUG_DEVELOPER);
+            log::warning('could not publish an event to Redis', $e);
             return false;
         }
     }
@@ -402,6 +407,7 @@ class redis_store {
             );
             return true;
         } catch (\Throwable $e) {
+            log::warning('could not send the disconnect command to the WebSocket server', $e);
             return false;
         }
     }
@@ -419,6 +425,7 @@ class redis_store {
         try {
             return (bool) $this->redis->set($this->prefix . 'throttle:' . $name, '1', ['nx', 'ex' => max(1, $seconds)]);
         } catch (\Throwable $e) {
+            log::warning('could not set a Redis throttle key', $e);
             return true;
         }
     }

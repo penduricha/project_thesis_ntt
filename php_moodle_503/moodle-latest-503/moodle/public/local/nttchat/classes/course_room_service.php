@@ -365,13 +365,13 @@ class course_room_service {
         try {
             $total['deleted'] = self::cleanup_orphans();
         } catch (\Throwable $e) {
-            debugging('local_nttchat: không dọn được phòng mồ côi: ' . $e->getMessage(), DEBUG_DEVELOPER);
+            log::warning('could not clean up orphaned course rooms', $e);
         }
         foreach ($DB->get_fieldset_select('course', 'id', 'id <> ?', [SITEID]) as $courseid) {
             try {
                 $one = self::sync_course((int) $courseid);
             } catch (\Throwable $e) {
-                debugging('local_nttchat: không đồng bộ được phòng khoá ' . $courseid . ': ' . $e->getMessage(), DEBUG_DEVELOPER);
+                log::warning('could not sync the chat room of course ' . $courseid, $e);
                 continue;
             }
             $total['courses']++;

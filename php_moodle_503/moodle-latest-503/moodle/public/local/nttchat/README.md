@@ -43,6 +43,8 @@ Không có bảng riêng trong MariaDB. Gỡ plugin chỉ cần gỡ thư mục;
    php admin/cli/upgrade.php --non-interactive
    php admin/cli/purge_caches.php
    ```
+   Phòng chat theo khoá học của các khoá đã có do tác vụ định kỳ `sync_course_rooms` dựng (mỗi giờ). Muốn dựng ngay:
+   `php admin/cli/scheduled_task.php --execute='\local_nttchat\task\sync_course_rooms'`.
 3. Bảo đảm **Site administration → Advanced features → Enable messaging** đang bật.
 4. Cấu hình Redis (mục dưới) và chạy máy chủ WebSocket (mục sau nữa).
 
