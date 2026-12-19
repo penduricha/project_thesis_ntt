@@ -30,7 +30,9 @@ public class SystemAvailabilityWebSocketHandler extends TextWebSocketHandler {
     private static final long IDLE_LIMIT_MILLIS = 45_000L;
     private static final int MAX_FRAME_BYTES = 1_024;
     private static final long MIN_PING_INTERVAL_NANOS = TimeUnit.SECONDS.toNanos(1);
+    private static final double PING_BURST_CAPACITY = 3.0;
     private static final CloseStatus BAD_FRAME = new CloseStatus(4002, "bad frame");
+    private static final CloseStatus PING_RATE_LIMITED = new CloseStatus(4003, "ping rate exceeded");
 
     private final ObjectMapper objectMapper;
     private final Map<String, HealthConnection> connections = new ConcurrentHashMap<>();
@@ -63,10 +65,6 @@ public class SystemAvailabilityWebSocketHandler extends TextWebSocketHandler {
     protected void handleTextMessage(WebSocketSession session, TextMessage message) {
         HealthConnection connection = connections.get(session.getId());
         if (connection == null) return;
-        if (!connection.touch()) {
-            close(session.getId(), BAD_FRAME);
-            return;
-        }
         if (message.getPayloadLength() > MAX_FRAME_BYTES) {
             close(session.getId(), BAD_FRAME);
             return;
@@ -81,6 +79,10 @@ public class SystemAvailabilityWebSocketHandler extends TextWebSocketHandler {
         }
         if (root == null || !root.isObject() || !"ping".equals(root.path("type").asText(""))) {
             close(session.getId(), BAD_FRAME);
+            return;
+        }
+        if (!connection.recordPing()) {
+            close(session.getId(), PING_RATE_LIMITED);
             return;
         }
         ObjectNode data = objectMapper.createObjectNode();
@@ -148,16 +150,21 @@ public class SystemAvailabilityWebSocketHandler extends TextWebSocketHandler {
     private static final class HealthConnection {
         private final WebSocketSession session;
         private volatile long lastSeenNanos = System.nanoTime();
-        private volatile long lastPingNanos;
+        private double pingTokens = PING_BURST_CAPACITY;
+        private long tokenRefillNanos = lastSeenNanos;
 
         private HealthConnection(WebSocketSession session) { this.session = session; }
         WebSocketSession session() { return session; }
         long lastSeenNanos() { return lastSeenNanos; }
-        boolean touch() {
+
+        /** Allow a small burst for probes/visibility changes, then refill at one ping per second. */
+        synchronized boolean recordPing() {
             long now = System.nanoTime();
-            long last = lastPingNanos;
-            if (last != 0 && now - last < MIN_PING_INTERVAL_NANOS) return false;
-            lastPingNanos = now;
+            double refill = (now - tokenRefillNanos) / (double) MIN_PING_INTERVAL_NANOS;
+            pingTokens = Math.min(PING_BURST_CAPACITY, pingTokens + refill);
+            tokenRefillNanos = now;
+            if (pingTokens < 1.0) return false;
+            pingTokens -= 1.0;
             lastSeenNanos = now;
             return true;
         }

@@ -9,6 +9,7 @@ import com.example.be_web_qbank.repository.redis.AdminRefreshTokenRepository;
 import com.example.be_web_qbank.repository.jpa.AdminRepository;
 import com.example.be_web_qbank.security.jwt.user.AdminJwtTokenProvider;
 import com.example.be_web_qbank.service.redis.AdminTokenService;
+import com.example.be_web_qbank.service.redis.AdminTokenService.AuthenticatedAdmin;
 import io.lettuce.core.RedisBusyException;
 import org.springframework.stereotype.Service;
 import org.springframework.data.redis.core.StringRedisTemplate;
@@ -20,6 +21,7 @@ import java.util.HexFormat;
 import java.time.LocalDateTime;
 import java.util.HashMap;
 import java.util.Map;
+import java.util.Optional;
 
 @Service
 public class AdminTokenServiceImpl implements AdminTokenService {
@@ -60,12 +62,37 @@ public class AdminTokenServiceImpl implements AdminTokenService {
     }
 
     @Override
+    public Optional<AuthenticatedAdmin> authenticateAccessToken(
+            String jwtToken, AuthSessionStore.Client expectedClient) throws RedisBusyException {
+        if (expectedClient == null) return Optional.empty();
+        return validateAccessToken(jwtToken, expectedClient);
+    }
+
+    @Override
     public boolean findAdminAccessTokenByJwtToken(String jwtToken) throws RedisBusyException {
-        AdminAccessToken adminAccessTokenFound = adminAccessTokenRepository
-                .findAdminAccessTokenByJwtToken(jwtToken);
-        if (adminAccessTokenFound == null) return false;
+        return validateAccessToken(jwtToken, null).isPresent();
+    }
+
+    /** One account read supplies both the login-allowed check and the current role. */
+    private Optional<AuthenticatedAdmin> validateAccessToken(
+            String jwtToken, AuthSessionStore.Client expectedClient) {
+        if (jwtToken == null || jwtToken.isBlank()) return Optional.empty();
         AuthSessionStore.Identity identity = adminJwtTokenProvider.parseIdentity(jwtToken, "ACCESS");
-        return identity != null && sessions.isActive(identity) && isAccountAllowed(identity.adminId());
+        if (identity == null || (expectedClient != null && identity.client() != expectedClient)) {
+            return Optional.empty();
+        }
+
+        AdminAccessToken storedToken = adminAccessTokenRepository.findAdminAccessTokenByJwtToken(jwtToken);
+        if (storedToken == null || !identity.adminId().equals(storedToken.getAdminId())
+                || !sessions.isActive(identity)) {
+            return Optional.empty();
+        }
+
+        // Intentionally read current DB state on each request: account locks and role changes take effect
+        // immediately, while this one result serves both authorization checks in the servlet filters.
+        Admin admin = adminRepository.findAdminByAdminId(identity.adminId());
+        if (admin == null || !admin.isLoginAllowed()) return Optional.empty();
+        return Optional.of(new AuthenticatedAdmin(identity, admin.getRole()));
     }
 
     @Override

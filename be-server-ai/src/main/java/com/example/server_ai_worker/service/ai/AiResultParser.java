@@ -211,10 +211,18 @@ public class AiResultParser {
                     spanEnd,
                     proposed,
                     explanation,
-                    // Đánh giá TRƯỚC khi add() chèn phần tử, nên `accepted.isEmpty()` đúng
-                    // MỘT lần (candidate đầu) — gợi ý độ khó chỉ gắn vào một đề xuất. Đã kiểm
-                    // lại bằng mô phỏng: đây KHÔNG phải bug, giữ nguyên.
-                    accepted.isEmpty() ? suggestedDifficulty : null));
+                    null));
+        }
+
+        // Preflight candidates are inserted before LLM candidates and start without a difficulty.
+        // Assign difficulty only after merging so exactly one suggestion receives it regardless of
+        // which source produced the first accepted candidate.
+        if (suggestedDifficulty != null && !accepted.isEmpty()) {
+            Candidate first = accepted.get(0);
+            accepted.set(0, new Candidate(
+                    first.issueType(), first.severity(), first.targetField(), first.originalText(),
+                    first.spanStart(), first.spanEnd(), first.proposedText(), first.explanation(),
+                    suggestedDifficulty));
         }
 
         List<AiSuggestion> entities = new ArrayList<>(accepted.size());

@@ -9,6 +9,7 @@ import java.text.Normalizer;
 import java.util.Collections;
 import java.util.HashSet;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Set;
 
 /**
@@ -22,6 +23,14 @@ public final class VietnameseSpellingDictionary {
             "ăâđêôơư" +
             "áàảãạấầẩẫậắằẳẵặéèẻẽẹếềểễệíìỉĩị" +
             "óòỏõọốồổỗộớờởỡợúùủũụứừửữựýỳỷỹỵ";
+    /** Map traditional second-vowel tone placement to the current oa/oe/uy spelling. */
+    private static final Map<String, String> TONE_PLACEMENT_VARIANTS = Map.ofEntries(
+            Map.entry("oà", "òa"), Map.entry("oá", "óa"), Map.entry("oả", "ỏa"),
+            Map.entry("oã", "õa"), Map.entry("oạ", "ọa"),
+            Map.entry("oè", "òe"), Map.entry("oé", "óe"), Map.entry("oẻ", "ỏe"),
+            Map.entry("oẽ", "õe"), Map.entry("oẹ", "ọe"),
+            Map.entry("uỳ", "ùy"), Map.entry("uý", "úy"), Map.entry("uỷ", "ủy"),
+            Map.entry("uỹ", "ũy"), Map.entry("uỵ", "ụy"));
 
     private final Set<String> syllables;
 
@@ -85,6 +94,10 @@ public final class VietnameseSpellingDictionary {
     }
 
     private static String normalize(String word) {
-        return Normalizer.normalize(word.trim(), Normalizer.Form.NFC).toLowerCase(Locale.ROOT);
+        String normalized = Normalizer.normalize(word.trim(), Normalizer.Form.NFC).toLowerCase(Locale.ROOT);
+        for (Map.Entry<String, String> variant : TONE_PLACEMENT_VARIANTS.entrySet()) {
+            normalized = normalized.replace(variant.getKey(), variant.getValue());
+        }
+        return normalized;
     }
 }

@@ -16,16 +16,8 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 
 /**
- * Hai hành vi của {@code AiResultParser} dễ bị hiểu sai khi đọc code:
- *
- * <ol>
- *   <li>Gợi ý độ khó chỉ gắn vào ĐÚNG MỘT đề xuất. Nhìn {@code accepted.isEmpty() ? d : null} nằm
- *       trong {@code accepted.add(...)} rất dễ tưởng là bug "luôn true", nhưng Java đánh giá đối
- *       số TRƯỚC khi gọi {@code add()}, nên nó đúng một lần. Test này ghim hành vi đó.</li>
- *   <li>Lỗi do tiền kiểm tất định bắt được thì LLM báo lại KHÔNG sinh thêm dòng thứ hai. Trước bản
- *       vá hai nhánh dùng khuôn khoá khác nhau ({@code field|issue} và {@code field|issue|span})
- *       nên không bao giờ trùng ⇒ người duyệt thấy 2 dòng cho cùng một lỗi.</li>
- * </ol>
+ * Regression tests for difficulty assignment after merging deterministic preflight and LLM suggestions,
+ * plus deduplication when both sources report the same issue.
  */
 class AiResultParserDifficultyTest {
 
@@ -99,8 +91,25 @@ class AiResultParserDifficultyTest {
         assertTrue(list.size() >= 2, "cần ít nhất 2 đề xuất để phép thử có nghĩa");
         long withDifficulty = list.stream().filter(s -> s.getSuggestedDifficulty() != null).count();
         assertEquals(1, withDifficulty,
-                "gợi ý độ khó phải gắn vào đúng MỘT đề xuất (add() nhận đối số đã đánh giá xong)");
+                "gợi ý độ khó phải gắn vào đúng MỘT đề xuất sau khi gộp mọi nguồn");
         assertEquals(4, list.get(0).getSuggestedDifficulty());
+    }
+
+    @Test
+    void difficultyIsAttachedWhenPreflightCandidateWasAcceptedBeforeLlmCandidates() {
+        ObjectNode input = cleanInput();
+        input.put("option_b", ""); // Production preflight adds an option_b/logic suggestion first.
+        String llmJson = chat(
+                suggestion("grammar", "option_a", "Định danh duy nhất mỗi bản ghi",
+                        "Định danh duy nhất cho mỗi bản ghi", "Diễn đạt gọn hơn."),
+                "3");
+
+        CheckOutcome out = parser.parseQuestionCheck("T1-preflight", input, chatResult(llmJson));
+        assertTrue(out.suggestions().size() >= 2);
+        assertEquals(SuggestionTargetField.OPTION_B, out.suggestions().get(0).getTargetField());
+        assertEquals(3, out.suggestions().get(0).getSuggestedDifficulty());
+        assertEquals(1, out.suggestions().stream()
+                .filter(s -> s.getSuggestedDifficulty() != null).count());
     }
 
     @Test

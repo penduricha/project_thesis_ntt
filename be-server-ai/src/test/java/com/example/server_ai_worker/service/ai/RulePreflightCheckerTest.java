@@ -81,6 +81,23 @@ class RulePreflightCheckerTest {
     }
 
     @Test
+    void acceptsBothTonePlacementsForCommonVietnameseVowelClusters() {
+        VietnameseSpellingDictionary dictionary = VietnameseSpellingDictionary.loadBundled();
+        for (String variant : List.of(
+                "hòa", "hoà", "khóa", "khoá", "xóa", "xoá", "hóa", "hoá",
+                "khỏe", "khoẻ", "thúy", "thuý", "thủy", "thuỷ")) {
+            assertTrue(dictionary.contains(variant), "dictionary variant: " + variant);
+        }
+
+        ObjectNode q = om.createObjectNode();
+        q.put("stem", "Khóa học, xóa dữ liệu, hòa bình và khỏe mạnh.");
+        q.put("option_a", "hóa học"); q.put("option_b", "thuỷ tinh");
+        q.put("option_c", "toà nhà"); q.put("option_d", "khoẻ mạnh");
+        assertFalse(checker.checkE1(q).stream().anyMatch(f -> "spelling".equals(f.issueType())),
+                "valid modern/legacy tone placement should not produce spelling warnings");
+    }
+
+    @Test
     void flagsOnlyAnExtremeOptionLengthOutlier() {
         ObjectNode q = om.createObjectNode();
         q.put("stem", "Choose the correct option.");

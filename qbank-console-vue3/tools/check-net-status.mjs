@@ -11,6 +11,7 @@ const previous = {
 }
 const listeners = new Map()
 let fetchCalls = 0
+let holdPongs = false
 const sockets = []
 
 class FakeWebSocket {
@@ -35,9 +36,16 @@ class FakeWebSocket {
   send(raw) {
     const frame = JSON.parse(raw)
     this.sent.push(frame)
-    if (frame.type === 'ping') {
-      queueMicrotask(() => this.emit({ type: 'pong', data: { t: frame.data.t } }))
+    if (frame.type === 'ping' && !holdPongs) {
+      queueMicrotask(() => this.reply(frame))
     }
+  }
+
+  reply(frame) { this.emit({ type: 'pong', data: { t: frame.data.t } }) }
+
+  replyToLastPing() {
+    const ping = [...this.sent].reverse().find(frame => frame.type === 'ping')
+    if (ping) this.reply(ping)
   }
 
   emit(frame) { this.onmessage?.({ data: JSON.stringify(frame) }) }
@@ -69,8 +77,21 @@ let stop
 try {
   const { API_BASE } = await server.ssrLoadModule('/src/config.js')
   const { net, isOffline, isOnline, startHealthCheck, probe } = await server.ssrLoadModule('/src/netStatus.js')
+  holdPongs = true
   stop = startHealthCheck()
   await waitFor(() => net.status === 'online')
+
+  const pendingProbe = probe()
+  await Promise.resolve()
+  assert.equal(sockets[0].sent.filter(frame => frame.type === 'ping').length, 1,
+    'probe must share the initial in-flight ping instead of sending a burst')
+  assert.equal(net.status, 'online', 'a second probe must not mark a healthy pending ping offline')
+  sockets[0].replyToLastPing()
+  assert.equal(await pendingProbe, true, 'the pending probe resolves with the pong')
+  assert.equal(await probe(), true, 'a just-completed round trip is fresh probe evidence')
+  assert.equal(sockets[0].sent.filter(frame => frame.type === 'ping').length, 1,
+    'a sub-second probe must not create another heartbeat')
+  holdPongs = false
 
   assert.equal(sockets.length, 1)
   assert.equal(sockets[0].url, `ws://qbank.test${API_BASE}/system/availability/ws`,
@@ -89,7 +110,7 @@ try {
   assert.equal(fetchCalls, 0)
   await new Promise(resolve => setTimeout(resolve, 3600))
   assert.equal(net.showRecoveryNotice, false, 'the recovery notice clears after about 3.5 seconds')
-  console.log('Spring WebSocket availability: ready/pong, outage and 3.5s recovery notice, reconnect and no-HTTP-polling checks passed')
+  console.log('Spring WebSocket availability: ready/pong, coalesced in-flight probes, sub-second ping throttling, outage recovery and no-HTTP-polling checks passed')
 } finally {
   stop?.()
   await server.close()

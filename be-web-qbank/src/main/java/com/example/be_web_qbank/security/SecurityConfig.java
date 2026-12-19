@@ -1,8 +1,6 @@
 package com.example.be_web_qbank.security;
 
-import com.example.be_web_qbank.repository.jpa.AdminRepository;
 import com.example.be_web_qbank.security.jwt.JwtAuthenticationFilter;
-import com.example.be_web_qbank.security.jwt.user.AdminJwtTokenProvider;
 import com.example.be_web_qbank.service.redis.AdminTokenService;
 import jakarta.servlet.DispatcherType;
 import jakarta.servlet.http.HttpServletResponse;
@@ -42,9 +40,7 @@ public class SecurityConfig {
     @Order(2)
     public SecurityFilterChain filterChain(
             HttpSecurity http,
-            AdminJwtTokenProvider tokenProvider,
             AdminTokenService adminTokenService,
-            AdminRepository adminRepository,
             AuthenticationRateLimiter authenticationRateLimiter) throws Exception {
         http
                 .cors(Customizer.withDefaults())
@@ -110,7 +106,7 @@ public class SecurityConfig {
                     response.setCharacterEncoding(StandardCharsets.UTF_8.name());
                     response.getWriter().write("{\"success\":false,\"message\":\"Unauthorized\",\"data\":null}");
                 }))
-                .addFilterBefore(new JwtAuthenticationFilter(tokenProvider, adminTokenService, adminRepository),
+                .addFilterBefore(new JwtAuthenticationFilter(adminTokenService),
                         UsernamePasswordAuthenticationFilter.class)
                 .addFilterBefore(new AuthRequestBodyLimitFilter(), JwtAuthenticationFilter.class)
                 .addFilterAfter(new QbankRequestLimitFilter(authenticationRateLimiter), JwtAuthenticationFilter.class);

@@ -2,12 +2,8 @@ package com.example.be_web_qbank.security;
 
 import com.example.be_web_qbank.BeWebQBankApplication;
 import com.example.be_web_qbank.chat.security.ChatJwtFilter;
-import com.example.be_web_qbank.enums.AccountStatus;
 import com.example.be_web_qbank.enums.Role;
-import com.example.be_web_qbank.model.jpa.Admin;
-import com.example.be_web_qbank.repository.jpa.AdminRepository;
 import com.example.be_web_qbank.security.jwt.JwtAuthenticationFilter;
-import com.example.be_web_qbank.security.jwt.user.AdminJwtTokenProvider;
 import com.example.be_web_qbank.service.redis.AdminTokenService;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
@@ -17,6 +13,8 @@ import org.springframework.mock.web.MockFilterChain;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.security.core.context.SecurityContextHolder;
+
+import java.util.Optional;
 
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.*;
@@ -43,164 +41,140 @@ class DefaultUserSecurityTest {
     }
 
     @Test
-    void webBearerFilterStillAuthenticatesAnAllowedAccount() throws Exception {
-        AdminJwtTokenProvider provider = mock(AdminJwtTokenProvider.class);
+    void webBearerFilterUsesTheValidatedCurrentRoleAndPreservesSessionDetails() throws Exception {
         AdminTokenService tokens = mock(AdminTokenService.class);
-        AdminRepository admins = mock(AdminRepository.class);
-        Admin admin = new Admin();
-        admin.setRole(Role.LECTURER);
-        admin.setAccountStatus(AccountStatus.ACTIVE);
-        when(provider.parseIdentity("valid", "ACCESS")).thenReturn(new AuthSessionStore.Identity(7L, AuthSessionStore.Client.WEB, "00000000-0000-0000-0000-000000000007"));
-        when(tokens.findAdminAccessTokenByJwtToken("valid")).thenReturn(true);
-        when(admins.findAdminByAdminId(7L)).thenReturn(admin);
+        AuthSessionStore.Identity identity = identity(AuthSessionStore.Client.WEB);
+        when(tokens.authenticateAccessToken("valid", AuthSessionStore.Client.WEB))
+                .thenReturn(Optional.of(new AdminTokenService.AuthenticatedAdmin(identity, Role.LECTURER)));
         MockHttpServletRequest request = new MockHttpServletRequest();
         request.setServletPath("/web/admin/questions");
         request.addHeader("Authorization", "Bearer valid");
-        new JwtAuthenticationFilter(provider, tokens, admins).doFilter(request, new MockHttpServletResponse(), new MockFilterChain());
-        assertNotNull(SecurityContextHolder.getContext().getAuthentication());
-        assertEquals(7L, SecurityContextHolder.getContext().getAuthentication().getPrincipal());
-        assertEquals("ROLE_LECTURER", SecurityContextHolder.getContext().getAuthentication().getAuthorities().iterator().next().getAuthority());
+
+        new JwtAuthenticationFilter(tokens).doFilter(request, new MockHttpServletResponse(), new MockFilterChain());
+
+        var authentication = SecurityContextHolder.getContext().getAuthentication();
+        assertNotNull(authentication);
+        assertEquals(7L, authentication.getPrincipal());
+        assertEquals("ROLE_LECTURER", authentication.getAuthorities().iterator().next().getAuthority());
+        assertEquals(identity, authentication.getDetails());
     }
 
     @Test
-    void webBearerFilterRejectsDisabledAccount() throws Exception {
-        AdminJwtTokenProvider provider = mock(AdminJwtTokenProvider.class);
+    void webBearerFilterRejectsAnAccountNotAllowedByCurrentAccountValidation() throws Exception {
         AdminTokenService tokens = mock(AdminTokenService.class);
-        AdminRepository admins = mock(AdminRepository.class);
-        Admin admin = new Admin();
-        admin.setRole(Role.ADMIN);
-        admin.setAccountStatus(AccountStatus.DISABLED);
-        when(provider.parseIdentity("valid", "ACCESS")).thenReturn(new AuthSessionStore.Identity(7L, AuthSessionStore.Client.WEB, "00000000-0000-0000-0000-000000000007"));
-        when(tokens.findAdminAccessTokenByJwtToken("valid")).thenReturn(true);
-        when(admins.findAdminByAdminId(7L)).thenReturn(admin);
+        when(tokens.authenticateAccessToken("valid", AuthSessionStore.Client.WEB)).thenReturn(Optional.empty());
         MockHttpServletRequest request = new MockHttpServletRequest();
         request.setServletPath("/web/admin/questions");
         request.addHeader("Authorization", "Bearer valid");
-        new JwtAuthenticationFilter(provider, tokens, admins).doFilter(request, new MockHttpServletResponse(), new MockFilterChain());
+
+        new JwtAuthenticationFilter(tokens).doFilter(request, new MockHttpServletResponse(), new MockFilterChain());
+
         assertNull(SecurityContextHolder.getContext().getAuthentication());
     }
 
     @Test
     void mobileTokenCannotAuthenticateWebEndpoint() throws Exception {
-        AdminJwtTokenProvider provider = mock(AdminJwtTokenProvider.class);
         AdminTokenService tokens = mock(AdminTokenService.class);
-        AdminRepository admins = mock(AdminRepository.class);
-        when(provider.parseIdentity("mobile", "ACCESS")).thenReturn(new AuthSessionStore.Identity(
-                7L, AuthSessionStore.Client.MOBILE, "00000000-0000-0000-0000-000000000007"));
+        when(tokens.authenticateAccessToken("mobile", AuthSessionStore.Client.WEB)).thenReturn(Optional.empty());
         MockHttpServletRequest request = new MockHttpServletRequest();
         request.setServletPath("/web/admin/questions");
         request.addHeader("Authorization", "Bearer mobile");
-        new JwtAuthenticationFilter(provider, tokens, admins).doFilter(request, new MockHttpServletResponse(), new MockFilterChain());
+
+        new JwtAuthenticationFilter(tokens).doFilter(request, new MockHttpServletResponse(), new MockFilterChain());
+
         assertNull(SecurityContextHolder.getContext().getAuthentication());
-        verifyNoInteractions(tokens);
+        verify(tokens).authenticateAccessToken("mobile", AuthSessionStore.Client.WEB);
     }
 
     @Test
     void authenticationStoreFailureReturns503AndDoesNotInvokeProtectedHandler() throws Exception {
-        AdminJwtTokenProvider provider = mock(AdminJwtTokenProvider.class);
         AdminTokenService tokens = mock(AdminTokenService.class);
-        AdminRepository admins = mock(AdminRepository.class);
-        var webIdentity = new AuthSessionStore.Identity(7L, AuthSessionStore.Client.WEB, "00000000-0000-0000-0000-000000000007");
-        when(provider.parseIdentity("valid", "ACCESS")).thenReturn(webIdentity);
-        when(tokens.findAdminAccessTokenByJwtToken("valid")).thenThrow(new IllegalStateException("offline"));
+        when(tokens.authenticateAccessToken("valid", AuthSessionStore.Client.WEB))
+                .thenThrow(new IllegalStateException("offline"));
         MockHttpServletRequest web = new MockHttpServletRequest(); web.setServletPath("/web/admin/questions");
         web.addHeader("Authorization", "Bearer valid");
         MockHttpServletResponse response = new MockHttpServletResponse();
         MockFilterChain chain = new MockFilterChain();
-        new JwtAuthenticationFilter(provider, tokens, admins).doFilter(web, response, chain);
+        new JwtAuthenticationFilter(tokens).doFilter(web, response, chain);
         assertEquals(503, response.getStatus());
         assertNull(chain.getRequest());
         assertNull(SecurityContextHolder.getContext().getAuthentication());
 
-        when(provider.parseIdentity("valid", "ACCESS")).thenReturn(new AuthSessionStore.Identity(7L, AuthSessionStore.Client.MOBILE, "00000000-0000-0000-0000-000000000007"));
-        MockHttpServletRequest chat = new MockHttpServletRequest(); chat.addHeader("Authorization", "Bearer valid");
+        when(tokens.authenticateAccessToken("valid", AuthSessionStore.Client.MOBILE))
+                .thenThrow(new IllegalStateException("offline"));
+        MockHttpServletRequest chat = new MockHttpServletRequest(); chat.setServletPath("/mobile/chat/messages");
+        chat.addHeader("Authorization", "Bearer valid");
         MockHttpServletResponse chatResponse = new MockHttpServletResponse();
         MockFilterChain chatChain = new MockFilterChain();
-        new ChatJwtFilter(provider, tokens, admins).doFilter(chat, chatResponse, chatChain);
+        new ChatJwtFilter(tokens).doFilter(chat, chatResponse, chatChain);
         assertEquals(503, chatResponse.getStatus());
         assertNull(chatChain.getRequest());
     }
 
     @Test
     void roleDatabaseFailureIsNotReportedAsExpiredCredentials() throws Exception {
-        AdminJwtTokenProvider provider = mock(AdminJwtTokenProvider.class);
         AdminTokenService tokens = mock(AdminTokenService.class);
-        AdminRepository admins = mock(AdminRepository.class);
-        when(provider.parseIdentity("valid", "ACCESS")).thenReturn(new AuthSessionStore.Identity(7L, AuthSessionStore.Client.WEB, "00000000-0000-0000-0000-000000000007"));
-        when(tokens.findAdminAccessTokenByJwtToken("valid")).thenReturn(true);
-        when(admins.findAdminByAdminId(7L)).thenThrow(new IllegalStateException("database offline"));
+        when(tokens.authenticateAccessToken("valid", AuthSessionStore.Client.WEB))
+                .thenThrow(new IllegalStateException("database offline"));
         MockHttpServletRequest request = new MockHttpServletRequest(); request.setServletPath("/web/admin/questions");
         request.addHeader("Authorization", "Bearer valid");
         MockHttpServletResponse response = new MockHttpServletResponse();
-        new JwtAuthenticationFilter(provider, tokens, admins).doFilter(request, response, new MockFilterChain());
+
+        new JwtAuthenticationFilter(tokens).doFilter(request, response, new MockFilterChain());
+
         assertEquals(503, response.getStatus());
     }
 
     @Test
     void chatBearerFilterStillAuthenticatesButBasicCredentialsDoNot() throws Exception {
-        AdminJwtTokenProvider provider = mock(AdminJwtTokenProvider.class);
         AdminTokenService tokens = mock(AdminTokenService.class);
-        AdminRepository admins = mock(AdminRepository.class);
-        Admin active = new Admin();
-        active.setAccountStatus(AccountStatus.ACTIVE);
-        ChatJwtFilter filter = new ChatJwtFilter(provider, tokens, admins);
+        ChatJwtFilter filter = new ChatJwtFilter(tokens);
         MockHttpServletRequest basic = new MockHttpServletRequest();
         basic.addHeader("Authorization", "Basic dXNlcjpwYXNz");
         filter.doFilter(basic, new MockHttpServletResponse(), new MockFilterChain());
         assertNull(SecurityContextHolder.getContext().getAuthentication());
+        verifyNoInteractions(tokens);
 
-        when(provider.parseIdentity("valid", "ACCESS")).thenReturn(new AuthSessionStore.Identity(7L, AuthSessionStore.Client.MOBILE, "00000000-0000-0000-0000-000000000007"));
-        when(tokens.findAdminAccessTokenByJwtToken("valid")).thenReturn(true);
-        when(admins.findAdminByAdminId(7L)).thenReturn(active);
+        AuthSessionStore.Identity identity = identity(AuthSessionStore.Client.MOBILE);
+        when(tokens.authenticateAccessToken("valid", AuthSessionStore.Client.MOBILE))
+                .thenReturn(Optional.of(new AdminTokenService.AuthenticatedAdmin(identity, null)));
         MockHttpServletRequest bearer = new MockHttpServletRequest();
         bearer.addHeader("Authorization", "Bearer valid");
         filter.doFilter(bearer, new MockHttpServletResponse(), new MockFilterChain());
         assertNotNull(SecurityContextHolder.getContext().getAuthentication());
         assertEquals(7L, SecurityContextHolder.getContext().getAuthentication().getPrincipal());
+        assertEquals(identity, SecurityContextHolder.getContext().getAuthentication().getDetails());
     }
 
     @Test
-    void chatBearerFilterRejectsLockedDisabledAndMissingAccounts() throws Exception {
-        AdminJwtTokenProvider provider = mock(AdminJwtTokenProvider.class);
+    void chatBearerFilterDoesNotAuthenticateWithoutAValidatedActiveAccount() throws Exception {
         AdminTokenService tokens = mock(AdminTokenService.class);
-        AdminRepository admins = mock(AdminRepository.class);
-        when(provider.parseIdentity("valid", "ACCESS")).thenReturn(new AuthSessionStore.Identity(7L, AuthSessionStore.Client.MOBILE, "00000000-0000-0000-0000-000000000007"));
-        when(tokens.findAdminAccessTokenByJwtToken("valid")).thenReturn(true);
+        when(tokens.authenticateAccessToken("valid", AuthSessionStore.Client.MOBILE)).thenReturn(Optional.empty());
+        MockHttpServletRequest request = new MockHttpServletRequest();
+        request.addHeader("Authorization", "Bearer valid");
 
-        ChatJwtFilter filter = new ChatJwtFilter(provider, tokens, admins);
-        for (AccountStatus blocked : new AccountStatus[]{AccountStatus.PENDING, AccountStatus.LOCKED, AccountStatus.DISABLED}) {
-            SecurityContextHolder.clearContext();
-            Admin admin = new Admin();
-            admin.setAccountStatus(blocked);
-            when(admins.findAdminByAdminId(7L)).thenReturn(admin);
-            MockHttpServletRequest req = new MockHttpServletRequest();
-            req.addHeader("Authorization", "Bearer valid");
-            filter.doFilter(req, new MockHttpServletResponse(), new MockFilterChain());
-            assertNull(SecurityContextHolder.getContext().getAuthentication(), "Should block " + blocked);
-        }
+        new ChatJwtFilter(tokens).doFilter(request, new MockHttpServletResponse(), new MockFilterChain());
 
-        SecurityContextHolder.clearContext();
-        when(admins.findAdminByAdminId(7L)).thenReturn(null);
-        MockHttpServletRequest missing = new MockHttpServletRequest();
-        missing.addHeader("Authorization", "Bearer valid");
-        filter.doFilter(missing, new MockHttpServletResponse(), new MockFilterChain());
         assertNull(SecurityContextHolder.getContext().getAuthentication());
     }
 
     @Test
     void chatBearerFilterReturns503WhenAccountDatabaseFails() throws Exception {
-        AdminJwtTokenProvider provider = mock(AdminJwtTokenProvider.class);
         AdminTokenService tokens = mock(AdminTokenService.class);
-        AdminRepository admins = mock(AdminRepository.class);
-        when(provider.parseIdentity("valid", "ACCESS")).thenReturn(new AuthSessionStore.Identity(7L, AuthSessionStore.Client.MOBILE, "00000000-0000-0000-0000-000000000007"));
-        when(tokens.findAdminAccessTokenByJwtToken("valid")).thenReturn(true);
-        when(admins.findAdminByAdminId(7L)).thenThrow(new IllegalStateException("database offline"));
-        MockHttpServletRequest req = new MockHttpServletRequest();
-        req.addHeader("Authorization", "Bearer valid");
-        MockHttpServletResponse res = new MockHttpServletResponse();
+        when(tokens.authenticateAccessToken("valid", AuthSessionStore.Client.MOBILE))
+                .thenThrow(new IllegalStateException("database offline"));
+        MockHttpServletRequest request = new MockHttpServletRequest();
+        request.addHeader("Authorization", "Bearer valid");
+        MockHttpServletResponse response = new MockHttpServletResponse();
         MockFilterChain chain = new MockFilterChain();
-        new ChatJwtFilter(provider, tokens, admins).doFilter(req, res, chain);
-        assertEquals(503, res.getStatus());
+
+        new ChatJwtFilter(tokens).doFilter(request, response, chain);
+
+        assertEquals(503, response.getStatus());
         assertNull(chain.getRequest());
+    }
+
+    private static AuthSessionStore.Identity identity(AuthSessionStore.Client client) {
+        return new AuthSessionStore.Identity(7L, client, "00000000-0000-0000-0000-000000000007");
     }
 }

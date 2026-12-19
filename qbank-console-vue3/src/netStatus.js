@@ -21,6 +21,7 @@ export const isOnline = computed(() => net.status === 'online')
 
 const READY_TIMEOUT_MS = 8000
 const PONG_TIMEOUT_MS = 6000
+const MIN_PING_INTERVAL_MS = 1000
 const MAX_BACKOFF_SECONDS = 30
 const RECOVERY_NOTICE_MS = 3500
 const waiters = new Set()
@@ -36,6 +37,8 @@ let reconnectTimer = null
 let stableTimer = null
 let recoveryNoticeTimer = null
 let pendingPing = null
+let lastPingAt = 0
+let lastPongAt = 0
 let onBrowserOnline = null
 let onVisibilityChange = null
 
@@ -104,6 +107,8 @@ function connect() {
   const id = ++generation
   clearConnectionTimers()
   pendingPing = null
+  lastPingAt = 0
+  lastPongAt = 0
 
   let current
   try {
@@ -143,31 +148,37 @@ function handleMessage(id, raw) {
     clearTimeout(pongTimer)
     pongTimer = null
     pendingPing = null
+    lastPongAt = Date.now()
     setStatus('online')
   }
 }
 
 function sendPing(id) {
-  if (!running || id !== generation) return
-  if (pendingPing !== null) {
-    fail(id)
-    return
-  }
+  if (!running || id !== generation) return false
+  // Periodic ticks, probes, and browser events share a single in-flight ping. A slow
+  // pong is allowed to time out naturally; a second caller must not manufacture failure.
+  if (pendingPing !== null) return false
   const current = socket
   const WebSocketImpl = globalThis.WebSocket
   if (!current || current.readyState !== (WebSocketImpl?.OPEN ?? 1)) {
     fail(id)
-    return
+    return false
   }
-  const timestamp = String(Date.now())
+  const now = Date.now()
+  // The server allows small bursts for event-driven probes, but the client normally
+  // waits at least one second between independent pings.
+  if (lastPingAt > 0 && now - lastPingAt < MIN_PING_INTERVAL_MS) return false
+  const timestamp = String(now)
   pendingPing = timestamp
+  lastPingAt = now
+  pongTimer = setTimeout(() => fail(id), PONG_TIMEOUT_MS)
   try {
     current.send(JSON.stringify({ type: 'ping', data: { t: timestamp } }))
   } catch {
     fail(id)
-    return
+    return false
   }
-  pongTimer = setTimeout(() => fail(id), PONG_TIMEOUT_MS)
+  return true
 }
 
 function fail(id) {
@@ -284,6 +295,12 @@ export function probe() {
   if (!running) startHealthCheck()
   if (!running) return Promise.resolve(false)
   if (net.status === 'online' && socket && socket.readyState === (globalThis.WebSocket?.OPEN ?? 1)) {
+    if (pendingPing !== null) return waitForReconnectResult()
+    if (lastPingAt > 0 && lastPongAt >= lastPingAt
+        && Date.now() - lastPingAt < MIN_PING_INTERVAL_MS) {
+      // A just-completed round-trip is fresh evidence; avoid an unnecessary burst ping.
+      return Promise.resolve(true)
+    }
     const promise = waitForReconnectResult()
     sendPing(generation)
     return promise
