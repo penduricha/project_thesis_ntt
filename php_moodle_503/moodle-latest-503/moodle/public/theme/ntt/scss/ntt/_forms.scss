@@ -199,3 +199,88 @@
         left: 0;
     }
 }
+
+// Ô lọc bảng quyền (admin/roles: Permissions, Define roles, Override, Check permissions).
+// Cả khối do admin/roles/module.js tự chèn: <div.capabilitysearchui> > label + input.form-control + input.btn.btn-primary.
+// Chỉ thay CSS: giữ nguyên các phần tử, id, sự kiện keyup/click và cookie lưu từ khoá của Moodle.
+//
+// Điểm xấu cũ: nút "Clear" là nút xanh đặc bị làm mờ (disabled) nên trông như bị lỗi; ô nhập trơn không gợi ý
+// là ô tìm kiếm; ô nhập cao 40px còn nút 38px; cả hàng dính sát đầu bảng.
+// Nay: ô nhập có biểu tượng kính lúp, cùng chiều cao 2.5rem với nút, nút "Clear" là nút viền (xanh khi bấm được,
+// xám nhạt khi chưa có chữ để xoá), có khoảng thở phía dưới.
+// Biểu tượng kính lúp là SVG nhúng (data:) vì <input> không có ::before; cùng cách với mũi tên của .filter-group phía trên.
+.capabilitysearchui {
+    --ntt-search-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='%235b6b82' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Ccircle cx='7' cy='7' r='4.75'/%3E%3Cpath d='M10.5 10.5L14 14'/%3E%3C/svg%3E"); // stylelint-disable-line function-url-scheme-disallowed-list
+    gap: .5rem;
+    margin-top: 1rem;
+    margin-bottom: 1rem;
+    // module.js đặt width inline = bề rộng bảng; ở màn hẹp bảng rộng hơn màn hình nên khung (và nút Clear) tràn ra ngoài.
+    // max-width thắng width inline, giữ khung nằm trong cột chứa nó.
+    max-width: 100%;
+    // module.js còn đặt margin ngang auto inline (Boost cũng vậy) nên khung bị căn giữa cột, lệch khỏi bảng vốn nằm sát
+    // trái (trang Define roles: lệch 85px). Căn về mép bảng.
+    margin-right: 0 !important; // stylelint-disable-line declaration-no-important
+    margin-left: 0 !important; // stylelint-disable-line declaration-no-important
+
+    label {
+        margin: 0;
+        white-space: nowrap;
+    }
+
+    // mx-1 của Moodle (margin ngang .25rem !important) thay bằng gap của khung.
+    .form-control {
+        flex: 1 1 14rem;
+        min-width: 0;
+        max-width: 24rem;
+        min-height: 2.5rem;
+        margin-right: 0 !important; // stylelint-disable-line declaration-no-important
+        margin-left: 0 !important; // stylelint-disable-line declaration-no-important
+        padding: .5rem .75rem .5rem 2.25rem;
+        border-radius: $ntt-radius;
+        background-image: var(--ntt-search-icon);
+        background-repeat: no-repeat;
+        background-position: .75rem center;
+        background-size: 1rem;
+        color: var(--ntt-text);
+        font-size: .875rem;
+        line-height: 1.55;
+
+        &:focus {
+            box-shadow: 0 0 0 .2rem var(--ntt-primary-soft);
+        }
+    }
+
+    // Nút "Clear": nút viền thay cho nút xanh đặc bị làm mờ. Cùng chiều cao với ô nhập.
+    .btn {
+        --#{$prefix}btn-color: var(--ntt-on-primary-soft);
+        --#{$prefix}btn-bg: transparent;
+        --#{$prefix}btn-border-color: var(--ntt-border-strong);
+        --#{$prefix}btn-hover-color: var(--ntt-on-primary-soft);
+        --#{$prefix}btn-hover-bg: var(--ntt-primary-soft);
+        --#{$prefix}btn-hover-border-color: var(--ntt-primary);
+        --#{$prefix}btn-active-color: var(--ntt-on-primary-soft);
+        --#{$prefix}btn-active-bg: var(--ntt-primary-soft);
+        --#{$prefix}btn-active-border-color: var(--ntt-primary);
+        --#{$prefix}btn-disabled-color: var(--ntt-text-muted);
+        --#{$prefix}btn-disabled-bg: transparent;
+        --#{$prefix}btn-disabled-border-color: var(--ntt-border);
+        min-height: 2.5rem;
+        padding-top: .5rem;
+        padding-bottom: .5rem;
+
+        // Chưa có chữ để xoá: nhạt rõ ràng, không "mờ như hỏng".
+        &:disabled {
+            opacity: .65;
+        }
+    }
+}
+
+[data-bs-theme="dark"] .capabilitysearchui {
+    --ntt-search-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='%23dee2e6' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Ccircle cx='7' cy='7' r='4.75'/%3E%3Cpath d='M10.5 10.5L14 14'/%3E%3C/svg%3E"); // stylelint-disable-line function-url-scheme-disallowed-list
+}
+
+.dir-rtl .capabilitysearchui .form-control {
+    padding-right: 2.25rem;
+    padding-left: .75rem;
+    background-position: right .75rem center;
+}
