@@ -44,6 +44,21 @@
     }
 }
 
+// Nút nổi mở/đóng drawer là thiết kế gốc của Boost (position: fixed, cách đáy ~118px, đè lên nội dung ở mép trang; Boost
+// gốc cũng vậy). Chưa che hẳn được bằng CSS mà không đổi vị trí và va vào nút "Next page"/thanh phân trang; hướng triệt để
+// là tự ẩn khi cuộn xuống (cần JS). Ở đây chỉ sửa phần đo được là sai.
+//
+// Khung bọc .drawer-toggler (position: fixed của Boost) rộng 72px trong khi nút chỉ 40px (lề 16px mỗi bên), nên dải
+// trong suốt 16px bên cạnh nút nuốt lượt chạm của nội dung nằm dưới (đo ở 390px: chữ "B" của bộ lọc tên trên trang Thành
+// viên không bấm được). Cho lượt chạm xuyên qua khung, chỉ riêng nút nhận.
+.drawer-toggler {
+    pointer-events: none;
+
+    .btn {
+        pointer-events: auto;
+    }
+}
+
 .drawer .drawerheader .draweractions .btn:hover {
     background-color: var(--ntt-primary-soft);
 }

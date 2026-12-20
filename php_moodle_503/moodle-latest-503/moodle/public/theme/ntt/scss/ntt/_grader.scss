@@ -52,13 +52,36 @@ body.path-grade-report-grader {
         background-color: var(--ntt-primary-soft);
     }
 
-    // Hàng tiêu đề dùng nền tint (opaco) đã trên hàng cha, ô trong suốt để tint hiển thị,
-    // phân biệt rõ với hàng dữ liệu trong suốt trắng. Khi cuộn, hàng tiêu đề opaco che
-    // hàng dữ liệu trôi qua -> vẫn dễ đọc.
     // Cột dán luôn opaco khi cuộn, không để hàng khác tröt qua.
     .gradeparent #user-grades .userrow th.header.sticky-column,
     .gradeparent #user-grades .sticky-column .cell {
         background-color: var(--ntt-panel-surface);
+    }
+
+    // Ba loại ô "dính" (position: sticky) của Moodle 5.x — theme/boost/scss/moodle/grade.scss:
+    //  - `tr.heading` dính mép TRÊN khi cuộn dọc;
+    //  - `th.header` (cột tên học viên, ô tiêu đề đầu, ô "Range") dính mép TRÁI khi cuộn ngang;
+    //  - `tr.lastrow:not(.userrow)` ("Overall average") dính mép DƯỚI.
+    // Boost tô các ô này đục. Các quy tắc trên đặt nền trong suốt cho mọi ô nên nội dung cuộn ngang/dọc bên dưới
+    // xuyên qua: chữ "Overall average" chồng lên dòng học viên cuối, tên học viên chồng lên cột email, tiêu đề đè lên
+    // dòng đầu. Ô dính BẮT BUỘC đục: dùng đúng màu thẻ (đủ khớp vì bảng nằm trên thẻ cùng màu).
+    // Đứng SAU các quy tắc trong suốt và có độ ưu tiên bằng hoặc cao hơn để thắng.
+    .gradeparent #user-grades tr.heading .cell,
+    .gradeparent #user-grades tr.heading_name_row .cell,
+    .gradeparent #user-grades th.header.cell,
+    .gradeparent #user-grades tr.lastrow:not(.userrow) .cell {
+        background-color: var(--ntt-panel-surface);
+    }
+
+    // Hàng dưới con trỏ đổi nền ở các ô thường; ô tên dính phải đổi cùng. Dùng lớp ảnh nền (gradient một màu) đặt lên
+    // trên nền đục để vẫn đục khi --ntt-primary-soft là màu trong suốt (chế độ tối).
+    .gradeparent #user-grades tr.userrow:hover > th.header.cell {
+        background-image: linear-gradient(var(--ntt-primary-soft), var(--ntt-primary-soft));
+    }
+
+    // Hàng trung bình dính đáy: đường kẻ trên để tách khỏi dòng học viên nằm ngay bên trên.
+    .gradeparent #user-grades tr.lastrow:not(.userrow) .cell {
+        border-top: 1px solid var(--ntt-border);
     }
 
     .gradeparent.ntt-grade-compact #user-grades .cell {

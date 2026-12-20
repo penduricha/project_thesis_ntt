@@ -646,3 +646,15 @@ body#page-question-edit {
 #chooseqtype .selected {
     border-color: var(--ntt-primary);
 }
+
+// Trang "Question banks in this course" (question/templates/view_banks.mustache): nút "Add" nằm TRONG thẻ <h2> dưới dạng
+// `<div class="float-end">`. Boost có h2 cao 39px nên bao được nút cao 38px; h2 của theme chỉ cao 24px nên nút tràn
+// xuống đè lên mép khung thông báo bên dưới (đo: đáy nút 269px, đỉnh khung 263px). Dùng flex để h2 luôn cao bằng nút và
+// căn giữa chữ với nút (float-end không còn tác dụng trong flex container).
+#region-main h2:has(> .float-end > .singlebutton) {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: .5rem 1rem;
+}

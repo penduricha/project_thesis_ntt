@@ -36,7 +36,8 @@
     }
 }}
 <div id="page-content" class="ntt-login">
-    <div id="region-main" class="ntt-login-main" role="main">
+    {{! Không đặt role="main" ở khung này: nội dung chính do core_renderer::main_content() tự bọc bằng role="main", thêm nữa sẽ thành hai vùng main lồng nhau. }}
+    <div id="region-main" class="ntt-login-main">
         <div id="region-main-box" class="ntt-login-box">
             <div class="login-container ntt-login-card">
                 {{{ output.main_content }}}

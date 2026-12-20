@@ -112,3 +112,12 @@
 .nav-pills {
     --#{$prefix}nav-pills-link-active-bg: var(--ntt-primary);
 }
+
+// Liên kết nằm giữa đoạn chữ ở chân trang ("Bạn đăng nhập với tên ... (Đăng xuất)", "Powered by Moodle"): Boost bỏ gạch
+// chân (`$link-decoration: none`) nên liên kết chỉ khác chữ xung quanh ở màu, người mù màu không nhận ra (WCAG 1.4.1;
+// axe `link-in-text-block`). Gạch chân lại, trừ nút và liên kết có class riêng (menu, thẻ...) vốn đã có hình dạng nút.
+.logininfo a,
+#page-footer a:not([class]) {
+    text-decoration: underline;
+    text-underline-offset: .15em;
+}
