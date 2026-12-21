@@ -819,6 +819,10 @@ body.has-sel .page{padding-bottom:calc(var(--sideBar-h,0px) + 1.5rem + env(safe-
 .net-banner__hint{font-weight:400;opacity:.9}
 .net-banner__btn{margin-left:auto;background:var(--surface);border-color:var(--warning-border);color:var(--warning-strong);font-weight:700}
 .net-banner__btn:hover:not(:disabled){background:var(--surface-hover)}
+.net-banner--success{background:var(--success-soft);border-bottom-color:var(--success-border);color:var(--success-strong)}
+.net-banner--success .net-banner__dot{background:var(--success-fill);animation:none}
+.net-banner-enter-active,.net-banner-leave-active{transition:opacity .18s ease,transform .18s ease}
+.net-banner-enter-from,.net-banner-leave-to{opacity:0;transform:translateY(-.25rem)}
 @keyframes net-blink{0%,100%{opacity:1}50%{opacity:.25}}
-@media (prefers-reduced-motion:reduce){.net-banner__dot{animation:none}}
+@media (prefers-reduced-motion:reduce){.net-banner__dot{animation:none}.net-banner-enter-active,.net-banner-leave-active{transition:none}}
 @media (max-width:560px){.net-banner__hint{flex:1 1 100%;order:3}.net-banner__btn{margin-left:0}}

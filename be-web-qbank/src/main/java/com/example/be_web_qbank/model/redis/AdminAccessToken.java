@@ -15,7 +15,7 @@ import java.time.LocalDateTime;
 
 @Setter
 @Getter
-@ToString(exclude = "jwtToken")
+@ToString(exclude = {"tokenHash", "jwtToken"})
 @NoArgsConstructor
 @AllArgsConstructor
 // Khớp AdminJwtTokenProvider.ACCESS_TOKEN_EXPIRATION = 5 phút (300s).
@@ -30,8 +30,18 @@ public class AdminAccessToken implements Serializable {
 
     private Long adminId;
 
+    /** SHA-256 digest of the access JWT. New writes must never store the raw bearer token. */
+    @Indexed
+    private String tokenHash;
+
+    /** Legacy field retained only to lazily migrate pre-hardening Redis records. */
     @Indexed
     private String jwtToken;
 
     private LocalDateTime dateLogin;
+
+    /** Source-compatible constructor for older tests/tools that create a legacy-shaped model. */
+    public AdminAccessToken(Long adminAccessTokenId, Long adminId, String legacyJwtToken, LocalDateTime dateLogin) {
+        this(adminAccessTokenId, adminId, null, legacyJwtToken, dateLogin);
+    }
 }

@@ -11,7 +11,27 @@ function nudge() {
   toast(t('validation.copyBeforeClose'), 'wa')
 }
 function ask() { if (props.locked) return nudge(); if (props.dirty && !confirm(t('validation.discard'))) return; emit('close') }
+function focusableItems() {
+  if (!root.value) return []
+  return [...root.value.querySelectorAll('a[href],button:not(:disabled),input:not(:disabled):not([type="hidden"]),select:not(:disabled),textarea:not(:disabled),[tabindex]')]
+    .filter(el => {
+      const style = window.getComputedStyle(el)
+      return el.tabIndex >= 0 && el.getAttribute('aria-disabled') !== 'true' &&
+        !el.closest('[hidden], [inert], [aria-hidden="true"]') && style.display !== 'none' && style.visibility !== 'hidden'
+    })
+}
 function onKey(e) {
+  if (e.key === 'Tab') {
+    const items = focusableItems(), first = items[0], last = items[items.length - 1]
+    const active = document.activeElement
+    if (!first) { e.preventDefault(); root.value?.focus(); return }
+    if (e.shiftKey && (active === first || active === root.value || !root.value?.contains(active))) {
+      e.preventDefault(); last.focus()
+    } else if (!e.shiftKey && (active === last || active === root.value || !root.value?.contains(active))) {
+      e.preventDefault(); first.focus()
+    }
+    return
+  }
   if (e.key === 'Escape') { e.preventDefault(); ask(); return }
   if (e.key !== 'Enter' || e.defaultPrevented || e.isComposing) return
   const t = e.target

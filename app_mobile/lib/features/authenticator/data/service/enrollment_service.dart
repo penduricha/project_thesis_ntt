@@ -80,19 +80,12 @@ abstract class EnrollmentAuth {
   Future<String?> refreshTokenForSession(String adminId, String identity) async => null;
 }
 
-/// Bản mặc định: đọc từ flutter_secure_storage.
-/// CHỈ CẦN ĐỔI 3 TÊN KEY cho khớp với key màn Login của bạn đang ghi.
+/// Bản mặc định: mọi token/profile đọc từ một snapshot AuthSession nhất quán.
 class SecureStorageEnrollmentAuth implements EnrollmentAuth {
   const SecureStorageEnrollmentAuth({
-    this.tokenKey = AuthStorage.accessTokenKey,
-    this.adminIdKey = AuthStorage.adminIdKey,
-    this.adminNameKey = AuthStorage.adminNameKey,
     FlutterSecureStorage storage = const FlutterSecureStorage(),
   }) : _storage = storage;
 
-  final String tokenKey;
-  final String adminIdKey;
-  final String adminNameKey;
   final FlutterSecureStorage _storage;
 
   /// Đường dẫn làm mới token của Spring (đầy đủ: /api/mobile/admin/auth/login/auto/refresh-token).
@@ -101,36 +94,50 @@ class SecureStorageEnrollmentAuth implements EnrollmentAuth {
   /// Access token phía Java chỉ sống 5 phút. Còn dưới ngần này thì làm mới trước khi gọi API.
   static const Duration _refreshMargin = Duration(seconds: 60);
 
-  // Một lần làm mới tại một thời điểm: server xoay vòng refresh token (token cũ bị xóa ngay),
-  // hai lần làm mới song song bằng cùng một refresh token thì lần sau chắc chắn bị từ chối.
-  static final Map<String?, Future<String?>> _refreshing = {};
+  // Single-flight is keyed by the captured session identity, never by a nullable/global token.
+  static final Map<String, Future<String?>> _refreshing = {};
+
+  AuthStorage get _authStorage => AuthStorage(storage: _storage);
+
+  Future<AuthSession> _readBoundSession(String expected) async {
+    final generation = AuthStorage.transitionGeneration;
+    if (AuthStorage.cachedSession?.identity != expected) throw const AuthenticationUnavailable();
+    final session = await _authStorage.readSessionForIdentity(expected);
+    if (session == null || !AuthStorage.isTransitionCurrent(generation) ||
+        AuthStorage.cachedSession?.identity != expected) {
+      throw const AuthenticationUnavailable();
+    }
+    return session;
+  }
 
   @override
   Future<String?> accessToken() async {
     final expected = AuthStorage.cachedSession?.identity;
-    final token = await _storage.read(key: tokenKey);
-    if (expected != null && AuthStorage.cachedSession?.identity != expected) {
-      throw const AuthenticationUnavailable();
-    }
-    if (token == null || token.isEmpty) return token;
-    if (!_expiresSoon(token)) return token;
-    return _refreshFor(expected);
+    if (expected == null) return null;
+    final session = await _readBoundSession(expected);
+    if (!_expiresSoon(session.accessToken)) return session.accessToken;
+    final fresh = await _refreshFor(expected);
+    if (AuthStorage.cachedSession?.identity != expected) throw const AuthenticationUnavailable();
+    return fresh;
   }
 
   @override
-  Future<String?> refreshAccessToken() => _refreshFor(AuthStorage.cachedSession?.identity);
+  Future<String?> refreshAccessToken() {
+    final expected = AuthStorage.cachedSession?.identity;
+    return expected == null ? Future<String?>.value(null) : _refreshFor(expected);
+  }
 
   Future<(String, String, int)?> _guardedToken(String adminId, String identity) async {
     final generation = AuthStorage.transitionGeneration;
-    final session = AuthStorage.cachedSession;
-    if (session == null || session.adminId.toString() != adminId ||
-        EnrollmentService._tokenIdentity(session.accessToken, adminId) != identity) return null;
-    final token = await _storage.read(key: tokenKey);
-    final storedAdminId = await _storage.read(key: adminIdKey);
+    final initial = AuthStorage.cachedSession;
+    if (initial == null || initial.adminId.toString() != adminId ||
+        EnrollmentService._tokenIdentity(initial.accessToken, adminId) != identity) return null;
+    final session = await _readBoundSession(initial.identity);
+    final token = session.accessToken;
     if (!AuthStorage.isTransitionCurrent(generation) ||
-        AuthStorage.cachedSession?.identity != session.identity || storedAdminId != adminId ||
-        token == null || token.isEmpty || EnrollmentService._tokenIdentity(token, adminId) != identity) return null;
-    return (token, session.identity, generation);
+        AuthStorage.cachedSession?.identity != initial.identity || session.adminId.toString() != adminId ||
+        token.isEmpty || EnrollmentService._tokenIdentity(token, adminId) != identity) return null;
+    return (token, initial.identity, generation);
   }
 
   Future<String?> _guardedAccess(String adminId, String identity, {required bool forceRefresh}) async {
@@ -138,8 +145,6 @@ class SecureStorageEnrollmentAuth implements EnrollmentAuth {
     if (guarded == null) return null;
     final (token, expected, generation) = guarded;
     if (!forceRefresh && !_expiresSoon(token)) return token;
-    // _refreshFor receives the captured identity, never the session installed
-    // while storage/profile I/O was pending.
     final fresh = await _refreshFor(expected);
     if (!AuthStorage.isTransitionCurrent(generation) || AuthStorage.cachedSession?.identity != expected ||
         fresh == null || EnrollmentService._tokenIdentity(fresh, adminId) != identity) return null;
@@ -154,7 +159,7 @@ class SecureStorageEnrollmentAuth implements EnrollmentAuth {
   Future<String?> refreshTokenForSession(String adminId, String identity) =>
       _guardedAccess(adminId, identity, forceRefresh: true);
 
-  Future<String?> _refreshFor(String? expected) {
+  Future<String?> _refreshFor(String expected) {
     final pending = _refreshing[expected];
     if (pending != null) return pending;
     late final Future<String?> next;
@@ -165,12 +170,12 @@ class SecureStorageEnrollmentAuth implements EnrollmentAuth {
     return next;
   }
 
-  Future<String?> _refresh(String? expected) async {
+  Future<String?> _refresh(String expected) async {
     try {
-      final authStorage = AuthStorage(storage: _storage);
-      final session = await authStorage.readSession();
-      if (session == null) return null;
-      if (expected != null && (session.identity != expected || AuthStorage.cachedSession?.identity != expected)) {
+      final generation = AuthStorage.transitionGeneration;
+      final session = await _readBoundSession(expected);
+      final requestId = await _authStorage.getOrCreateRefreshIdempotencyKey(session.refreshToken);
+      if (!AuthStorage.isTransitionCurrent(generation) || AuthStorage.cachedSession?.identity != expected) {
         throw const AuthenticationUnavailable();
       }
 
@@ -184,22 +189,33 @@ class SecureStorageEnrollmentAuth implements EnrollmentAuth {
         ),
       );
       dio.interceptors.add(ServerConnection.interceptor());
-      final res = await dio.get<Map<String, dynamic>>(
+      final res = await dio.post<Map<String, dynamic>>(
         _refreshPath,
-        options: Options(headers: {'Authorization': 'Bearer ${session.refreshToken}'}),
+        options: Options(headers: {
+          'Authorization': 'Bearer ${session.refreshToken}',
+          'Idempotency-Key': requestId,
+        }),
       );
+      if (!AuthStorage.isTransitionCurrent(generation) || AuthStorage.cachedSession?.identity != expected) {
+        throw const AuthenticationUnavailable();
+      }
       final data = res.data?['data'];
       final access = data is Map ? data['accessToken'] : null;
       final refresh = data is Map ? data['refreshToken'] : null;
+      final responseAdminId = data is Map ? _parseAdminId(data['adminId']) : null;
       if (res.statusCode == 401) return null;
-      if (res.statusCode != 200 || access is! String || refresh is! String || access.isEmpty || refresh.isEmpty) {
+      if (res.statusCode != 200 || responseAdminId != session.adminId ||
+          access is! String || refresh is! String || access.isEmpty || refresh.isEmpty) {
         throw const AuthenticationUnavailable();
       }
-      // Giữ nguyên adminId và tên hiển thị đã lưu, chỉ thay cặp token.
-      final saved = await authStorage.saveSessionIfCurrent(
-        session.refreshToken, session.withTokens(accessToken: access, refreshToken: refresh),
-      );
-      return saved ? access : null;
+      final rotated = session.withTokens(accessToken: access, refreshToken: refresh);
+      if (!rotated.hasCorrelatedTokenPair || rotated.identity != expected) {
+        throw const AuthenticationUnavailable();
+      }
+      final saved = await _authStorage.saveSessionIfCurrent(session.refreshToken, rotated);
+      if (!saved || !AuthStorage.isTransitionCurrent(generation) ||
+          AuthStorage.cachedSession?.identity != expected) return null;
+      return access;
     } on AuthenticationUnavailable {
       rethrow;
     } on DioException catch (error) {
@@ -209,28 +225,42 @@ class SecureStorageEnrollmentAuth implements EnrollmentAuth {
     }
   }
 
-  /// Đọc `exp` trong JWT (không kiểm chữ ký, chỉ để biết còn hạn bao lâu). Đọc không được thì coi như còn hạn.
+  static int? _parseAdminId(Object? value) {
+    if (value is int) return value > 0 ? value : null;
+    if (value is num && value.isFinite && value.toInt() == value && value > 0) return value.toInt();
+    if (value is String) {
+      final parsed = int.tryParse(value);
+      return parsed != null && parsed > 0 && parsed.toString() == value ? parsed : null;
+    }
+    return null;
+  }
+
+  /// exp is an untrusted scheduling hint, never proof of token validity.
+  /// If it cannot be parsed, refresh/reauthenticate instead of treating it as fresh.
   static bool _expiresSoon(String jwt) {
     try {
       final parts = jwt.split('.');
-      if (parts.length != 3) return false;
+      if (parts.length != 3 || parts[1].isEmpty) return true;
       final payload = utf8.decode(base64Url.decode(base64Url.normalize(parts[1])));
-      final exp = (jsonDecode(payload) as Map<String, dynamic>)['exp'];
-      if (exp is! num) return false;
+      final claims = jsonDecode(payload);
+      if (claims is! Map) return true;
+      final exp = claims['exp'];
+      if (exp is! num || !exp.isFinite || exp <= 0) return true;
       final expiresAt = DateTime.fromMillisecondsSinceEpoch(exp.toInt() * 1000);
       return DateTime.now().isAfter(expiresAt.subtract(_refreshMargin));
     } catch (_) {
-      return false;
+      return true;
     }
   }
 
   @override
   Future<AdminProfile?> profile() async {
-    final id = await _storage.read(key: adminIdKey);
-    if (id == null || id.isEmpty) return null;
-    final name = await _storage.read(key: adminNameKey);
+    final expected = AuthStorage.cachedSession?.identity;
+    if (expected == null) return null;
+    final session = await _readBoundSession(expected);
+    final name = session.adminName;
     return AdminProfile(
-      adminId: id,
+      adminId: session.adminId.toString(),
       name: (name == null || name.isEmpty) ? 'Admin' : name,
     );
   }
@@ -385,16 +415,9 @@ class EnrollmentService {
   // JWT decoding here is only a local mismatch guard, never authentication. The
   // server must still verify the signature, token type, current session and account.
   static String? _sessionFromToken(String token, String adminId) {
-    try {
-      final parts = token.split('.');
-      if (parts.length != 3) return null;
-      final claims = jsonDecode(utf8.decode(base64Url.decode(base64Url.normalize(parts[1]))));
-      if (claims is! Map || claims['sub']?.toString() != adminId ||
-          claims['client'] != 'MOBILE' || claims['token_type'] != 'ACCESS') return null;
-      final session = claims['session_id'];
-      if (session is! String || !RegExp(r'^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$').hasMatch(session)) return null;
-      return session;
-    } catch (_) { return null; }
+    final parsedAdminId = int.tryParse(adminId);
+    if (parsedAdminId == null || parsedAdminId <= 0 || parsedAdminId.toString() != adminId) return null;
+    return AuthSession.sessionIdForToken(token, adminId: parsedAdminId, tokenType: 'ACCESS');
   }
 
   // Opaque/legacy tokens must match exactly; they cannot safely follow rotation.
@@ -657,6 +680,7 @@ class EnrollmentService {
   // ---- Tắt 2FA ----
 
   /// Tắt 2FA trên server bằng mã TOTP hiện tại sinh từ [secret] đang lưu trong app.
+  /// Sau transaction thành công, backend phát invalidation qua WebSocket cho QBank; Flutter vẫn chỉ tin HTTP response.
   /// Ném [EnrollmentException] nếu thất bại (khi đó KHÔNG được xóa khóa cục bộ).
   /// Mỗi lần gọi = đúng MỘT request (không tự thử lại, vì server đếm từng lần sai).
   Future<DisableOutcome> disable({

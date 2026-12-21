@@ -62,6 +62,7 @@ defineExpose({ canSave, save })
 
 <template>
   <section class="course-import" data-enter="none">
+    <p class="mut">{{ $t('moodle.scopeNotice') }}</p>
     <p>{{ $t('courseImport.destination', { course: course ? `${course.id} – ${course.name}` : '' }) }}</p>
     <p class="mut">{{ $t('courseImport.scopeHint') }}</p>
     <div class="topic-field">

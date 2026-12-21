@@ -10,8 +10,8 @@ import java.util.Collection;
 import java.util.List;
 
 /**
- * Chỉ đọc bảng ntt_admins theo hai cột cần cho chat (adminId, adminName). Không dùng AdminRepository có sẵn vì
- * Admin.course là @ManyToOne EAGER, nạp cả entity sẽ kéo thêm bảng Course cho mỗi dòng. Không đụng gì tới nghiệp vụ TOTP.
+ * Read only the two fields needed by chat. Avoids loading Admin.course eagerly and keeps
+ * directory, membership creation, and message rendering limited to activated accounts.
  */
 public interface ChatAdminRepository extends Repository<Admin, Long> {
 
@@ -21,27 +21,25 @@ public interface ChatAdminRepository extends Repository<Admin, Long> {
         String getAdminName();
     }
 
-    @Query("select a.adminId as adminId, a.adminName as adminName from Admin a where a.adminId in :ids")
+    @Query("select a.adminId as adminId, a.adminName as adminName from Admin a "
+            + "where a.adminId in :ids and a.accountStatus = com.example.be_web_qbank.enums.AccountStatus.ACTIVE")
     List<AdminLite> findLiteByIds(@Param("ids") Collection<Long> ids);
 
-    @Query("select count(a) from Admin a where a.adminId in :ids")
+    @Query("select count(a) from Admin a where a.adminId in :ids "
+            + "and a.accountStatus = com.example.be_web_qbank.enums.AccountStatus.ACTIVE")
     long countByIds(@Param("ids") Collection<Long> ids);
 
-    @Query("select count(a) from Admin a where a.adminId = :id")
+    @Query("select count(a) from Admin a where a.adminId = :id "
+            + "and a.accountStatus = com.example.be_web_qbank.enums.AccountStatus.ACTIVE")
     long countById(@Param("id") Long id);
 
     /**
-     * Tìm theo tên (chứa) hoặc theo mã (bắt đầu bằng), không gồm chính mình và các tài khoản bị khóa (LOCKED) hoặc vô hiệu
-     * hóa (DISABLED). Cố ý KHÔNG yêu cầu ACTIVE: hệ thống hiện có không nơi nào đặt trạng thái ACTIVE, mọi admin mới đều giữ
-     * mặc định PENDING (hoặc null với dòng cũ), nên bắt buộc ACTIVE sẽ làm danh sách luôn rỗng.
-     * "namePattern" đã được service đổi sang chữ thường (so khớp với lower(adminName)); "%" nghĩa là lấy tất cả.
-     * "pattern" do service dựng sẵn, đã escape bằng ký tự '!' (không dùng '\' vì MariaDB coi '\' trong chuỗi là escape).
+     * Search by contained name or ID prefix, excluding self. Patterns are lower-cased and
+     * escaped by the service with '!' (MariaDB treats backslash as a string escape).
      */
     @Query("select a.adminId as adminId, a.adminName as adminName from Admin a "
             + "where a.adminId <> :me "
-            + "and (a.accountStatus is null or a.accountStatus not in ("
-            + "com.example.be_web_qbank.enums.AccountStatus.LOCKED, "
-            + "com.example.be_web_qbank.enums.AccountStatus.DISABLED)) "
+            + "and a.accountStatus = com.example.be_web_qbank.enums.AccountStatus.ACTIVE "
             + "and (lower(a.adminName) like :namePattern escape '!' "
             + "or cast(a.adminId as string) like :idPattern escape '!') "
             + "order by a.adminName asc, a.adminId asc")

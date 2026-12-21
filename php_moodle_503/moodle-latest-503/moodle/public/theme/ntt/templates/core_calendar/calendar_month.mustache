@@ -38,6 +38,9 @@
     <div class="ntt-calendar-island" data-title="{{#str}}calendar_quick_title, theme_ntt{{/str}}" data-hint="{{#str}}calendar_quick_hint, theme_ntt{{/str}}" data-toggle="{{#str}}calendar_quick_toggle, theme_ntt{{/str}}">
         {{#react}}{"component": "@moodle/lms/theme_ntt/CalendarQuickView"}{{/react}}
     </div>
+    <div class="ntt-calendar-fit" data-more="{{#str}}moreevents, calendar, __n__{{/str}}">
+        {{#react}}{"component": "@moodle/lms/theme_ntt/CalendarFit"}{{/react}}
+    </div>
     {{/iscalendarblock}}
     {{> core_calendar/month_detailed}}
 </div>

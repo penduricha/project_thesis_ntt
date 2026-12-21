@@ -17,15 +17,25 @@ import 'package:my_flutter_app/features/main_shell/data/model/logout_result.dart
 import 'package:my_flutter_app/features/main_shell/data/service/logout_service.dart';
 import 'package:my_flutter_app/features/main_shell/presentation/controller/logout_controller.dart';
 
-String jwt(int admin, String sid, String jti) {
+String _sessionId(String label) {
+  final bytes = label.codeUnits.map((value) => value.toRadixString(16).padLeft(2, '0')).join();
+  final suffix = bytes.padLeft(12, '0');
+  final last = suffix.substring(suffix.length - 12);
+  return '00000000-0000-4000-8000-$last';
+}
+
+String jwt(int admin, String sid, String jti, String tokenType) {
   final payload = base64Url.encode(utf8.encode(jsonEncode({
-    'sub': '$admin', 'client': 'MOBILE', 'session_id': sid, 'jti': jti,
+    'sub': '$admin', 'client': 'MOBILE', 'session_id': _sessionId(sid),
+    'token_type': tokenType, 'jti': jti, 'exp': 4102444800,
   }))).replaceAll('=', '');
   return 'header.$payload.signature';
 }
 
 AuthSession session(int admin, String sid, [String jti = 'first']) => AuthSession(
-    adminId: admin, accessToken: jwt(admin, sid, jti), refreshToken: 'refresh-$sid-$jti');
+    adminId: admin,
+    accessToken: jwt(admin, sid, 'access-$jti', 'ACCESS'),
+    refreshToken: jwt(admin, sid, 'refresh-$jti', 'REFRESH'));
 
 ChatConversation conversation(int id) => ChatConversation(
     id: id, type: ChatConversationType.group, name: 'group $id', ownerId: 1,

@@ -18,7 +18,7 @@ function setup() {
   const token = new TokenLogin('access-old', 'refresh-old')
   let resolve, reject
   const request = new Promise((a, b) => { resolve = a; reject = b })
-  const service = new AdminService({ getAPIClientWithHeadersToken: () => ({ get: () => request }) }, { removeAdminIdFromLocalStorage() {} })
+  const service = new AdminService({ getAPIClientWithHeadersToken: () => ({ post: () => request }) }, { removeAdminIdFromLocalStorage() {} })
   return { token, resolve, reject, run: () => service.getDataToRenewTokens(token) }
 }
 const success = { status: 200, data: { data: { accessToken: 'access-new', refreshToken: 'refresh-new' } } }
@@ -58,7 +58,7 @@ const success = { status: 200, data: { data: { accessToken: 'access-new', refres
   const x = setup(); const first = x.run(); x.reject(new Error('response lost'))
   await assert.rejects(first, e => e.code === 'AUTH_REFRESH_UNCERTAIN')
   const service = new AdminService({ getAPIClientWithHeadersToken: () => ({
-    get: () => Promise.reject({ response: { status: 401 } }),
+    post: () => Promise.reject({ response: { status: 401 } }),
   }) }, { removeAdminIdFromLocalStorage() {} })
   await assert.rejects(service.getDataToRenewTokens(x.token), e => e.code === 'AUTH_REFRESH_UNCERTAIN')
   assert.equal(data.get('refreshToken'), 'refresh-old')

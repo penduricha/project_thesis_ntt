@@ -1,6 +1,7 @@
 package com.example.be_web_qbank.service.redis;
 
 import com.example.be_web_qbank.config.TotpProperties;
+import com.example.be_web_qbank.enums.AccountStatus;
 import com.example.be_web_qbank.model.jpa.Admin;
 import com.example.be_web_qbank.model.jpa.TotpCredential;
 import com.example.be_web_qbank.repository.jpa.AdminRepository;
@@ -71,7 +72,7 @@ class IdempotentEnrollmentConfirmTest {
     @Test
     void createWritesReceiptForExactlyTheConfirmedCredential() {
         transaction();
-        Admin admin = new Admin();
+        Admin admin = new Admin(); admin.setAccountStatus(AccountStatus.ACTIVE);
         when(admins.findForTotpUpdate(7L)).thenReturn(admin);
         TotpCredential pending = credential();
         when(credentials.findFirstByAdmin_AdminIdAndConfirmedFalseOrderByCreatedAtDesc(7L)).thenReturn(Optional.of(pending));
@@ -86,7 +87,7 @@ class IdempotentEnrollmentConfirmTest {
     @Test
     void replayMatchesPayloadAndCurrentCredentialWithoutAnotherTotpAttempt() {
         transaction();
-        Admin admin = new Admin(); admin.setTotpEnabled(true);
+        Admin admin = new Admin(); admin.setAccountStatus(AccountStatus.ACTIVE); admin.setTotpEnabled(true);
         when(admins.findForTotpUpdate(7L)).thenReturn(admin);
         TotpCredential current = credential(); current.setConfirmed(true);
         when(credentials.findFirstByAdmin_AdminIdAndConfirmedTrueOrderByConfirmedAtDesc(7L)).thenReturn(Optional.of(current));
@@ -104,7 +105,7 @@ class IdempotentEnrollmentConfirmTest {
     @Test
     void expiredOrDifferentSessionReceiptCannotBeReplayed() {
         transaction();
-        Admin admin = new Admin(); admin.setTotpEnabled(true);
+        Admin admin = new Admin(); admin.setAccountStatus(AccountStatus.ACTIVE); admin.setTotpEnabled(true);
         when(admins.findForTotpUpdate(7L)).thenReturn(admin);
         var fp = ConfirmReceiptStore.fingerprint(SECRET, 7L, 42L, SESSION, REQUEST, "123456");
         when(receipts.find(eq(7L), any())).thenReturn(
@@ -130,7 +131,7 @@ class IdempotentEnrollmentConfirmTest {
     @Test
     void receiptInsertFailureDoesNotPublishSuccess() {
         transaction();
-        Admin admin = new Admin();
+        Admin admin = new Admin(); admin.setAccountStatus(AccountStatus.ACTIVE);
         when(admins.findForTotpUpdate(7L)).thenReturn(admin);
         TotpCredential pending = credential();
         when(credentials.findFirstByAdmin_AdminIdAndConfirmedFalseOrderByCreatedAtDesc(7L)).thenReturn(Optional.of(pending));

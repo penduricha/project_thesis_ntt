@@ -867,10 +867,11 @@ export function removeUser(id) {
      POST /2fa/enrollment            -> khóa Base32, Redis TTL 5 phút
      POST /2fa/enrollment/activate   -> ghi ntt_totp_credentials (pending), chờ Flutter xác nhận
      GET  /2fa/status                -> { totpEnabled, pending, expiresInSeconds, periodSeconds }
-     DELETE /2fa/enrollment/pending  -> hủy chờ
-     GET  /2fa/events (SSE)          -> server báo ngay khi mobile xác nhận
-   Poll 3s chỉ là lưới an toàn cho trường hợp SSE bị proxy chặn. */
-let tt, stopSse = null, tfaStatusGeneration = 0, tfaOwner = null
+     DELETE /2fa/enrollment/pending -> hủy chờ
+     POST /2fa/events/ws-ticket + WebSocket -> backend báo đổi trạng thái sau khi Flutter xác nhận/gỡ 2FA
+   Giữ socket khi đã ENABLED: nếu dừng nghe ở trạng thái này, web sẽ bỏ lỡ sự kiện Flutter gỡ 2FA.
+   Poll 3s chỉ là lưới an toàn cho trạng thái PENDING khi realtime socket chưa nối được. */
+let tt, stopStatusSocket = null, tfaStatusGeneration = 0, tfaOwner = null
 const enrollmentRepo = new EnrollmentRepository()
 const currentTokens = () => TRANSACTIONAL_AUTH ? currentIdentity() : new TokenLogin()
 const tfaStamp = () => ({ generation: sessionStamp(), identity: TRANSACTIONAL_AUTH ? currentIdentity() : sessionIdentity(localStorage.getItem('accessToken')) })
@@ -883,10 +884,17 @@ const tfaCurrent = async stamp => {
   } catch { return false }
 }
 const focusTfa = () => nextTick(() => setTimeout(() => { const h = document.getElementById('tfa-t'); if (h) { h.tabIndex = -1; h.focus({ preventScroll: true }) } }, 60))
-function stopTfaWatch() { clearInterval(tt); tt = null; if (stopSse) { stopSse(); stopSse = null } }
+function stopTfaWatch() {
+  clearInterval(tt)
+  tt = null
+  if (stopStatusSocket) {
+    stopStatusSocket()
+    stopStatusSocket = null
+  }
+}
 function updateTfaRecovery() { S.tfaRecoveryGeneration = readEnrollments(auth.adminId)[0] ?? null }
 
-/** Đọc trạng thái 2FA hiện tại (mở trang Cài đặt, hoặc khi SSE báo đổi). */
+/** Đọc trạng thái 2FA hiện tại (mở trang Cài đặt, hoặc khi WebSocket báo đổi). */
 export async function loadTfaStatus() {
   if (!useRealApi()) return
   const stamp = tfaStamp(), sequence = ++tfaStatusGeneration
@@ -895,22 +903,38 @@ export async function loadTfaStatus() {
   if (!await tfaCurrent(stamp) || sequence !== tfaStatusGeneration || !res.success) return
   S.tfa = { st: res.status, until: res.status === 'PENDING' ? Date.now() + (res.pendingExpiresInSeconds || 0) * 1000 : 0, credentialId: res.credentialId ?? null }
   S.now = Date.now()
-  if (res.status === 'PENDING') watchTfaReal()
-  else stopTfaWatch()
+  watchTfaReal()
 }
 
 function watchTfaReal() {
-  clearInterval(tt)
-  tt = setInterval(async () => {
-    S.now = Date.now()
-    if (S.tfa.st !== 'PENDING') return stopTfaWatch()
-    if (S.tfa.until - S.now <= 0) { await loadTfaStatus(); return }
-    await loadTfaStatus()
-  }, 3000)
-  if (!stopSse) {
+  if (!useRealApi()) return stopTfaWatch()
+
+  // Poll only while enrollment is pending; always retain the authenticated push
+  // socket for ENABLED/NOT_ENABLED too so Flutter's disable event can update the
+  // settings badge without a manual page reload.
+  if (S.tfa.st === 'PENDING') {
+    if (!tt) {
+      tt = setInterval(async () => {
+        S.now = Date.now()
+        if (S.tfa.st !== 'PENDING') {
+          clearInterval(tt)
+          tt = null
+          return
+        }
+        await loadTfaStatus()
+      }, 3000)
+    }
+  } else {
+    clearInterval(tt)
+    tt = null
+  }
+
+  if (!stopStatusSocket) {
     const stamp = tfaStamp()
-    stopSse = enrollmentRepo.watchTwoFaStatus(currentTokens(), {
-      onChange: async () => { if (await tfaCurrent(stamp)) loadTfaStatus() },
+    stopStatusSocket = enrollmentRepo.watchTwoFaStatus(currentTokens(), {
+      onChange: async () => {
+        if (await tfaCurrent(stamp)) void loadTfaStatus()
+      },
     })
   }
 }

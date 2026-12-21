@@ -14,10 +14,13 @@ const _session = 'a9c62262-bdd5-43a9-8a3b-f89bc0c3a870';
 const _otherSession = 'a9c62262-bdd5-43a9-8a3b-f89bc0c3a871';
 const _secret = 'GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ'; // public test vector
 
-String _token(String session) {
+String _token(String session, {String tokenType = 'ACCESS', String jti = 'fixture'}) {
   String enc(Object object) => base64Url.encode(utf8.encode(jsonEncode(object))).replaceAll('=', '');
-  // Test fixture only; server authentication is not exercised by this adapter.
-  return '${enc({'alg': 'test'})}.${enc({'sub': '1', 'client': 'MOBILE', 'token_type': 'ACCESS', 'session_id': session})}.signature';
+  // Test fixture only; the real server still verifies signature and revocation.
+  return '${enc({'alg': 'test'})}.${enc({
+    'sub': '1', 'client': 'MOBILE', 'token_type': tokenType,
+    'session_id': session, 'jti': jti, 'exp': 4102444800,
+  })}.signature';
 }
 
 class _Auth extends EnrollmentAuth {
@@ -125,12 +128,16 @@ void main() {
 
   test('secure storage refuses session A refresh when same admin has session B', () async {
     FlutterSecureStorage.setMockInitialValues({});
-    await AuthStorage().saveSession(AuthSession(adminId: 1, accessToken: _token(_otherSession),
-        refreshToken: 'refresh-B'));
+    final stored = AuthSession(adminId: 1,
+        accessToken: _token(_otherSession, jti: 'access-B'),
+        refreshToken: _token(_otherSession, tokenType: 'REFRESH', jti: 'refresh-B'));
+    await AuthStorage().saveSession(stored);
     const auth = SecureStorageEnrollmentAuth();
     expect(await auth.accessTokenForSession('1', _session), isNull);
     expect(await auth.refreshTokenForSession('1', _session), isNull);
-    expect(await const FlutterSecureStorage().read(key: AuthStorage.refreshTokenKey), 'refresh-B');
+    final record = jsonDecode((await const FlutterSecureStorage()
+        .read(key: AuthStorage.sessionRecordKey))!) as Map<String, dynamic>;
+    expect(record['refreshToken'], stored.refreshToken);
   });
 
   test('concurrent prepare keeps one attempt and refuses a different session', () async {
