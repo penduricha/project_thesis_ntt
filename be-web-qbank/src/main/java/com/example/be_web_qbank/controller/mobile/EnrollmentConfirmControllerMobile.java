@@ -103,7 +103,9 @@ public class EnrollmentConfirmControllerMobile {
             }
             Map<String, Object> data = new HashMap<>();
             data.put("totpEnabled", true);
-            if (credentialId != null) data.put("credentialId", credentialId);
+            if (credentialId != null) {
+                data.put("credentialId", credentialId);
+            }
             return ResponseEntity.ok().cacheControl(org.springframework.http.CacheControl.noStore())
                     .body(body(true, "2FA activated.", data));
         } catch (NoPendingEnrollmentException e) {
