@@ -10,8 +10,9 @@ import org.springframework.stereotype.Repository;
 //'org.springframework.boot:spring-boot-starter-data-redis'
 public interface AdminAccessTokenRepository extends CrudRepository<AdminAccessToken, Long> {
 
-    AdminAccessToken findAdminAccessTokenByJwtToken(String jwtToken);
+    AdminAccessToken findAdminAccessTokenByTokenHash(String tokenHash);
 
-    //Long deleteByJwtToken(String jwtToken);
+    /** Legacy lookup used only to migrate a valid pre-hardening token into tokenHash. */
+    AdminAccessToken findAdminAccessTokenByJwtToken(String legacyJwtToken);
 
 }

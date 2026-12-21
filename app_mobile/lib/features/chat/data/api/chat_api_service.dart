@@ -1,5 +1,3 @@
-import 'dart:convert';
-
 import 'package:dio/dio.dart';
 import '../../../../core/storage/auth_storage.dart';
 
@@ -223,17 +221,12 @@ class ChatApiService {
     }
   }
 
-  // JWT claims are used only to correlate rotations of a client session, never as
-  // authorization; the server verifies the token. Legacy tokens compare exactly.
+  // JWT claims are only a local correlation guard; the server verifies the token.
+  // All app-persisted sessions are strict JWT pairs; malformed tokens fail closed.
   String _sessionIdentity(String token) {
-    try {
-      final parts = token.split('.');
-      final payload = jsonDecode(utf8.decode(base64Url.decode(base64Url.normalize(parts[1]))));
-      if (payload is Map && payload['sub'] != null && payload['client'] == 'MOBILE' && payload['session_id'] is String && (payload['session_id'] as String).isNotEmpty) {
-        return jsonEncode([payload['sub'].toString(), payload['client'], payload['session_id']]);
-      }
-    } catch (_) { /* fail closed for opaque/legacy tokens */ }
-    return 'token:$token';
+    final session = AuthStorage.cachedSession;
+    if (session == null) return 'token:$token';
+    return AuthSession.tokenIdentity(token, adminId: session.adminId, tokenType: 'ACCESS') ?? 'token:$token';
   }
 
   ChatApiException _sessionChanged() => const ChatApiException(

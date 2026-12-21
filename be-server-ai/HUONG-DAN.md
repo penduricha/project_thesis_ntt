@@ -17,7 +17,7 @@
 
 1. Tạo DB user riêng `ntt_s2` hoặc tên khác, secret ngẫu nhiên riêng, và chỉ áp grant worker cần thiết. Không dùng `root`.
 2. Chạy Redis riêng cho AI (hoặc user ACL đã thử đủ lệnh/key/channel). Không chỉ dựa vào DB index để tách quyền.
-3. Sao chép `.env.example` thành `.env`; điền DB username/password, Redis username/password, `AI_INTERNAL_TOKEN` (>= 16 ký tự) và URL node nếu cần. Startup guard bắt buộc các credential DB/Redis và internal token ở mọi profile; không commit `.env`.
+3. Sao chép `.env.example` thành `.env`; điền DB username/password, Redis username/password, `AI_INTERNAL_TOKEN` (ít nhất 32 byte ngẫu nhiên; tạo bằng `openssl rand -hex 32`) và URL node nếu cần. Dùng cùng token tại backend, nhưng không gửi cho trình duyệt. Startup guard bắt buộc credential DB/Redis và internal token ở mọi profile; không commit `.env`.
 4. Đảm bảo đã áp đủ SQL migrations trong `be-web-qbank/sql/` trước khi khởi động.
 5. Chạy bằng JDK 17+ và kiểm thử:
    ```bash

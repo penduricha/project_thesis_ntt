@@ -46,9 +46,18 @@ const focusView = () => { const v = document.getElementById('view'); if (v) { v.
 const showSel = computed(() => onBank.value && S.sel.size > 0)
 /* v10: thanh chọn không che hàng cuối – body.has-sel + biến --sideBar-h */
 function fitSel() {
-  const sb = sideBar.value; if (!sb) return
-  document.body.classList.toggle('has-sel', !sb.hidden)
-  if (!sb.hidden) document.documentElement.style.setProperty('--sideBar-h', sb.offsetHeight + 'px')
+  const sb = sideBar.value
+  if (!sb) {
+    // The bare login/404 routes unmount the shell (and this ref) while S.sel may be reset.
+    // Do not leave the body-level layout class/padding behind for the next authenticated route.
+    document.body.classList.remove('has-sel')
+    document.documentElement.style.removeProperty('--sideBar-h')
+    return
+  }
+  const visible = !sb.hidden
+  document.body.classList.toggle('has-sel', visible)
+  if (visible) document.documentElement.style.setProperty('--sideBar-h', sb.offsetHeight + 'px')
+  else document.documentElement.style.removeProperty('--sideBar-h')
 }
 watch(showSel, () => nextTick(fitSel))
 watch(amOpen, v => { if (v) nextTick(() => document.querySelector('#am .acct__item')?.focus()) })
@@ -130,9 +139,18 @@ const onKey = e => {
    Socket heartbeat đi qua API_BASE và giữ kết nối tới backend cả ở trang login;
    banner chỉ đổi trạng thái khi nhận ready/pong hoặc socket bị đứt, không dựa vào HTTP polling. */
 let stopHealth = null, resizeObserver = null
+watch(sideBar, sb => {
+  // The shell is absent on login/unauthenticated 404 routes, so observe the bar when it is mounted later too.
+  resizeObserver?.disconnect()
+  resizeObserver = null
+  if (window.ResizeObserver && sb) {
+    resizeObserver = new ResizeObserver(fitSel)
+    resizeObserver.observe(sb)
+  }
+  nextTick(fitSel)
+}, { flush: 'post' })
 onMounted(() => {
   document.addEventListener('click', onDoc); document.addEventListener('keydown', onKey); mq.addEventListener('change', onMq)
-  if (window.ResizeObserver && sideBar.value) { resizeObserver = new ResizeObserver(fitSel); resizeObserver.observe(sideBar.value) }
   stopHealth = startHealthCheck()
 })
 
@@ -151,6 +169,8 @@ onBeforeUnmount(() => {
   document.removeEventListener('click', onDoc); document.removeEventListener('keydown', onKey); mq.removeEventListener('change', onMq)
   stopHealth?.()
   resizeObserver?.disconnect()
+  document.body.classList.remove('has-sel')
+  document.documentElement.style.removeProperty('--sideBar-h')
 })
 
 /* Nút "Thử lại": kiểm tra lại ngay thay vì đợi nhịp 30 giây, rồi nạp lại dữ liệu
@@ -170,7 +190,7 @@ async function retryConnection() {
   <!-- Keep the backend outage notice visible on login/404 pages too; Spring may stop
        before the authenticated QBank shell has mounted. -->
   <Transition name="net-banner">
-    <div v-if="isOffline || net.showRecoveryNotice" class="net-banner"
+    <div v-if="isOffline || net.showRecoveryNotice" class="net-banner" :inert="S.dlg.kind ? '' : undefined"
       :class="{ 'net-banner--success': !isOffline }" :role="isOffline ? 'alert' : 'status'">
       <span class="net-banner__dot" aria-hidden="true"></span>
       <b>{{ isOffline ? $t('net.offline') : $t('net.backOnline') }}</b>
@@ -182,7 +202,7 @@ async function retryConnection() {
   </Transition>
   <RouterView v-if="isBarePage" />
   <template v-else>
-  <a href="#view" class="skip" @click.prevent="focusView">{{ $t('common.skipNav') }}</a>
+  <a href="#view" class="skip" :inert="S.dlg.kind ? '' : undefined" @click.prevent="focusView">{{ $t('common.skipNav') }}</a>
   <div v-if="auth.isDemo" class="demo-banner" role="status">{{ $t('brand.demoBanner') }}</div>
   <div id="app" class="shell" :data-nav="nav" :inert="S.dlg.kind ? '' : undefined">
     <header class="topbar">
@@ -265,7 +285,7 @@ async function retryConnection() {
 
   <ModalHost />
 
-  <div id="toast" role="status" aria-live="polite" :class="S.toast.on ? ['on', S.toast.tone] : ''" @click="S.toast.on = false" @mouseenter="toastHold" @focusin="toastHold" @mouseleave="toastRelease" @focusout="toastRelease">
+  <div id="toast" role="status" aria-live="polite" :inert="S.dlg.kind ? '' : undefined" :class="S.toast.on ? ['on', S.toast.tone] : ''" @click="S.toast.on = false" @mouseenter="toastHold" @focusin="toastHold" @mouseleave="toastRelease" @focusout="toastRelease">
     <span>{{ S.toast.msg }}</span>
     <button v-if="S.toast.label && S.toast.cb" type="button" title="Ctrl+Z" aria-keyshortcuts="Control+Z" @click.stop="undo">{{ S.toast.label }}</button>
   </div>

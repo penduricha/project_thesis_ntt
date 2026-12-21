@@ -15,7 +15,10 @@ import org.junit.jupiter.api.Test;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.data.redis.core.ValueOperations;
 
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
 import java.time.Duration;
+import java.util.HexFormat;
 import java.util.HashMap;
 import java.util.Map;
 
@@ -31,12 +34,22 @@ class AdminTokenServiceImplTest {
         StringRedisTemplate redis = mock(StringRedisTemplate.class);
         @SuppressWarnings("unchecked") ValueOperations<String, String> values = mock(ValueOperations.class);
         when(redis.opsForValue()).thenReturn(values);
+        AuthSessionStore.Identity identity = new AuthSessionStore.Identity(
+                7L, AuthSessionStore.Client.WEB, "00000000-0000-0000-0000-000000000007");
         when(provider.parseRefreshTokenAdminId("token")).thenReturn(7L);
+        when(provider.parseIdentity("token", "REFRESH")).thenReturn(identity);
+        AuthSessionStore sessions = mock(AuthSessionStore.class);
+        when(sessions.isActive(identity)).thenReturn(true);
+        AdminRepository admins = mock(AdminRepository.class);
+        Admin admin = new Admin();
+        admin.setAccountStatus(AccountStatus.ACTIVE);
+        when(admins.findAdminByAdminId(7L)).thenReturn(admin);
         AdminRefreshToken stored = new AdminRefreshToken();
-        when(refresh.findAdminRefreshTokenByJwtToken("token")).thenReturn(stored);
+        stored.setAdminId(7L);
+        when(refresh.findAdminRefreshTokenByTokenHash(tokenHash("token"))).thenReturn(stored);
         when(values.setIfAbsent(anyString(), eq("1"), eq(Duration.ofDays(31)))).thenReturn(true, false);
         AdminTokenServiceImpl service = new AdminTokenServiceImpl(mock(AdminAccessTokenRepository.class),
-                refresh, mock(AdminRepository.class), provider, redis, mock(AuthSessionStore.class));
+                refresh, admins, provider, redis, sessions);
         assertTrue(service.removeAdminRefreshTokenByJwtToken("token"));
         assertFalse(service.removeAdminRefreshTokenByJwtToken("token"));
         verify(refresh, times(1)).delete(stored);
@@ -48,7 +61,9 @@ class AdminTokenServiceImplTest {
         AdminRepository admins = mock(AdminRepository.class);
         AdminJwtTokenProvider provider = mock(AdminJwtTokenProvider.class);
         StringRedisTemplate redis = mock(StringRedisTemplate.class);
-        when(refresh.findAdminRefreshTokenByJwtToken("token")).thenReturn(new AdminRefreshToken());
+        AdminRefreshToken stored = new AdminRefreshToken();
+        stored.setAdminId(7L);
+        when(refresh.findAdminRefreshTokenByTokenHash(tokenHash("token"))).thenReturn(stored);
         AuthSessionStore.Identity identity = new AuthSessionStore.Identity(7L, AuthSessionStore.Client.WEB, "00000000-0000-0000-0000-000000000007");
         when(provider.parseIdentity("token", "REFRESH")).thenReturn(identity);
         AuthSessionStore sessions = mock(AuthSessionStore.class);
@@ -66,7 +81,7 @@ class AdminTokenServiceImplTest {
         AdminAccessTokenRepository accessTokens = mock(AdminAccessTokenRepository.class);
         AdminAccessToken stored = new AdminAccessToken();
         stored.setAdminId(7L);
-        when(accessTokens.findAdminAccessTokenByJwtToken("access")).thenReturn(stored);
+        when(accessTokens.findAdminAccessTokenByTokenHash(tokenHash("access"))).thenReturn(stored);
 
         AdminRepository admins = mock(AdminRepository.class);
         Admin admin = new Admin();
@@ -128,19 +143,22 @@ class AdminTokenServiceImplTest {
 
         AdminRefreshTokenRepository refresh = mock(AdminRefreshTokenRepository.class);
         AdminRefreshToken oldStored = new AdminRefreshToken();
+        oldStored.setAdminId(7L);
         AdminRefreshToken newStored = new AdminRefreshToken();
-        when(refresh.findAdminRefreshTokenByJwtToken(oldRefresh)).thenReturn(oldStored);
-        when(refresh.findAdminRefreshTokenByJwtToken(refreshToken)).thenReturn(newStored);
+        newStored.setAdminId(7L);
+        when(refresh.findAdminRefreshTokenByTokenHash(tokenHash(oldRefresh))).thenReturn(oldStored);
+        when(refresh.findAdminRefreshTokenByTokenHash(tokenHash(refreshToken))).thenReturn(newStored);
         AdminAccessTokenRepository accessTokens = mock(AdminAccessTokenRepository.class);
 
         AdminRepository admins = mock(AdminRepository.class);
         Admin admin = new Admin();
         admin.setAccountStatus(AccountStatus.ACTIVE);
         when(admins.findAdminByAdminId(7L)).thenReturn(admin);
-        AdminJwtTokenProvider provider = mock(AdminJwtTokenProvider.class);
-        when(provider.parseRefreshTokenAdminId(oldRefresh)).thenReturn(7L);
-        when(provider.parseIdentity(oldRefresh, "REFRESH")).thenReturn(identity);
-        when(provider.parseIdentity(refreshToken, "REFRESH")).thenReturn(identity);
+        AdminJwtTokenProvider provider = spy(new AdminJwtTokenProvider(
+                "test-refresh-replay-encryption-secret-at-least-32-bytes"));
+        doReturn(7L).when(provider).parseRefreshTokenAdminId(oldRefresh);
+        doReturn(identity).when(provider).parseIdentity(oldRefresh, "REFRESH");
+        doReturn(identity).when(provider).parseIdentity(refreshToken, "REFRESH");
         AuthSessionStore sessions = mock(AuthSessionStore.class);
         when(sessions.isActive(identity)).thenReturn(true);
 
@@ -163,6 +181,9 @@ class AdminTokenServiceImplTest {
         AdminTokenServiceImpl service = new AdminTokenServiceImpl(accessTokens, refresh, admins, provider, redis, sessions);
         assertTrue(service.removeAdminRefreshTokenByJwtToken(oldRefresh, requestId));
         service.storeRefreshReplay(oldRefresh, requestId, identity, access, refreshToken);
+        assertTrue(redisValues.values().stream().anyMatch(value -> value.startsWith("v1.")
+                && !value.contains(access) && !value.contains(refreshToken)),
+                "Redis replay value must not contain raw bearer tokens");
 
         assertEquals(new AdminTokenServiceImpl.RefreshReplay(7L, access, refreshToken),
                 service.findRefreshReplay(oldRefresh, requestId, AuthSessionStore.Client.MOBILE));
@@ -173,5 +194,125 @@ class AdminTokenServiceImplTest {
         when(provider.parseRefreshTokenAdminId(refreshToken)).thenReturn(7L);
         assertTrue(service.removeAdminRefreshTokenByJwtToken(refreshToken, "c".repeat(64)));
         assertNull(service.findRefreshReplay(oldRefresh, requestId, AuthSessionStore.Client.MOBILE));
+    }
+
+    @Test
+    void newRedisTokenRecordsStoreOnlySha256Digests() {
+        AdminAccessTokenRepository access = mock(AdminAccessTokenRepository.class);
+        AdminRefreshTokenRepository refresh = mock(AdminRefreshTokenRepository.class);
+        AdminTokenServiceImpl service = new AdminTokenServiceImpl(access, refresh,
+                mock(AdminRepository.class), mock(AdminJwtTokenProvider.class),
+                mock(StringRedisTemplate.class), mock(AuthSessionStore.class));
+
+        String accessJwt = "raw-access-jwt-for-test";
+        AdminAccessToken accessRecord = new AdminAccessToken();
+        accessRecord.setAdminId(7L);
+        accessRecord.setJwtToken(accessJwt);
+        assertTrue(service.addAdminAccessToken(accessRecord));
+        assertNull(accessRecord.getJwtToken());
+        assertEquals(tokenHash(accessJwt), accessRecord.getTokenHash());
+        verify(access).save(accessRecord);
+
+        String refreshJwt = "raw-refresh-jwt-for-test";
+        AdminRefreshToken refreshRecord = new AdminRefreshToken();
+        refreshRecord.setAdminId(7L);
+        refreshRecord.setJwtToken(refreshJwt);
+        assertTrue(service.addAdminRefreshToken(refreshRecord));
+        assertNull(refreshRecord.getJwtToken());
+        assertEquals(tokenHash(refreshJwt), refreshRecord.getTokenHash());
+        verify(refresh).save(refreshRecord);
+    }
+
+    @Test
+    void validLegacyAccessTokenIsMigratedFromRawJwtToDigestOnUse() {
+        String rawJwt = "legacy-access-token";
+        AuthSessionStore.Identity identity = new AuthSessionStore.Identity(
+                7L, AuthSessionStore.Client.WEB, "00000000-0000-0000-0000-000000000007");
+        AdminAccessTokenRepository access = mock(AdminAccessTokenRepository.class);
+        AdminAccessToken legacy = new AdminAccessToken();
+        legacy.setAdminAccessTokenId(3L);
+        legacy.setAdminId(7L);
+        legacy.setJwtToken(rawJwt);
+        when(access.findAdminAccessTokenByJwtToken(rawJwt)).thenReturn(legacy);
+        when(access.save(legacy)).thenReturn(legacy);
+
+        AdminJwtTokenProvider provider = mock(AdminJwtTokenProvider.class);
+        when(provider.parseIdentity(rawJwt, "ACCESS")).thenReturn(identity);
+        AuthSessionStore sessions = mock(AuthSessionStore.class);
+        when(sessions.isActive(identity)).thenReturn(true);
+        Admin admin = new Admin();
+        admin.setAdminId(7L);
+        admin.setAccountStatus(AccountStatus.DISABLED);
+        AdminRepository admins = mock(AdminRepository.class);
+        when(admins.findAdminByAdminId(7L)).thenReturn(admin);
+
+        AdminTokenServiceImpl service = new AdminTokenServiceImpl(access,
+                mock(AdminRefreshTokenRepository.class), admins, provider,
+                mock(StringRedisTemplate.class), sessions);
+        assertTrue(service.authenticateAccessToken(rawJwt, AuthSessionStore.Client.WEB).isEmpty());
+        assertNull(legacy.getTokenHash(), "a blocked account must not trigger legacy-token migration");
+        verify(access, never()).save(any(AdminAccessToken.class));
+
+        admin.setAccountStatus(AccountStatus.ACTIVE);
+        legacy.setAdminId(8L);
+        assertTrue(service.authenticateAccessToken(rawJwt, AuthSessionStore.Client.WEB).isEmpty());
+        assertNull(legacy.getTokenHash(), "a record with a different admin must not be migrated");
+        verify(access, never()).save(any(AdminAccessToken.class));
+
+        legacy.setAdminId(7L);
+        assertTrue(service.authenticateAccessToken(rawJwt, AuthSessionStore.Client.WEB).isPresent());
+        assertNull(legacy.getJwtToken());
+        assertEquals(tokenHash(rawJwt), legacy.getTokenHash());
+        verify(access).save(legacy);
+    }
+
+    @Test
+    void legacyRefreshTokenIsMigratedOnlyAfterAccountValidation() {
+        String rawJwt = "legacy-refresh-token";
+        AuthSessionStore.Identity identity = new AuthSessionStore.Identity(
+                7L, AuthSessionStore.Client.WEB, "00000000-0000-0000-0000-000000000007");
+        AdminRefreshTokenRepository refresh = mock(AdminRefreshTokenRepository.class);
+        AdminRefreshToken legacy = new AdminRefreshToken();
+        legacy.setAdminRefreshTokenId(4L);
+        legacy.setAdminId(7L);
+        legacy.setJwtToken(rawJwt);
+        when(refresh.findAdminRefreshTokenByJwtToken(rawJwt)).thenReturn(legacy);
+        when(refresh.save(legacy)).thenReturn(legacy);
+
+        AdminJwtTokenProvider provider = mock(AdminJwtTokenProvider.class);
+        when(provider.parseIdentity(rawJwt, "REFRESH")).thenReturn(identity);
+        AuthSessionStore sessions = mock(AuthSessionStore.class);
+        when(sessions.isActive(identity)).thenReturn(true);
+        Admin admin = new Admin();
+        admin.setAccountStatus(AccountStatus.DISABLED);
+        AdminRepository admins = mock(AdminRepository.class);
+        when(admins.findAdminByAdminId(7L)).thenReturn(admin);
+
+        AdminTokenServiceImpl service = new AdminTokenServiceImpl(mock(AdminAccessTokenRepository.class), refresh,
+                admins, provider, mock(StringRedisTemplate.class), sessions);
+        assertFalse(service.findAdminRefreshTokenByJwtToken(rawJwt));
+        assertNull(legacy.getTokenHash(), "a blocked account must not trigger legacy-token migration");
+        verify(refresh, never()).save(any(AdminRefreshToken.class));
+
+        admin.setAccountStatus(AccountStatus.ACTIVE);
+        legacy.setAdminId(8L);
+        assertFalse(service.findAdminRefreshTokenByJwtToken(rawJwt));
+        assertNull(legacy.getTokenHash(), "a record with a different admin must not be migrated");
+        verify(refresh, never()).save(any(AdminRefreshToken.class));
+
+        legacy.setAdminId(7L);
+        assertTrue(service.findAdminRefreshTokenByJwtToken(rawJwt));
+        assertNull(legacy.getJwtToken());
+        assertEquals(tokenHash(rawJwt), legacy.getTokenHash());
+        verify(refresh).save(legacy);
+    }
+
+    private static String tokenHash(String token) {
+        try {
+            return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256")
+                    .digest(token.getBytes(StandardCharsets.UTF_8)));
+        } catch (java.security.NoSuchAlgorithmException e) {
+            throw new IllegalStateException(e);
+        }
     }
 }

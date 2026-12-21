@@ -47,6 +47,21 @@ try {
   app.provide(vue.ssrContextKey, { modules: new Set() })
   app.config.globalProperties.$t = t
   app.mount('#app'); await vue.nextTick()
+  const modal = document.getElementById('bsm')
+  const modalFocusables = [...modal.querySelectorAll('a[href],button:not(:disabled),input:not(:disabled):not([type="hidden"]),select:not(:disabled),textarea:not(:disabled),[tabindex]')]
+    .filter(el => el.tabIndex >= 0 && !el.closest('[hidden], [inert], [aria-hidden="true"]') &&
+      window.getComputedStyle(el).display !== 'none' && window.getComputedStyle(el).visibility !== 'hidden')
+  assert.ok(modalFocusables.length > 1, 'The dialog has focusable controls')
+  const firstModalControl = modalFocusables[0], lastModalControl = modalFocusables.at(-1)
+  lastModalControl.focus()
+  const tabOut = new dom.window.KeyboardEvent('keydown', { key: 'Tab', bubbles: true, cancelable: true })
+  lastModalControl.dispatchEvent(tabOut)
+  assert.equal(tabOut.defaultPrevented, true, 'Tab from the last modal control is trapped')
+  assert.equal(document.activeElement, firstModalControl)
+  const shiftTabOut = new dom.window.KeyboardEvent('keydown', { key: 'Tab', shiftKey: true, bubbles: true, cancelable: true })
+  firstModalControl.dispatchEvent(shiftTabOut)
+  assert.equal(shiftTabOut.defaultPrevented, true, 'Shift+Tab from the first modal control is trapped')
+  assert.equal(document.activeElement, lastModalControl)
   const input = () => document.querySelector('#question-topic-input')
   const items = () => [...document.querySelectorAll('#question-topic-list [role=option]')]
   const type = (el, value) => { el.value = value; el.dispatchEvent(new dom.window.Event('input', { bubbles: true })) }
@@ -143,7 +158,7 @@ try {
   const all = document.querySelector('#filter-test-option-0')
   all.dispatchEvent(new dom.window.MouseEvent('mousedown', { bubbles: true, cancelable: true })); all.click(); await vue.nextTick()
   assert.equal(chosen.value, '', 'All chapters clears the filter')
-  console.log('API-backed topic list: chapter 3, search, keyboard, course changes, stale catalog, filter and save payload passed')
+  console.log('API-backed topic list and save payload passed; modal Tab/Shift+Tab focus containment passed')
 } finally {
   app?.unmount()
   await server.close()

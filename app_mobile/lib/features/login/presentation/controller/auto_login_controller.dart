@@ -28,11 +28,16 @@ class AutoLoginController {
       final session = await _authStorage.readSession(); // đồng thời nạp cache adminId
       if (session == null) return StartDestination.login;
 
-      final byAccess = await _service.loginByAccessToken(session.accessToken);
+      final byAccess = await _service.loginByAccessToken(
+        session.accessToken,
+        expectedAdminId: session.adminId,
+      );
       switch (byAccess) {
         case AutoLoginSuccess():
           final current = await _authStorage.readSession();
-          return current?.refreshToken == session.refreshToken
+          return current?.identity == session.identity &&
+                  current?.accessToken == session.accessToken &&
+                  current?.refreshToken == session.refreshToken
               ? StartDestination.home : StartDestination.login;
         case AutoLoginFailure():
           return StartDestination.login;
@@ -46,15 +51,24 @@ class AutoLoginController {
       );
       switch (byRefresh) {
         case AutoLoginSuccess(:final newSession):
-          if (newSession != null) {
-            // Phản hồi refresh chỉ chứa token -> giữ lại adminName đã lưu.
-            final name = session.adminName;
-            final saved = await _authStorage.saveSessionIfCurrent(
-              session.refreshToken, name == null ? newSession : newSession.withAdminName(name),
-            );
-            if (!saved) return StartDestination.login;
+          if (newSession == null || newSession.adminId != session.adminId ||
+              !newSession.hasCorrelatedTokenPair || newSession.identity != session.identity) {
+            return StartDestination.login;
           }
-          return StartDestination.home;
+          final current = await _authStorage.readSession();
+          if (current?.identity != session.identity || current?.refreshToken != session.refreshToken) {
+            return StartDestination.login;
+          }
+          // Refresh replaces only the token pair; retain display metadata from the same session.
+          final name = session.adminName;
+          final replacement = name == null ? newSession : newSession.withAdminName(name);
+          final saved = await _authStorage.saveSessionIfCurrent(session.refreshToken, replacement);
+          if (!saved) return StartDestination.login;
+          final committed = await _authStorage.readSession();
+          return committed?.identity == session.identity &&
+                  committed?.accessToken == replacement.accessToken &&
+                  committed?.refreshToken == replacement.refreshToken
+              ? StartDestination.home : StartDestination.login;
         case AutoLoginUnauthorized():
           await _authStorage.clearSessionIfCurrent(session.refreshToken);
           return StartDestination.login;

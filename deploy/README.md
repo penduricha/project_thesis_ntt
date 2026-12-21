@@ -226,7 +226,7 @@ cp deploy/.env.example deploy/.env
 | `REDIS_PASSWORD` / `AI_REDIS_PASSWORD` | Hai Redis instance; hai secret khác nhau, mỗi secret `openssl rand -hex 32` |
 | `JWT_SECRET` | `openssl rand -base64 48` |
 | `TOTP_MASTER_KEY_V2` | `openssl rand -base64 32` |
-| `AI_INTERNAL_TOKEN` | `openssl rand -base64 32` |
+| `AI_INTERNAL_TOKEN` | `openssl rand -hex 32` (256 bit ngẫu nhiên; tối thiểu 32 byte UTF-8) |
 | `APP_SEED_DEFAULT_PASSWORD` | Chỉ cần khi bật `APP_SEED_ENABLED=true`; giữ false mặc định |
 
 > **`TOTP_MASTER_KEY_V2` phải là Base64 của ĐÚNG 32 byte.** Nếu sai độ dài,

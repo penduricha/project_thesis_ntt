@@ -30,6 +30,29 @@ class AdminJwtTokenProviderTest {
     }
 
     @Test
+    void providerDoesNotExposeTheConfiguredSigningSecret() {
+        assertThrows(NoSuchMethodException.class,
+                () -> AdminJwtTokenProvider.class.getMethod("getConfiguredSecret"));
+    }
+
+    @Test
+    void refreshReplayCipherRoundTripsAndRejectsTampering() {
+        String plaintext = "access-token-value\nrefresh-token-value";
+        String encrypted = provider.encryptRefreshReplay(plaintext);
+
+        assertTrue(encrypted.startsWith("v1."));
+        assertNotEquals(plaintext, encrypted);
+        assertEquals(plaintext, provider.decryptRefreshReplay(encrypted));
+        AdminJwtTokenProvider differentSecret = new AdminJwtTokenProvider(
+                "different-test-secret-at-least-32-byte");
+        assertThrows(IllegalArgumentException.class, () -> differentSecret.decryptRefreshReplay(encrypted));
+
+        char replacement = encrypted.charAt(4) == 'A' ? 'B' : 'A';
+        String tampered = encrypted.substring(0, 4) + replacement + encrypted.substring(5);
+        assertThrows(IllegalArgumentException.class, () -> provider.decryptRefreshReplay(tampered));
+    }
+
+    @Test
     void expiredOrWrongSignatureAccessTokenHasNoUsableExpiry() {
         var key = Keys.hmacShaKeyFor(SECRET.getBytes(StandardCharsets.UTF_8));
         String expired = Jwts.builder()

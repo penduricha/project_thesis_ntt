@@ -10,7 +10,7 @@ export MARIADB_PASSWORD='ci-db-only-34Fxa9'
 export REDIS_PASSWORD='ci-redis-only-a8DT2p'
 export JWT_SECRET='ci-only-jwt-secret-32-bytes-long-test-value'
 export TOTP_MASTER_KEY_V2='Y2ktb25seS0zMi1ieXRlLWtleS0wMDAwMDAwMDAwMDA='
-export AI_INTERNAL_TOKEN='ci-only-internal-token-not-a-secret'
+export AI_INTERNAL_TOKEN='ci-only-internal-token-not-a-secret-32-byte-test-value'
 export MOODLE_WWWROOT='http://moodle.local:8001'
 export MOODLE_UID="$(id -u)" MOODLE_GID="$(id -g)"
 compose=(docker compose -f deploy/docker-compose.yml)

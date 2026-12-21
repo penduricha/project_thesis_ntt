@@ -29,6 +29,7 @@ public class AdminTokenServiceImpl implements AdminTokenService {
     private static final Duration REFRESH_REPLAY_TTL = Duration.ofMinutes(10);
     private static final long REFRESH_PENDING_WINDOW_MS = Duration.ofMinutes(2).toMillis();
     private static final String REFRESH_REQUEST_MARKER_PREFIX = "request:";
+    private static final String ENCRYPTED_REPLAY_PREFIX = "v1.";
 
     public record RefreshReplay(Long adminId, String accessToken, String refreshToken) { }
 
@@ -53,12 +54,15 @@ public class AdminTokenServiceImpl implements AdminTokenService {
 
     @Override
     public boolean addAdminAccessToken(AdminAccessToken adminAccessToken) throws RedisBusyException {
-        boolean adminAccessTokenFound = adminAccessTokenRepository.findAdminAccessTokenByJwtToken(adminAccessToken.getJwtToken()) != null;
-        if(!adminAccessTokenFound) {
-            adminAccessTokenRepository.save(adminAccessToken);
-            return true;
-        }
-        return false;
+        if (adminAccessToken == null || adminAccessToken.getJwtToken() == null
+                || adminAccessToken.getJwtToken().isBlank()) return false;
+        String rawJwt = adminAccessToken.getJwtToken();
+        if (findAccessTokenRecord(rawJwt, false) != null) return false;
+
+        adminAccessToken.setTokenHash(sha256Hex(rawJwt));
+        adminAccessToken.setJwtToken(null);
+        adminAccessTokenRepository.save(adminAccessToken);
+        return true;
     }
 
     @Override
@@ -82,9 +86,9 @@ public class AdminTokenServiceImpl implements AdminTokenService {
             return Optional.empty();
         }
 
-        AdminAccessToken storedToken = adminAccessTokenRepository.findAdminAccessTokenByJwtToken(jwtToken);
-        if (storedToken == null || !identity.adminId().equals(storedToken.getAdminId())
-                || !sessions.isActive(identity)) {
+        if (!sessions.isActive(identity)) return Optional.empty();
+        AdminAccessToken storedToken = findAccessTokenRecord(jwtToken, false);
+        if (storedToken == null || !identity.adminId().equals(storedToken.getAdminId())) {
             return Optional.empty();
         }
 
@@ -92,26 +96,95 @@ public class AdminTokenServiceImpl implements AdminTokenService {
         // immediately, while this one result serves both authorization checks in the servlet filters.
         Admin admin = adminRepository.findAdminByAdminId(identity.adminId());
         if (admin == null || !admin.isLoginAllowed()) return Optional.empty();
+
+        // Strip the raw bearer JWT only after signature, session, stored identity and account state are validated.
+        if (storedToken.getJwtToken() != null) findAccessTokenRecord(jwtToken, true);
         return Optional.of(new AuthenticatedAdmin(identity, admin.getRole()));
+    }
+
+    /**
+     * New records are indexed by SHA-256 digest only. The caller may read a legacy record without modifying it;
+     * it must request migration only after JWT, session, stored identity and account state have been validated.
+     */
+    private AdminAccessToken findAccessTokenRecord(String rawJwt, boolean migrateLegacy) {
+        if (rawJwt == null || rawJwt.isBlank()) return null;
+        String tokenHash = sha256Hex(rawJwt);
+        AdminAccessToken current = adminAccessTokenRepository.findAdminAccessTokenByTokenHash(tokenHash);
+        if (current != null) {
+            if (migrateLegacy && current.getJwtToken() != null) {
+                current.setJwtToken(null);
+                return adminAccessTokenRepository.save(current);
+            }
+            return current;
+        }
+
+        AdminAccessToken legacy = adminAccessTokenRepository.findAdminAccessTokenByJwtToken(rawJwt);
+        if (legacy == null) {
+            // Recheck after legacy lookup to handle another request migrating the same record concurrently.
+            current = adminAccessTokenRepository.findAdminAccessTokenByTokenHash(tokenHash);
+            if (current != null && migrateLegacy && current.getJwtToken() != null) {
+                current.setJwtToken(null);
+                return adminAccessTokenRepository.save(current);
+            }
+            return current;
+        }
+        if (!migrateLegacy) return legacy;
+        legacy.setTokenHash(tokenHash);
+        legacy.setJwtToken(null);
+        return adminAccessTokenRepository.save(legacy);
     }
 
     @Override
     public boolean addAdminRefreshToken(AdminRefreshToken adminRefreshToken) throws RedisBusyException {
-        boolean adminRefreshTokenFound = adminRefreshTokenRepository.findAdminRefreshTokenByJwtToken(adminRefreshToken.getJwtToken()) != null;
-        if(!adminRefreshTokenFound) {
-            adminRefreshTokenRepository.save(adminRefreshToken);
-            return true;
+        if (adminRefreshToken == null || adminRefreshToken.getJwtToken() == null
+                || adminRefreshToken.getJwtToken().isBlank()) return false;
+        String rawJwt = adminRefreshToken.getJwtToken();
+        if (findRefreshTokenRecord(rawJwt, false) != null) return false;
+
+        adminRefreshToken.setTokenHash(sha256Hex(rawJwt));
+        adminRefreshToken.setJwtToken(null);
+        adminRefreshTokenRepository.save(adminRefreshToken);
+        return true;
+    }
+
+    /** New refresh records use a token digest; raw legacy values are migrated on successful token use. */
+    private AdminRefreshToken findRefreshTokenRecord(String rawJwt, boolean migrateLegacy) {
+        if (rawJwt == null || rawJwt.isBlank()) return null;
+        String tokenHash = sha256Hex(rawJwt);
+        AdminRefreshToken current = adminRefreshTokenRepository.findAdminRefreshTokenByTokenHash(tokenHash);
+        if (current != null) {
+            if (migrateLegacy && current.getJwtToken() != null) {
+                current.setJwtToken(null);
+                return adminRefreshTokenRepository.save(current);
+            }
+            return current;
         }
-        return false;
+
+        AdminRefreshToken legacy = adminRefreshTokenRepository.findAdminRefreshTokenByJwtToken(rawJwt);
+        if (legacy == null) {
+            current = adminRefreshTokenRepository.findAdminRefreshTokenByTokenHash(tokenHash);
+            if (current != null && migrateLegacy && current.getJwtToken() != null) {
+                current.setJwtToken(null);
+                return adminRefreshTokenRepository.save(current);
+            }
+            return current;
+        }
+        if (!migrateLegacy) return legacy;
+        legacy.setTokenHash(tokenHash);
+        legacy.setJwtToken(null);
+        return adminRefreshTokenRepository.save(legacy);
     }
 
     @Override
     public boolean findAdminRefreshTokenByJwtToken(String jwtToken) throws RedisBusyException {
-        AdminRefreshToken adminRefreshToken = adminRefreshTokenRepository
-                .findAdminRefreshTokenByJwtToken(jwtToken);
-        if (adminRefreshToken == null || Boolean.TRUE.equals(redis.hasKey(consumedKey(jwtToken)))) return false;
+        if (jwtToken == null || jwtToken.isBlank()) return false;
         AuthSessionStore.Identity identity = adminJwtTokenProvider.parseIdentity(jwtToken, "REFRESH");
-        return identity != null && sessions.isActive(identity) && isAccountAllowed(identity.adminId());
+        if (identity == null || Boolean.TRUE.equals(redis.hasKey(consumedKey(jwtToken)))
+                || !sessions.isActive(identity) || !isAccountAllowed(identity.adminId())) return false;
+        AdminRefreshToken storedToken = findRefreshTokenRecord(jwtToken, false);
+        if (storedToken == null || !identity.adminId().equals(storedToken.getAdminId())) return false;
+        if (storedToken.getJwtToken() != null) storedToken = findRefreshTokenRecord(jwtToken, true);
+        return storedToken != null && identity.adminId().equals(storedToken.getAdminId());
     }
 
 //    String accessToken = jwtTokenProvider.generateAccessToken(adminFound.getAdminId());
@@ -129,9 +202,14 @@ public class AdminTokenServiceImpl implements AdminTokenService {
     }
 
     private boolean consumeRefreshToken(String jwtToken, String marker) throws RedisBusyException {
-        if (adminJwtTokenProvider.parseRefreshTokenAdminId(jwtToken) == null) return false;
-        AdminRefreshToken token = adminRefreshTokenRepository.findAdminRefreshTokenByJwtToken(jwtToken);
-        if (token == null) return false;
+        Long adminId = adminJwtTokenProvider.parseRefreshTokenAdminId(jwtToken);
+        AuthSessionStore.Identity identity = adminJwtTokenProvider.parseIdentity(jwtToken, "REFRESH");
+        if (adminId == null || identity == null || !adminId.equals(identity.adminId())
+                || !sessions.isActive(identity) || !isAccountAllowed(identity.adminId())) return false;
+        AdminRefreshToken token = findRefreshTokenRecord(jwtToken, false);
+        if (token == null || !adminId.equals(token.getAdminId())) return false;
+        if (token.getJwtToken() != null) token = findRefreshTokenRecord(jwtToken, true);
+        if (token == null || !adminId.equals(token.getAdminId())) return false;
         // A distributed one-use claim, kept longer than the maximum refresh-token lifetime.
         // If deletion fails, the claim remains and subsequent refresh attempts fail closed.
         Boolean claimed = redis.opsForValue().setIfAbsent(consumedKey(jwtToken), marker, Duration.ofDays(31));
@@ -152,16 +230,29 @@ public class AdminTokenServiceImpl implements AdminTokenService {
         String marker = redis.opsForValue().get(consumedKey(jwtToken));
         if (!matchesRefreshRequest(marker, requestId)) return null;
 
-        String stored = redis.opsForValue().get(refreshReplayKey(jwtToken, requestId));
+        String replayKey = refreshReplayKey(jwtToken, requestId);
+        String stored = redis.opsForValue().get(replayKey);
         if (stored == null) return null;
-        int separator = stored.indexOf('\n');
-        if (separator <= 0 || separator == stored.length() - 1 || stored.indexOf('\n', separator + 1) >= 0) return null;
-        String accessToken = stored.substring(0, separator);
-        String refreshToken = stored.substring(separator + 1);
+        boolean legacyPlaintext = !stored.startsWith(ENCRYPTED_REPLAY_PREFIX);
+        String payload;
+        try {
+            // Plaintext values are accepted only for the one-time migration window created by an older deploy.
+            payload = legacyPlaintext ? stored : adminJwtTokenProvider.decryptRefreshReplay(stored);
+        } catch (IllegalArgumentException e) {
+            return null;
+        }
+        int separator = payload.indexOf('\n');
+        if (separator <= 0 || separator == payload.length() - 1 || payload.indexOf('\n', separator + 1) >= 0) return null;
+        String accessToken = payload.substring(0, separator);
+        String refreshToken = payload.substring(separator + 1);
         // The access token may have expired while the app was offline; the active
         // refresh token in this cached pair is what makes the replay recoverable.
         AuthSessionStore.Identity replayIdentity = refreshIdentity(refreshToken, expectedClient);
         if (!identity.equals(replayIdentity) || !findAdminRefreshTokenByJwtToken(refreshToken)) return null;
+        if (legacyPlaintext) {
+            // Migrate an old raw replay response in place, rather than keeping bearer tokens in Redis.
+            redis.opsForValue().set(replayKey, adminJwtTokenProvider.encryptRefreshReplay(payload), REFRESH_REPLAY_TTL);
+        }
         return new RefreshReplay(identity.adminId(), accessToken, refreshToken);
     }
 
@@ -197,7 +288,7 @@ public class AdminTokenServiceImpl implements AdminTokenService {
             throw new IllegalStateException("Refresh rotation claim changed");
         }
         redis.opsForValue().set(refreshReplayKey(jwtToken, requestId),
-                accessToken + '\n' + refreshToken, REFRESH_REPLAY_TTL);
+                adminJwtTokenProvider.encryptRefreshReplay(accessToken + '\n' + refreshToken), REFRESH_REPLAY_TTL);
     }
 
     private AuthSessionStore.Identity refreshIdentity(String jwtToken, AuthSessionStore.Client expectedClient) {
@@ -225,10 +316,14 @@ public class AdminTokenServiceImpl implements AdminTokenService {
 
     @Override
     public void removeAdminAccessTokenByJwtToken(String jwtToken) throws RedisBusyException {
-        AdminAccessToken adminAccessTokenFound = adminAccessTokenRepository
-                .findAdminAccessTokenByJwtToken(jwtToken);
-        if(adminAccessTokenFound != null) {
-            adminAccessTokenRepository.delete(adminAccessTokenFound);
+        if (jwtToken == null || jwtToken.isBlank()) return;
+        String tokenHash = sha256Hex(jwtToken);
+        AdminAccessToken hashed = adminAccessTokenRepository.findAdminAccessTokenByTokenHash(tokenHash);
+        AdminAccessToken legacy = adminAccessTokenRepository.findAdminAccessTokenByJwtToken(jwtToken);
+        if (hashed != null) adminAccessTokenRepository.delete(hashed);
+        if (legacy != null && legacy != hashed && (hashed == null || !java.util.Objects.equals(
+                legacy.getAdminAccessTokenId(), hashed.getAdminAccessTokenId()))) {
+            adminAccessTokenRepository.delete(legacy);
         }
     }
 

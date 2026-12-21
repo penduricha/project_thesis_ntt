@@ -23,10 +23,24 @@ class AutoLoginService {
   final Dio _dio;
   final AuthStorage _authStorage;
 
-  Future<AutoLoginResult> loginByAccessToken(String accessToken) async {
+  Future<AutoLoginResult> loginByAccessToken(
+    String accessToken, {
+    required int expectedAdminId,
+  }) async {
+    // Do not send a locally mismatched or malformed credential. Claims are only
+    // correlation data; the server still verifies signature, expiry and revocation.
+    if (AuthSession.tokenIdentity(accessToken, adminId: expectedAdminId, tokenType: 'ACCESS') == null) {
+      return const AutoLoginFailure();
+    }
     final response = await _post(_accessTokenPath, accessToken);
     if (response == null) return const AutoLoginFailure();
-    return _map(response, onSuccess: (_) => const AutoLoginSuccess());
+    return _map(response, onSuccess: (body) {
+      final data = body['data'];
+      final adminId = data is Map ? _parseAdminId(data['adminId']) : null;
+      return adminId == expectedAdminId
+          ? const AutoLoginSuccess()
+          : const AutoLoginFailure();
+    });
   }
 
   /// [adminId] chỉ dùng để ghép lại phiên mới (phản hồi refresh chỉ chứa token).
@@ -37,7 +51,12 @@ class AutoLoginService {
     // The key is stable for this old refresh token. A bounded retry is therefore
     // safe: the server either completes the original rotation or replays its
     // cached result instead of consuming the token a second time.
-    final requestId = await _authStorage.getOrCreateRefreshIdempotencyKey(refreshToken);
+    final String requestId;
+    try {
+      requestId = await _authStorage.getOrCreateRefreshIdempotencyKey(refreshToken);
+    } catch (_) {
+      return const AutoLoginFailure();
+    }
     for (var attempt = 0; attempt < _maxRefreshAttempts; attempt++) {
       final response = await _post(
         _refreshTokenPath,
@@ -56,9 +75,16 @@ class AutoLoginService {
         response,
         onSuccess: (body) {
           final data = body['data'];
-          final access = data is Map<String, dynamic> ? data['accessToken'] : null;
-          final refresh = data is Map<String, dynamic> ? data['refreshToken'] : null;
-          if (access is! String || refresh is! String || access.isEmpty || refresh.isEmpty) {
+          final responseAdminId = data is Map ? _parseAdminId(data['adminId']) : null;
+          final access = data is Map ? data['accessToken'] : null;
+          final refresh = data is Map ? data['refreshToken'] : null;
+          if (responseAdminId != adminId || access is! String || refresh is! String ||
+              access.isEmpty || refresh.isEmpty ||
+              !AuthSession.areTokensCorrelated(
+                adminId: adminId,
+                accessToken: access,
+                refreshToken: refresh,
+              )) {
             return const AutoLoginFailure();
           }
           return AutoLoginSuccess(
@@ -98,6 +124,16 @@ class AutoLoginService {
     } on DioException {
       return null;
     }
+  }
+
+  static int? _parseAdminId(Object? value) {
+    if (value is int) return value > 0 ? value : null;
+    if (value is num && value.isFinite && value.toInt() == value && value > 0) return value.toInt();
+    if (value is String) {
+      final parsed = int.tryParse(value);
+      return parsed != null && parsed > 0 && parsed.toString() == value ? parsed : null;
+    }
+    return null;
   }
 
   AutoLoginResult _map(

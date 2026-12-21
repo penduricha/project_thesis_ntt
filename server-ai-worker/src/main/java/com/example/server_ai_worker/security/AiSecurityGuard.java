@@ -8,10 +8,13 @@ import org.springframework.stereotype.Component;
 import com.example.server_ai_worker.config.AiProperties;
 import jakarta.annotation.PostConstruct;
 
+import java.nio.charset.StandardCharsets;
+
 /** Fail closed: only server-to-server authentication is supported by this worker. */
 @Component
 public class AiSecurityGuard {
     private static final Logger log = LoggerFactory.getLogger(AiSecurityGuard.class);
+    private static final int MIN_INTERNAL_TOKEN_BYTES = 32;
     private final AiProperties props;
     private final Environment environment;
 
@@ -24,11 +27,11 @@ public class AiSecurityGuard {
     public void validateOnStartup() {
         String raw = props.getSecurity().getInternalToken();
         String token = raw == null ? "" : raw.trim();
-        if (!token.isEmpty() && token.length() < 16) {
-            throw new IllegalStateException("AI_INTERNAL_TOKEN phải dài ít nhất 16 ký tự.");
-        }
         if (token.isEmpty()) {
             throw new IllegalStateException("Phải cấu hình AI_INTERNAL_TOKEN cho server-ai-worker ở TẤT CẢ môi trường, bao gồm dev/test/local.");
+        }
+        if (token.getBytes(StandardCharsets.UTF_8).length < MIN_INTERNAL_TOKEN_BYTES) {
+            throw new IllegalStateException("AI_INTERNAL_TOKEN phải có ít nhất 32 byte UTF-8; dùng secret ngẫu nhiên tạo bằng openssl rand -hex 32.");
         }
         requireNonBlankProperty("spring.datasource.username", "MARIADB_USERNAME");
         requireNonBlankProperty("spring.datasource.password", "MARIADB_PASSWORD");

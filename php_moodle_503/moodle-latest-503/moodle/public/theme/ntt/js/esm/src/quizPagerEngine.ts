@@ -422,6 +422,12 @@ export const createPager = (hooks: Hooks): (() => void) | null => {
         if (!busy) {
             void go(submitter, null, true);
         }
+        // Moodle's question-number handler temporarily clears `name` on the Next input before clicking it.
+        // A normal page load replaces that input; if this fetch fails (or another click arrives while busy), the
+        // form stays mounted. Restore it after go() has synchronously captured FormData so retry/next navigation works.
+        if (submitter.id === 'mod_quiz-next-nav' && submitter.getAttribute('name') === '') {
+            submitter.setAttribute('name', 'next');
+        }
     };
 
     const onPopState = (event: PopStateEvent) => {

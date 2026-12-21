@@ -1,13 +1,20 @@
 package com.example.be_web_qbank.chat;
 
 import jakarta.annotation.PostConstruct;
+import lombok.AccessLevel;
 import lombok.Getter;
 import lombok.Setter;
 import org.springframework.boot.context.properties.ConfigurationProperties;
+import org.springframework.context.EnvironmentAware;
+import org.springframework.core.env.Environment;
 import org.springframework.stereotype.Component;
 
+import java.net.URI;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
+import java.util.Locale;
+import java.util.Set;
 
 /**
  * Ánh xạ khối "chat:" trong application.yaml. Mọi con số của module chat nằm ở đây, không viết cứng trong mã.
@@ -17,15 +24,83 @@ import java.util.List;
 @Setter
 @Component
 @ConfigurationProperties(prefix = "chat")
-public class ChatProperties {
+public class ChatProperties implements EnvironmentAware {
+
+    private static final Set<String> LOCAL_WILDCARD_PROFILES =
+            Set.of("dev", "development", "local", "test");
+    private static final Set<String> PRODUCTION_PROFILES = Set.of("prod", "production");
+    private static final Set<String> LOCAL_WILDCARD_ORIGINS =
+            Set.of("http://localhost:*", "http://127.0.0.1:*");
+
+    @Getter(AccessLevel.NONE)
+    @Setter(AccessLevel.NONE)
+    private transient Environment environment;
+
+    @Override
+    public void setEnvironment(Environment environment) {
+        this.environment = environment;
+    }
 
     @PostConstruct
     public void validate() {
-        if (ws == null || ws.allowedOriginPatterns == null || ws.allowedOriginPatterns.isEmpty()) {
+        if (ws == null) {
+            throw new IllegalStateException("chat.ws phải được cấu hình.");
+        }
+        String[] activeProfiles = environment == null ? new String[0] : environment.getActiveProfiles();
+        boolean allowLocalWildcards = activeProfiles.length > 0
+                && Arrays.stream(activeProfiles).allMatch(LOCAL_WILDCARD_PROFILES::contains);
+        boolean productionProfile = Arrays.stream(activeProfiles).anyMatch(ChatProperties::isProductionProfile);
+        validateAllowedOriginPatterns(ws.allowedOriginPatterns, allowLocalWildcards, productionProfile);
+    }
+
+    /** Package-visible for focused configuration tests. */
+    static void validateAllowedOriginPatterns(List<String> patterns, boolean allowLocalWildcards) {
+        validateAllowedOriginPatterns(patterns, allowLocalWildcards, false);
+    }
+
+    static void validateAllowedOriginPatterns(List<String> patterns, boolean allowLocalWildcards,
+                                              boolean requireHttpsOrigins) {
+        if (patterns == null || patterns.isEmpty()) {
             throw new IllegalStateException(
                     "chat.ws.allowed-origin-patterns phải được cấu hình rõ ràng (ít nhất một origin). " +
                     "Không được để trống hoặc mặc định localhost.");
         }
+        for (String configured : patterns) {
+            if (configured == null || configured.isBlank()) {
+                throw new IllegalStateException("chat.ws.allowed-origin-patterns không được chứa giá trị trống.");
+            }
+            String origin = configured.trim();
+            if (origin.contains("*")) {
+                if (allowLocalWildcards && LOCAL_WILDCARD_ORIGINS.contains(origin)) continue;
+                throw new IllegalStateException(
+                        "WebSocket Origin wildcard bị từ chối. Chỉ cho phép http://localhost:* hoặc " +
+                        "http://127.0.0.1:* khi bật profile dev/local/test; production phải dùng origin HTTPS chính xác.");
+            }
+            try {
+                URI uri = URI.create(origin);
+                String scheme = uri.getScheme();
+                if (scheme == null || !(scheme.equalsIgnoreCase("http") || scheme.equalsIgnoreCase("https"))
+                        || (requireHttpsOrigins && !scheme.equalsIgnoreCase("https"))
+                        || uri.getHost() == null || uri.getRawUserInfo() != null
+                        || (uri.getRawPath() != null && !uri.getRawPath().isEmpty())
+                        || uri.getRawQuery() != null || uri.getRawFragment() != null
+                        || uri.getPort() < -1 || uri.getPort() > 65_535) {
+                    throw new IllegalArgumentException("not an origin");
+                }
+            } catch (IllegalArgumentException e) {
+                String requirement = requireHttpsOrigins
+                        ? "Origin WebSocket production phải là HTTPS chính xác"
+                        : "Origin WebSocket phải là origin HTTP(S) chính xác";
+                throw new IllegalStateException(requirement + ", không có path/query/fragment: " + origin);
+            }
+        }
+    }
+
+    private static boolean isProductionProfile(String profile) {
+        if (profile == null) return false;
+        String normalized = profile.trim().toLowerCase(Locale.ROOT);
+        return PRODUCTION_PROFILES.contains(normalized)
+                || normalized.startsWith("prod-") || normalized.startsWith("production-");
     }
 
     private Ws ws = new Ws();
@@ -39,9 +114,9 @@ public class ChatProperties {
     @Setter
     public static class Ws {
         /**
-         * Mẫu Origin trình duyệt cho chat, 2FA và liveness WebSocket (hỗ trợ * ở cổng, ví dụ http://localhost:*).
-         * Client chat mobile gốc có thể không gửi Origin; 2FA và liveness chỉ nhận browser Origin hợp lệ. Flutter web
-         * khi chạy thử dùng cổng ngẫu nhiên nên có thể cần mẫu; môi trường thật chỉ thêm origin HTTPS đã duyệt.
+         * Origin cho chat, 2FA và liveness WebSocket. Local port wildcards chỉ được bật với profile dev/local/test;
+         * profile production phải dùng origin HTTPS chính xác. Client chat mobile gốc có thể không gửi Origin; 2FA
+         * và liveness vẫn yêu cầu Origin được cho phép.
          */
         private List<String> allowedOriginPatterns =
                 new ArrayList<>(List.of("http://localhost:*", "http://127.0.0.1:*"));

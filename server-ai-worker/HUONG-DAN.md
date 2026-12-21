@@ -29,7 +29,7 @@ Module worker AI độc lập được xây dựng sạch sẽ từ `server-ai-d
 
 ## 2. Chạy thử độc lập với `ntt_demo_llm`
 
-1. Sao chép `.env.example` thành `.env` trong `server-ai-worker/`; tạo user DB demo riêng (`ai_demo` mặc định trong mẫu), password ngẫu nhiên, Redis username/password riêng và `AI_INTERNAL_TOKEN`. Guard yêu cầu cả bốn thuộc tính DB/Redis cùng internal token kể cả dev/test/local; không dùng MariaDB `root` hoặc Redis phiên/auth của ứng dụng khác.
+1. Sao chép `.env.example` thành `.env` trong `server-ai-worker/`; tạo user DB demo riêng (`ai_demo` mặc định trong mẫu), password ngẫu nhiên, Redis username/password riêng và `AI_INTERNAL_TOKEN` (tối thiểu 32 byte ngẫu nhiên; `openssl rand -hex 32`). Guard yêu cầu cả bốn thuộc tính DB/Redis cùng internal token kể cả dev/test/local; không dùng MariaDB `root` hoặc Redis phiên/auth của ứng dụng khác.
    ```bash
    cp .env.example .env
    ```

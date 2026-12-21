@@ -19,7 +19,7 @@ import com.example.server_ai_worker.config.AiProperties;
 
 class AiAuthFilterTest {
     private static final String SECRET = "TestOnlySecretKeyForAiWorkerJwt_AtLeast32BytesLong_2026";
-    private static final String INTERNAL = "test-only-internal-token";
+    private static final String INTERNAL = "test-only-internal-token-32-byte-test-value";
 
     @AfterEach void cleanup() { SecurityContextHolder.clearContext(); }
 
@@ -66,6 +66,23 @@ class AiAuthFilterTest {
         test.setProperty("spring.data.redis.username", "default");
         test.setProperty("spring.data.redis.password", "strong-redis-pass");
         assertDoesNotThrow(guard::validateOnStartup);
+    }
+
+    @Test void guardRejectsShortInternalTokenEvenWhenDatabaseAndRedisCredentialsArePresent() {
+        AiProperties props = new AiProperties();
+        props.getSecurity().setInternalToken("0123456789abcdef0123456789abcde");
+        MockEnvironment environment = new MockEnvironment();
+        environment.setProperty("spring.datasource.username", "ai_demo");
+        environment.setProperty("spring.datasource.password", "strong-db-pass");
+        environment.setProperty("spring.data.redis.username", "default");
+        environment.setProperty("spring.data.redis.password", "strong-redis-pass");
+
+        assertThrows(IllegalStateException.class,
+                () -> new AiSecurityGuard(props, environment).validateOnStartup());
+
+        props.getSecurity().setInternalToken("x".repeat(32));
+        assertDoesNotThrow(() -> new AiSecurityGuard(props, environment).validateOnStartup(),
+                "32 UTF-8 bytes is the inclusive minimum");
     }
 
     @Test void guardRejectsEachMissingDatabaseOrRedisCredentialInEveryProfile() {
