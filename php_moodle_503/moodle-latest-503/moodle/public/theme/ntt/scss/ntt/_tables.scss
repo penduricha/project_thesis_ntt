@@ -52,3 +52,49 @@ body.path-admin table.admintable.generaltable > tbody > tr:is(.table-primary, .t
 body.path-admin table.admintable.generaltable > tbody > tr > :is(th, td):is(.table-primary, .table-secondary, .table-success, .table-danger, .table-warning, .table-info, .table-light, .table-dark) {
     background-color: var(--#{$prefix}table-bg);
 }
+
+// Bảng quyền/vai trò (Permissions, Define roles, Override) và bảng chấm bài của assignment rộng hơn thẻ chứa nó ở tablet/điện thoại
+// (đo: bảng Permissions 911px trong thẻ 678px ở 820px). Khung bọc là overflow: visible nên phần thừa thò ra ngoài thẻ trắng,
+// cắt mất tiêu đề cột "Roles with permission" và đẩy cột "Prohibited" ra ngoài màn hình. Cho khung tự cuộn ngang trong thẻ.
+// Ô lọc (.capabilitysearchui) nằm trong khung này và được dán mép trái (_forms.scss) nên không trôi theo bảng.
+.box.generalbox:has(table.rolecap),
+.box.gradingtable {
+    max-width: 100%;
+    overflow-x: auto;
+}
+
+// Trang Define role đặt cả form (tên, mô tả, archetype) lẫn bảng trong cùng khung. Các hàng .fitem.row của Bootstrap có lề âm 12px
+// để bù padding cột nên thò ra ngoài khung 12px; khi khung đã cuộn được thì thành thanh cuộn ngang vô nghĩa, kể cả ở màn hình rộng.
+// Bỏ lề âm và padding ngoài cùng của hai cột: chữ vẫn nằm đúng chỗ cũ, chỉ không còn phần thừa.
+// Cũng bỏ padding 15px của .mform (Boost) khi ở trong khung này, nếu không dưới 768px bảng và form lùi vào 15px so với
+// tiêu đề.
+.box.generalbox:has(table.rolecap) > .mform {
+    padding-inline: 0;
+}
+
+.box.generalbox:has(table.rolecap) .fitem.row {
+    margin-inline: 0;
+
+    > :first-child {
+        padding-inline-start: 0;
+    }
+
+    > :last-child {
+        padding-inline-end: 0;
+    }
+}
+
+// Padding ô của theme là 12px 16px (Boost: 8px) nên các bảng này rộng hơn Boost ~125px (Permissions ở 820px: 162px tràn so với
+// 37px). Từ lg trở xuống thu về mức vừa phải để ít phải cuộn hơn.
+@include media-breakpoint-down(lg) {
+    table.rolecap > :not(caption) > * > * {
+        padding: .5rem .75rem;
+    }
+}
+
+// Cột thao tác nhiều biểu tượng (Enrolment methods...) trong bảng có thanh cuộn: không cho xuống dòng. Ở điện thoại ô chỉ rộng
+// ~88px nên
+// 5 biểu tượng xếp dọc cao 143px; giữ một hàng và để .table-responsive cuộn ngang.
+.table-responsive td:has(> a.action-icon) {
+    white-space: nowrap;
+}

@@ -103,6 +103,13 @@
 }
 
 // Tab của Bootstrap (nav-tabs / nav-pills).
+// Boost tô tab đang chọn bằng nền primary đặc (`.nav-tabs:not(.more-nav)`), còn quy tắc dưới đây đặt chữ là --ntt-on-primary-soft
+// (xanh đậm, dành cho nền nhạt): chữ và nền cùng một màu (rgb(0, 75, 135) trên rgb(0, 75, 135)) nên tab "Manage roles" ở trang
+// Define role trống trơn. Đổi nền sang tông nhạt như các trạng thái được chọn khác của theme (chữ giữ nguyên).
+.nav-tabs:not(.more-nav) {
+    --#{$prefix}nav-tabs-link-active-bg: var(--ntt-primary-soft);
+}
+
 .nav-tabs .nav-link.active,
 .nav-tabs .nav-item.show .nav-link {
     color: var(--ntt-on-primary-soft);
@@ -120,4 +127,90 @@
 #page-footer a:not([class]) {
     text-decoration: underline;
     text-underline-offset: .15em;
+}
+
+// Mép chữ thẳng hàng: tiêu đề, tab phụ, thanh công cụ.
+// Tiêu đề trang nằm trong khung có lề 15px. Chữ tab đầu tiên lại bắt đầu sau ~26px (padding 23px của .navigation + lề .25rem +
+// padding .85rem của pill) còn thanh công cụ (.tertiary-navigation.container-fluid, ví dụ nút "Permissions" ở trang quyền) sau 12px
+// (padding của Bootstrap): ba mép chữ khác nhau trong cùng một khung. Kéo cả hai về mép tiêu đề.
+// Nền pill (khi chọn/rê chuột) nhô ra bên trái đúng bằng padding của nó, đây là cách căn quang học quen thuộc cho tab dạng
+// viên thuốc.
+.secondary-navigation .navigation {
+    padding-inline-start: 0;
+
+    .nav-item:first-child .mds-nav-pill {
+        margin-inline-start: calc(15px - .85rem);
+    }
+}
+
+// Dưới 768px tiêu đề/breadcrumb không còn lề 15px (chạm mép khung, cách mép màn hình 8px) nên chữ tab đầu tiên cũng phải về mép đó.
+// Khung lúc này chỉ rộng 8px mỗi bên, nên thu padding pill còn .5rem: nền pill nhô ra đúng bằng 8px (sát mép khung, không tràn
+// màn hình).
+@include media-breakpoint-down(md) {
+    .secondary-navigation .navigation {
+        .mds-nav-pill {
+            padding-inline: .5rem;
+        }
+
+        .nav-item:first-child .mds-nav-pill {
+            margin-inline-start: -.5rem;
+        }
+    }
+}
+
+// Cùng lý do: bỏ padding 12px để chữ nút chọn (dropdown) thẳng với tiêu đề. Bảng điểm (_grader.scss) có quy tắc riêng, nặng hơn.
+.tertiary-navigation.container-fluid {
+    padding-inline: 0;
+
+    // Biến thể full-width-bottom-border (Tiêu đề "Submissions", lọc, nút Grade...): Boost kéo hộp ra hai bên bằng lề âm
+    // (-.5rem - 15px, còn dưới 768px là -.5rem) để đường kẻ dưới chạy hết khung, rồi dựa vào padding 12px kéo chữ vào lại.
+    // Bỏ padding ở trên làm chữ trôi ra mép khung (lệch -23px so với breadcrumb, sát mép màn hình ở điện thoại), nên ở đây đặt
+    // padding đúng bằng lề âm để chữ thẳng hàng với breadcrumb/tiêu đề (Boost gốc lệch -11px).
+    &.full-width-bottom-border {
+        padding-inline: calc(.5rem + 15px);
+
+        @include media-breakpoint-down(md) {
+            padding-inline: .5rem;
+        }
+    }
+}
+
+// Header người dùng (avatar + tên) ở các trang tuỳ chọn/tệp riêng/thông báo/ngôn ngữ/diễn đàn...: tên là <h1> 24px/700 còn
+// tiêu đề trang
+// (Preferences, Private files, Notifications...) chỉ là <h2> 20px/700 sát ngay dưới (cách ~6px) nên hai tiêu đề tranh nhau và tên
+// người dùng lại nổi hơn tên trang. Hạ tên xuống thành dòng ngữ cảnh (1rem/600), tách khỏi tiêu đề trang bằng khoảng thở.
+// Chỉ áp khi dưới header thật sự có <h2> tiêu đề trang; hồ sơ (#page-user-profile, #page-user-view) dùng tên làm tiêu đề chính
+// nên giữ nguyên.
+// (Selector dựng bằng biến chuỗi như $ntt-shell: scssphp của Moodle làm hỏng danh sách selector trong :has() khi lồng.)
+$ntt-user-titled-page: "body:not(#page-user-profile):not(#page-user-view) #page"
+    + ":has(#region-main > div > h2):has(#page-header .page-context-header :is(.userpicture, .userinitials))";
+
+#{$ntt-user-titled-page} #page-header .page-header-headings h1 {
+    font-size: 1rem;
+    font-weight: 600;
+    line-height: 1.4;
+}
+
+#{$ntt-user-titled-page} #page-header {
+    margin-bottom: .75rem;
+}
+
+// Avatar: Moodle in size-100 (100px) ở trang ngôn ngữ/diễn đàn/sửa hồ sơ/thông báo nhưng chỉ 40px ở Preferences và Private files
+// (_report-pages.scss), nên khi tên đã hạ xuống 1rem thì ảnh 100px lấn át tên. Đưa tất cả về 40px như hai trang kia.
+#{$ntt-user-titled-page} #page-header .page-context-header .userpicture,
+#{$ntt-user-titled-page} #page-header .page-context-header .userinitials {
+    width: 2.5rem;
+    height: 2.5rem;
+    font-size: .875rem;
+}
+
+// Thanh công cụ "Grading" của bài tập (tiêu đề | chọn học viên | lọc | nút Grade) là hàng flex không xuống dòng: ở điện thoại
+// các mục
+// kéo dài ra ~580px làm cả trang trượt ngang (kéo luôn thanh điều hướng cố định). Cho xuống dòng như thanh công cụ của báo cáo
+// điểm.
+@include media-breakpoint-down(sm) {
+    body.path-mod-assign .tertiary-navigation > .d-flex {
+        flex-wrap: wrap;
+        gap: .5rem 1rem;
+    }
 }

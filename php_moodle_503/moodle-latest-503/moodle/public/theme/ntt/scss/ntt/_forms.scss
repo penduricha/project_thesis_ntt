@@ -141,7 +141,8 @@
         }
     }
 
-    // Mũi tên ▼ của ô chọn (span nhận click của core/form-autocomplete) được thay bằng chevron ở _arrows.scss, dùng chung mọi biểu mẫu.
+    // Mũi tên ▼ của ô chọn (span nhận click của core/form-autocomplete) được thay bằng chevron ở _arrows.scss, dùng chung mọi
+    // biểu mẫu.
 
     .form-autocomplete-suggestions {
         max-width: min(24rem, calc(100vw - 2rem));
@@ -217,6 +218,9 @@
     // module.js đặt width inline = bề rộng bảng; ở màn hẹp bảng rộng hơn màn hình nên khung (và nút Clear) tràn ra ngoài.
     // max-width thắng width inline, giữ khung nằm trong cột chứa nó.
     max-width: 100%;
+    // Khung bảng quyền cuộn ngang (_tables.scss): ô lọc dán mép trái để luôn nhìn thấy khi cuộn bảng.
+    position: sticky;
+    inset-inline-start: 0;
     // module.js còn đặt margin ngang auto inline (Boost cũng vậy) nên khung bị căn giữa cột, lệch khỏi bảng vốn nằm sát
     // trái (trang Define roles: lệch 85px). Căn về mép bảng.
     margin-right: 0 !important; // stylelint-disable-line declaration-no-important
@@ -283,4 +287,21 @@
     padding-right: 2.25rem;
     padding-left: .75rem;
     background-position: right .75rem center;
+}
+
+// Bộ lọc người tham gia (/user/index.php): nút "Remove filter row" (×) cao 45px (biểu tượng 28px + padding 8px) cạnh ô chọn
+// 40px nên hàng
+// lệch nhau 5px. Cùng chiều cao 2.5rem với ô chọn, biểu tượng căn giữa.
+[data-filterregion="filter"] fieldset > button.btn.icon-no-margin {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    height: 2.5rem;
+    padding-block: 0;
+}
+
+// Nhãn đi liền ngay trước ô chọn kiểu urlselect (ví dụ "Add method" ở trang Enrolment methods) dính sát vào ô, khoảng cách 0
+// (cả ở Boost gốc), đọc thành "Add methodChoose...". Chừa khoảng thở như các nhãn khác.
+label + select.urlselect {
+    margin-inline-start: .5rem;
 }

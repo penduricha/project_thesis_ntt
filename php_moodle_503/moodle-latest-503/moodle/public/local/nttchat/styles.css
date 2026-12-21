@@ -1165,3 +1165,10 @@ body.nttchat-app-page #page.drawers {
     font-size: .85rem;
     overflow-wrap: anywhere;
 }
+
+/* Trang "Nhóm chat": ô nhập và dòng giới thiệu kéo hết bề ngang khung (~1300px, hơn 100 ký tự mỗi dòng) còn nút "Tạo nhóm"/"Mở chat" nằm
+   sát mép phải, xa nội dung nó điều khiển. Giới hạn cột nội dung ở 56rem, căn trái cùng tiêu đề. Chỉ trang này
+   (data-region="nttchat-page"); trang chat (.nttchat-app) giữ nguyên toàn khung. */
+.local-nttchat[data-region="nttchat-page"] {
+    max-width: 56rem;
+}
