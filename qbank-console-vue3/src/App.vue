@@ -31,8 +31,11 @@ const navKey = k => k === 'dash' ? 'dashboard' : k
 const groupKey = k => ({ bank: 'questions', courses: 'questions', search: 'questions', review: 'ai', tasks: 'ai', moodle: 'integration', admin: 'admin', llm: 'admin' })[k]
 const title = computed(() => page.value === 'course' && crs.value ? `${crs.value.id} – ${crs.value.name}` : cur.value ? tr('nav.' + navKey(page.value)) : '')
 const subtitle = computed(() => page.value === 'courses' ? tr('page.coursesCount', { n: COURSES.length })
-  : page.value === 'course' && crs.value ? tr('page.courseScope', { dept: crs.value.dept || tr('page.noDescription'), n: crs.value.topics.length }) : SUB[page.value] ? tr('page.' + page.value) : '')
+  : page.value === 'course' && crs.value ? tr('page.courseScope', { dept: crs.value.dept || tr('page.noDescription'), n: crs.value.topics.length })
+    : page.value === 'admin' && auth.isAuthenticated && !auth.isDemo ? tr('admin.realUnavailable')
+      : SUB[page.value] ? tr('page.' + page.value) : '')
 const menu = computed(() => NAV.filter(n => !/^(admin|llm)$/.test(n[0]) || isUiAdmin()))
+const showAdminUnavailableHint = computed(() => auth.isAuthenticated && !auth.isDemo)
 const badge = k => (k === 'review' ? S.sug.length : k === 'tasks' ? act() : 0)
 const ini = computed(() => { const w = S.name.split(' '); return (w.length > 1 ? w[0][0] + w[w.length - 1][0] : S.name.slice(0, 2)).toUpperCase() })
 const shown = computed(() => (onBank.value ? list(page.value === 'course').length : 0))
@@ -238,7 +241,8 @@ async function retryConnection() {
         <template v-for="([k, g], i) in menu" :key="k">
           <p v-if="i && g !== menu[i - 1][1]" class="nav-group">{{ $t('nav.group.' + groupKey(k)) }}</p>
           <button type="button" class="nv" :class="{ on: k === page || (k === 'courses' && page === 'course') }" @click="go(k)">
-            <Ico :d="ICO[k]" /><span>{{ $t('nav.' + navKey(k)) }}</span>
+            <Ico :d="ICO[k]" />
+            <span class="nv__label"><span>{{ $t('nav.' + navKey(k)) }}</span><small v-if="k === 'admin' && showAdminUnavailableHint" class="nv__hint">{{ $t('admin.unavailableShort') }}</small></span>
             <em v-if="badge(k)" :aria-label="badge(k) + $t('common.newCount')">{{ badge(k) }}</em>
           </button>
         </template>

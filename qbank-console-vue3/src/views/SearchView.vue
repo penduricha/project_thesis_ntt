@@ -17,48 +17,74 @@ const sampleQueries = [
   ['search.exampleNetwork', 'câu hỏi môn mạng chứa "HTTP"'],
 ]
 const samples = computed(() => sampleQueries.map(([key, query]) => ({ key, query, label: t(key) })))
-let selectedSample = null, alive = true, lastIntent = {}
-onBeforeUnmount(() => { alive = false })
-const RULES = [[/java|spring|int3306/, 0], [/cơ sở dữ liệu|sql|mariadb|redis|int3202/, 1], [/mạng|http|rest|int3304/, 2], [/trí tuệ|llm|transformer|qwen|int3401/, 3], [/triết|bas1150/, 4]]
+let selectedSample = null, alive = true, lastIntent = {}, runTimer = null, searchController = null, searchGeneration = 0
+onBeforeUnmount(() => {
+  alive = false
+  searchGeneration++
+  clearTimeout(runTimer)
+  searchController?.abort()
+  searchController = null
+})
+const RULES = [[/java|spring|int3306/, 'INT3306'], [/cơ sở dữ liệu|sql|mariadb|redis|int3202/, 'INT3202'], [/mạng|http|rest|int3304/, 'INT3304'], [/trí tuệ|llm|transformer|qwen|int3401/, 'INT3401'], [/triết|bas1150/, 'BAS1150']]
 
 const useReal = () => S.dataMode === 'real'
 
 function requestSpec(intent) {
   const params = { page: 0, size: 100, includeOptions: true }
   if (intent.keyword) params.q = intent.keyword
-  if (intent.course !== undefined) {
-    const subjectId = COURSES[intent.course]?.subjectId
-    if (subjectId !== undefined && subjectId !== null) params.subjectId = subjectId
-  }
+  const course = intent.courseCode
+    ? COURSES.find((item) => String(item.id || '').toUpperCase() === intent.courseCode)
+    : intent.course !== undefined ? COURSES[intent.course] : null
+  if (course?.subjectId !== undefined && course?.subjectId !== null) params.subjectId = course.subjectId
   return {
     method: 'GET',
     endpoint: '/admin/questions',
-    params: intent.recognized ? params : null,
+    params: intent.recognized && !intent.courseUnavailable ? params : null,
     browserPostFilter: intent.level === undefined ? null : { difficulty: LV[intent.level], source: 'loaded page only' },
   }
 }
 
 function run(relax = false) {
-  const displayed = (S.nl || '').trim(); if (!displayed) return
-  const query = resolveSampleQuery(displayed, selectedSample)
-  busy.value = true
-  const stamp = sessionStamp()
-  setTimeout(async () => {
-    if (!alive || !sessionCurrent(stamp)) { busy.value = false; return }
-    analyzeRules(query, relax)
-    if (useReal() && lastIntent.recognized) await runReal(stamp)
+  const displayed = (S.nl || '').trim()
+  if (!displayed) {
+    searchGeneration++
+    clearTimeout(runTimer)
+    searchController?.abort()
+    searchController = null
     busy.value = false
+    res.value = null
+    lastIntent = {}
+    S.nlKw = ''
+    return
+  }
+  const query = resolveSampleQuery(displayed, selectedSample)
+  const runId = ++searchGeneration, stamp = sessionStamp()
+  clearTimeout(runTimer)
+  searchController?.abort()
+  searchController = null
+  busy.value = true
+  runTimer = setTimeout(async () => {
+    if (!alive || !sessionCurrent(stamp) || runId !== searchGeneration) {
+      if (runId === searchGeneration) busy.value = false
+      return
+    }
+    analyzeRules(query, relax)
+    if (useReal() && lastIntent.recognized && !lastIntent.courseUnavailable) await runReal(stamp, runId)
+    else if (useReal()) busy.value = false
+    if (runId === searchGeneration) busy.value = false
   }, 180)
 }
 
 /** Ordinary QBank question-list API only; no worker nl_search request is made here. */
-async function runReal(stamp) {
+async function runReal(stamp, runId) {
   const intent = lastIntent
   const spec = requestSpec(intent)
+  const controller = new AbortController()
+  searchController = controller
   try {
-    const page = await qbankApi.listQuestions(spec.params)
-    if (!alive || !sessionCurrent(stamp)) return
-    const items = page?.content || []
+    const page = await qbankApi.listQuestions(spec.params, { signal: controller.signal })
+    if (!alive || !sessionCurrent(stamp) || runId !== searchGeneration) return
+    const items = Array.isArray(page?.content) ? page.content : []
     let rows = items.map((it) => {
       const detail = {
         questionId: it.questionId, subjectId: it.subjectId, topicId: it.topicId,
@@ -76,56 +102,86 @@ async function runReal(stamp) {
       return detailToQuestion(detail, ci >= 0 ? ci : 0, tp)
     })
     if (intent.level !== undefined) rows = rows.filter((question) => question.l === intent.level)
+    const totalValue = Number(page?.totalElements)
+    const serverTotal = Number.isFinite(totalValue) && totalValue >= 0 ? totalValue : items.length
+    const resultLimit = Number(spec.params?.size) || 100
     res.value = {
-      ...res.value, rows, real: true,
-      total: page?.totalElements ?? rows.length,
-      requestJson: JSON.stringify({ ...spec, resultScope: 'difficulty filter applied in browser to this page' }, null, 2),
+      ...res.value, rows, real: true, apiStatus: 'ready', apiError: '',
+      loadedCount: items.length, serverTotal, resultLimit, hasMore: serverTotal > items.length,
+      requestJson: JSON.stringify({
+        ...spec,
+        resultScope: {
+          pagesLoaded: 1, loadedItems: items.length, totalItemsBeforeBrowserDifficultyFilter: serverTotal,
+          difficultyFilterAppliedInBrowser: intent.level !== undefined,
+        },
+      }, null, 2),
     }
     S.nlKw = intent.keyword || S.nl
   } catch (error) {
-    if (!alive || !sessionCurrent(stamp)) return
-    res.value = { ...res.value, real: false, apiError: error?.response?.data?.message || t('search.serverFallback') }
+    if (!alive || !sessionCurrent(stamp) || runId !== searchGeneration || controller.signal.aborted) return
+    res.value = {
+      ...res.value, rows: [], real: true, apiStatus: 'error', loadedCount: 0, serverTotal: 0, hasMore: false,
+      apiError: error?.response?.data?.message || t('search.serverFallback'),
+    }
+  } finally {
+    if (searchController === controller) searchController = null
   }
 }
 
 function analyzeRules(query, relax) {
   const normalized = query.toLowerCase()
   const filters = {}
-  RULES.forEach(([pattern, courseIndex]) => {
-    if (filters.course === undefined && pattern.test(normalized)) filters.course = courseIndex
-  })
-  if (!relax) {
-    filters.level = /khó/.test(normalized) ? 2
-      : /dễ/.test(normalized) ? 0
-        : /trung bình/.test(normalized) ? 1 : undefined
-  }
+  const matchedCourseRule = RULES.find(([pattern]) => pattern.test(normalized))
+  const courseCode = matchedCourseRule?.[1] || null
+  const realMode = useReal()
+  const courseIndex = courseCode
+    ? COURSES.findIndex((course) => String(course.id || '').toUpperCase() === courseCode)
+    : -1
+  const course = courseIndex >= 0 ? COURSES[courseIndex] : null
+  const courseUnavailable = !!courseCode && (!course || (realMode && course.subjectId == null))
+  if (courseIndex >= 0 && !courseUnavailable) filters.course = courseIndex
+
+  const requestedLevel = /khó/.test(normalized) ? 2
+    : /dễ/.test(normalized) ? 0
+      : /trung bình/.test(normalized) ? 1 : undefined
+  if (!relax) filters.level = requestedLevel
+
   const keywordMatch = query.match(/chứa\s+[“"]?([^”"]+)[”"]?/i)
   if (keywordMatch) filters.keyword = keywordMatch[1].trim()
-  const recognized = filters.course !== undefined || filters.level !== undefined || !!filters.keyword
-  lastIntent = { ...filters, recognized }
+  const relaxedDifficulty = !!(relax && requestedLevel !== undefined)
+  const recognized = !!courseCode || filters.level !== undefined || !!filters.keyword || relaxedDifficulty
+  lastIntent = { ...filters, courseCode, courseUnavailable, recognized, relaxedDifficulty }
 
-  const rows = recognized
+  const localRows = recognized && !courseUnavailable
     ? S.q.filter((question) =>
       (filters.course === undefined || question.c === filters.course)
       && (filters.level === undefined || question.l === filters.level)
       && (!filters.keyword || (question.text + question.o.join(' ')).toLowerCase().includes(filters.keyword.toLowerCase())))
     : []
+  const rows = realMode ? [] : localRows
+  const readableFilters = {
+    course: courseCode
+      ? courseUnavailable ? courseCode : `${course.id} – ${course.name}`
+      : null,
+    difficulty: filters.level === undefined ? null : t('difficulty.' + filters.level),
+    contains: filters.keyword || null,
+  }
   const filterView = {
     parser: 'deterministic-client-rules',
     recognized,
-    filters: {
-      course: filters.course === undefined ? null : `${COURSES[filters.course].id} – ${COURSES[filters.course].name}`,
-      difficulty: filters.level === undefined ? null : LV[filters.level],
-      contains: filters.keyword || null,
-    },
+    courseUnavailable,
+    relaxedDifficulty,
+    filters: readableFilters,
   }
-  const requestView = useReal()
+  const requestView = realMode
     ? requestSpec(lastIntent)
-    : { source: 'local demo question array', serverRequest: false, localFilters: filterView.filters }
+    : { source: 'local demo question array', serverRequest: false, localFilters: readableFilters }
   res.value = {
-    rows, kw: filters.keyword || '', hasLevel: filters.level !== undefined,
-    unrecognized: !recognized, filterJson: JSON.stringify(filterView, null, 2),
-    requestJson: JSON.stringify(requestView, null, 2), real: false,
+    rows, kw: filters.keyword || '', filters: readableFilters, relaxedDifficulty, courseUnavailable,
+    hasLevel: filters.level !== undefined, unrecognized: !recognized,
+    filterJson: JSON.stringify(filterView, null, 2), requestJson: JSON.stringify(requestView, null, 2),
+    real: realMode, apiStatus: realMode && recognized && !courseUnavailable ? 'loading' : realMode ? 'idle' : 'ready',
+    apiError: '', loadedCount: rows.length, serverTotal: rows.length, resultLimit: 100, hasMore: false,
   }
   S.nlKw = filters.keyword || query
 }
@@ -146,7 +202,7 @@ const byKeyword = () => { S.f.q = S.nlKw; S.f.page = 1; router.push('/bank') }
     <p class="mut">{{ $t('search.flow') }}</p>
     <div class="bar">
       <input id="nl" class="grow" :aria-label="$t('search.questionLabel')" :placeholder="$t('search.examplePlaceholder')" v-model="S.nl" @keydown.enter="run()">
-      <button id="nl-btn" class="btn pri" :disabled="busy" @click="run()"><template v-if="busy"><i class="spin"></i>{{ $t('search.parsingRules') }}</template><template v-else>{{ $t('search.analyzeAndSearch') }}</template></button>
+      <button id="nl-btn" class="btn pri" :disabled="busy" @click="run()"><template v-if="busy"><i class="spin"></i>{{ $t('search.searching') }}</template><template v-else>{{ $t('search.analyzeAndSearch') }}</template></button>
     </div>
     <div class="chips"><button v-for="item in samples" :key="item.key" type="button" class="chip" @click="sample(item)">{{ item.label }}</button></div>
     <small>{{ $t('search.supportedPatterns') }}</small>
@@ -155,20 +211,47 @@ const byKeyword = () => { S.f.q = S.nlKw; S.f.page = 1; router.push('/bank') }
   <div id="nlr">
     <div v-if="!res" class="empty-box"><p class="mut">{{ $t('search.placeholder') }}</p></div>
     <template v-else>
-      <div class="cols">
-        <div class="card"><h3>{{ $t('search.step1') }}</h3><pre class="codeblock">{{ res.filterJson }}</pre><small>{{ $t('search.allowedFields') }}</small></div>
-        <div class="card"><h3>{{ $t('search.step2') }}</h3><pre class="codeblock">{{ res.requestJson }}</pre><small>{{ $t('search.requestScope') }}</small></div>
+      <div class="cols search-explain">
+        <section class="card" :aria-label="$t('search.step1')">
+          <h3>{{ $t('search.step1') }}</h3>
+          <div v-if="res.filters.course || res.filters.difficulty || res.filters.contains || res.relaxedDifficulty" class="filter-summary">
+            <span v-if="res.filters.course" class="filter-pill"><b>{{ $t('search.filterCourse') }}:</b> {{ res.filters.course }}</span>
+            <span v-if="res.filters.difficulty" class="filter-pill"><b>{{ $t('search.filterDifficulty') }}:</b> {{ res.filters.difficulty }}</span>
+            <span v-if="res.filters.contains" class="filter-pill"><b>{{ $t('search.filterContains') }}:</b> “{{ res.filters.contains }}”</span>
+            <span v-if="res.relaxedDifficulty" class="filter-pill filter-pill--notice">{{ $t('search.relaxedDifficulty') }}</span>
+          </div>
+          <p v-else class="mut">{{ $t('search.noActiveFilters') }}</p>
+          <details class="search-technical">
+            <summary>{{ $t('search.technicalDetails') }}</summary>
+            <pre class="codeblock">{{ res.filterJson }}</pre>
+          </details>
+        </section>
+        <section class="card" :aria-label="$t('search.step2')">
+          <h3>{{ $t('search.step2') }}</h3>
+          <p v-if="res.courseUnavailable" class="mut search-source">{{ $t('search.courseUnavailableNoRequest') }}</p>
+          <p v-else-if="res.real && !res.unrecognized" class="mut search-source">{{ $t('search.fromSpring') }} <code>GET /admin/questions</code>.</p>
+          <p v-else-if="res.real" class="mut search-source">{{ $t('search.noRequestSent') }}</p>
+          <p v-else class="mut search-source">{{ $t('search.localDemo') }}</p>
+          <details class="search-technical">
+            <summary>{{ $t('search.technicalDetails') }}</summary>
+            <pre class="codeblock">{{ res.requestJson }}</pre>
+          </details>
+        </section>
       </div>
       <div class="card">
-        <p v-if="res.unrecognized" class="mut" role="status">{{ $t('search.unsupported') }}</p>
+        <p v-if="res.courseUnavailable" class="err" role="alert">{{ $t('search.courseUnavailable') }}</p>
+        <p v-else-if="res.unrecognized" class="mut" role="status">{{ $t('search.unsupported') }}</p>
         <h3>{{ $t('search.step3Header', { n: res.rows.length }) }}</h3>
-        <p v-if="res.real" class="mut" style="margin:.15rem 0 .6rem;font-size:var(--fs-sm)">
-          {{ $t('search.fromSpring') }} <code>GET /admin/questions</code>.
-        </p>
-        <p v-else-if="!useReal()" class="mut" style="margin:.15rem 0 .6rem;font-size:var(--fs-sm)">
-          {{ $t('search.localDemo') }}
-        </p>
-        <p v-if="res.apiError" class="err" style="margin:.15rem 0 .6rem;font-size:var(--fs-sm)">{{ res.apiError }}</p>
+        <template v-if="res.real && res.apiStatus === 'ready' && !res.unrecognized && !res.courseUnavailable">
+          <p class="mut search-result-scope">
+            {{ $t(res.filters.difficulty ? 'search.resultScopeDifficulty' : 'search.resultScope', { shown: res.rows.length, loaded: res.loadedCount, total: res.serverTotal }) }}
+          </p>
+          <p v-if="res.hasMore" class="search-result-warning" role="note">{{ $t('search.moreResults', { limit: res.resultLimit }) }}</p>
+        </template>
+        <div v-if="res.apiError" class="search-error" role="alert">
+          <p class="err">{{ res.apiError }}</p>
+          <button class="btn sm" :disabled="busy" @click="run(res.relaxedDifficulty)">{{ $t('common.retry') }}</button>
+        </div>
         <div v-if="res.rows.length" class="tw">
           <table>
             <thead><tr><th>{{ $t('common.code') }}</th><th>{{ $t('bank.content') }}</th><th>{{ $t('course.topics') }}</th><th>{{ $t('bank.level') }}</th></tr></thead>
@@ -182,17 +265,38 @@ const byKeyword = () => { S.f.q = S.nlKw; S.f.page = 1; router.push('/bank') }
             </tbody>
           </table>
         </div>
-        <div v-else-if="!res.unrecognized" class="empty-box">
+        <div v-else-if="res.real && res.apiStatus === 'loading' && !res.courseUnavailable" class="empty-box" role="status">
+          <i class="spin" aria-hidden="true"></i><p class="mut">{{ $t('search.searching') }}</p>
+        </div>
+        <div v-else-if="!res.apiError && !res.unrecognized && !res.courseUnavailable" class="empty-box">
           <p class="mut">{{ $t('search.noMatch') }}</p>
           <div class="bar">
             <button v-if="res.hasLevel" class="btn sm pri" @click="run(true)">{{ $t('search.difficultyRelax') }}</button>
             <button class="btn sm" @click="byKeyword">{{ $t('search.keywordSearch') }}</button>
           </div>
         </div>
-        <div v-else class="bar">
+        <div v-else-if="res.unrecognized || res.courseUnavailable" class="bar">
           <button class="btn sm" @click="byKeyword">{{ $t('search.keywordSearch') }}</button>
         </div>
       </div>
     </template>
   </div>
 </template>
+
+<style scoped>
+.search-explain{align-items:stretch}
+.search-explain>.card{min-width:0}
+.filter-summary{display:flex;flex-wrap:wrap;gap:.5rem}
+.filter-pill{display:inline-flex;flex-wrap:wrap;align-items:baseline;gap:.25rem;padding:.35rem .65rem;border:1px solid var(--border);border-radius:999px;background:var(--tile);color:var(--text);font-size:var(--fs-sm);overflow-wrap:anywhere}
+.filter-pill--notice{border-color:var(--warning-border);background:var(--warning-soft);color:var(--warning-strong)}
+.search-technical{padding-top:.75rem;border-top:1px solid var(--border)}
+.search-technical summary{color:var(--primary-ink);font-size:var(--fs-sm);font-weight:600;cursor:pointer}
+.search-technical[open]{display:grid;gap:.65rem}
+.search-technical .codeblock{max-height:18rem;white-space:pre-wrap;overflow-wrap:anywhere}
+.search-source{margin:0;line-height:1.5;overflow-wrap:anywhere}
+.search-result-scope{margin:.25rem 0 0;font-size:var(--fs-sm)}
+.search-result-warning{margin:0;padding:.55rem .75rem;border:1px solid var(--warning-border);border-radius:var(--radius);background:var(--warning-soft);color:var(--warning-strong);font-size:var(--fs-sm)}
+.search-error{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:.75rem}
+.search-error .err{min-width:0;overflow-wrap:anywhere}
+@media(max-width:520px){.search-error{align-items:flex-start;flex-direction:column}}
+</style>

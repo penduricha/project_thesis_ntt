@@ -202,6 +202,9 @@ h1,h2,h3,h4,p,dl,dd{margin:0}b,th,h1,h2,h3,h4{font-weight:700}.mut,small{color:v
 .nav-group:first-child{margin-top:.5rem}
 .nv{display:flex;align-items:center;justify-content:flex-start;gap:.75rem;width:auto;margin:2px .75rem;min-height:2.625rem;padding:0 .875rem;border:0;border-radius:var(--radius);background:transparent;color:var(--text);font:inherit;font-size:var(--fs-sm);font-weight:500;text-align:left;cursor:pointer;transition:background-color .15s ease,color .15s ease}
 .nv svg{flex:none;width:1.25rem;height:1.25rem;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.nv__label{display:flex;flex-direction:column;align-items:flex-start;gap:.12rem;min-width:0;line-height:1.2}
+.nv__hint{font-size:.67rem;font-weight:500;line-height:1.15;color:var(--text-muted)}
+.nv.on .nv__hint{color:inherit;opacity:.82}
 .nv em{margin-left:auto;display:grid;place-items:center;min-width:1.4rem;height:1.4rem;padding:0 .35rem;border-radius:999px;background:var(--danger-fill);color:var(--on-primary);font-style:normal;font-size:.75rem;font-weight:700;line-height:1}
 .nv:hover{background:var(--surface-hover);color:var(--primary-ink)}
 .nv.on,.nv.on:hover{background:var(--primary-fill);color:var(--on-primary);font-weight:600}

@@ -1,7 +1,7 @@
 <script setup>
 import { computed, onMounted, ref, onBeforeUnmount } from 'vue'
 import { TFA_VIEW, TFA_ICON } from '../data/account.js'
-import { S, asUser, previewRole, log, toast, tfaOpen, tfaAsk, tfaDone, tfaAskReconcile, loadTfaStatus } from '../store.js'
+import { S, asUser, previewRole, log, toast, setUiPreference, tfaOpen, tfaAsk, tfaDone, tfaAskReconcile, loadTfaStatus } from '../store.js'
 import { auth } from '../auth/authStore.js'
 import Ico from '../components/Ico.vue'
 import { getPreference, setPreference, resolveTheme, watchSystemTheme, syncFromDom, THEME_OPTIONS } from '../theme.js'
@@ -47,7 +47,11 @@ const opts = computed(() => { locale.code; return [
   ['notifyTasks', tr('settings.notifyTasks'), tr('settings.notifyTasksHint'), tr('log.notifyOptChanged')],
   ['confirmDelete', tr('settings.confirmDelete'), tr('settings.confirmDeleteHint'), tr('log.confirmOptChanged')],
 ] })
-function setOpt(k, on, msg) { S[k] = on; log(msg, 'info'); toast(tr('settings.optSaved'), 'ok') }
+function setOpt(k, on, msg) {
+  const saved = setUiPreference(k, on)
+  log(msg, 'info')
+  toast(tr(saved ? 'settings.optSaved' : 'settings.optAppliedSession'), saved ? 'ok' : 'wa')
+}
 </script>
 
 <template>
@@ -133,6 +137,7 @@ function setOpt(k, on, msg) { S[k] = on; log(msg, 'info'); toast(tr('settings.op
           <span class="sopt__t"><b>{{ title }}</b><small>{{ desc }}</small></span>
           <span class="sw"><input type="checkbox" role="switch" :checked="S[k]" @change="setOpt(k, $event.target.checked, msg)"><span class="sw__ui" aria-hidden="true"></span></span>
         </label>
+        <small class="mut">{{ $t('settings.localPreferenceHint') }}</small>
       </div>
     </section>
   </div>
