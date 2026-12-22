@@ -1,28 +1,66 @@
-// Trang đăng nhập (và các trang cùng layout "login": quên mật khẩu, đăng ký, MFA).
+// Trang đăng nhập và các trang cùng layout "login": quên mật khẩu, đăng ký, MFA.
 //
 // Cấu trúc HTML do templates/core/login_layout.mustache của theme dựng: MỘT thẻ trắng ở giữa trang, không ảnh nền,
-// không biểu tượng, không khung "Welcome to Moodle". Biểu mẫu bên trong vẫn là core/loginform (không sửa), nên chỉ cần định kiểu lại.
+// không biểu tượng, không khung "Welcome to Moodle"; hướng dẫn đăng nhập do quản trị đặt (nếu có) hiện ở ô ghi chú ngay
+// dưới thẻ. Biểu mẫu bên trong vẫn là core/loginform và các mform của core (không sửa), nên chỉ cần định kiểu lại.
 //
-// Kiểu lấy từ project-design/UI_Accept_v3.html (bản thiết kế không có màn hình đăng nhập nên dùng đúng token của nó):
-// nền trang #f8faff, thẻ trắng viền #e3ebf5 bo 12px, ô nhập cao >= 44px viền #8596ad bo 8px, nút chính xanh đặc,
-// vòng tiêu điểm 2px màu chính, thông báo lỗi nền đỏ nhạt có vạch nhấn trái.
+// Nguyên tắc: sạch và dễ đọc. Một nền nhạt, một thẻ, một nút chính; mọi thứ phụ (đăng ký, khách, ngôn ngữ, cookies) nhỏ
+// hơn và nhạt hơn nút chính. Ô nhập cao >= 44px, viền rõ, chữ 16px (dưới 16px thì iOS tự phóng to khi bấm vào ô).
 //
 // Boost đặt các quy tắc cho .login-container ... bằng cùng độ ưu tiên; các quy tắc dưới đây đứng sau nên thắng.
 
-$ntt-login-width: 26rem;
+$ntt-login-width: 28rem;
 
-.pagelayout-login #page {
-    background-color: var(--#{$prefix}gray-100);
+// Ô nhập dùng chung cho trang đăng nhập và các mform (quên mật khẩu, đăng ký) bên trong thẻ.
+@mixin ntt-login-control {
+    min-height: 2.75rem; // 44px: đủ lớn để chạm trên điện thoại
+    font-size: 1rem;
+    background-color: var(--ntt-surface);
+    border-color: var(--ntt-border-strong);
+    border-radius: $ntt-radius;
+    box-shadow: none;
+
+    &:hover:not(:focus):not(:disabled) {
+        background-color: var(--ntt-surface);
+        border-color: var(--ntt-primary);
+    }
+
+    &:focus {
+        background-color: var(--ntt-surface);
+        border-color: var(--ntt-primary);
+        box-shadow: 0 0 0 1px var(--ntt-primary);
+    }
 }
 
-// --- Bố cục: thẻ ở giữa trang -------------------------------------------------------------------------------------
+// --- Nền trang và bố cục: thẻ ở giữa -------------------------------------------------------------------------------
+
+.pagelayout-login #page-wrapper {
+    min-height: 100vh;
+}
+
+.pagelayout-login #page {
+    flex: 1 0 auto;
+    background-color: var(--ntt-canvas);
+}
+
+// Chân trang của Moodle (đăng nhập hiện "You are not logged in", liên kết dữ liệu...) chỉ hiện trực tiếp ở màn hình hẹp;
+// cho nó cùng nền với trang thay vì dải trắng.
+.pagelayout-login #page-footer {
+    background-color: var(--ntt-canvas) !important; // stylelint-disable-line declaration-no-important
+    font-size: .875rem;
+
+    .footer-section {
+        border-color: var(--ntt-border) !important; // stylelint-disable-line declaration-no-important
+    }
+}
 
 .ntt-login {
     display: flex;
     align-items: center;
     justify-content: center;
     min-height: 100vh;
-    padding: 2rem 1rem;
+    // Đáy dày hơn đỉnh: thẻ nằm hơi cao hơn tâm màn hình thì nhìn cân hơn.
+    padding: 2rem 1rem 4rem;
 }
 
 .ntt-login-main {
@@ -31,17 +69,47 @@ $ntt-login-width: 26rem;
 }
 
 .ntt-login-card {
-    padding: 2rem;
+    padding: 2.25rem 2rem 1.5rem;
     background-color: var(--ntt-surface);
     border: 1px solid var(--ntt-border);
-    border-top: 4px solid var(--ntt-primary);
-    border-radius: $ntt-radius-card;
-    box-shadow: $ntt-shadow-card, 0 12px 32px rgba(0, 30, 60, .08);
+    border-radius: $border-radius-lg;
+    box-shadow: 0 1px 2px rgba(19, 82, 157, .06), 0 8px 24px rgba(0, 30, 60, .06);
 }
 
-// Logo site: ảnh duy nhất có thể xuất hiện, và chỉ khi quản trị đã đặt logo trong cài đặt site. Căn trái, cao tối đa 3rem.
+// Ô ghi chú dưới thẻ: hướng dẫn đăng nhập do quản trị đặt (Quản trị > Xác thực > Hướng dẫn).
+.ntt-login-note {
+    margin-top: 1rem;
+    padding: .875rem 1rem;
+    color: var(--ntt-text-muted);
+    font-size: .875rem;
+    line-height: 1.5;
+    background-color: var(--ntt-surface);
+    border: 1px solid var(--ntt-border);
+    border-radius: $ntt-radius;
+
+    // format_text() bọc nội dung trong một div, mỗi đoạn <p> có margin-bottom 1rem: bỏ ở đoạn cuối cho ô cân đối.
+    > :last-child,
+    p:last-child,
+    ul:last-child,
+    ol:last-child {
+        margin-bottom: 0;
+    }
+
+    a {
+        font-weight: 600;
+    }
+}
+
+// Core in thêm một bản hướng dẫn trong biểu mẫu ở màn hình < 992px (vì từ 992px nó nằm ở panel trái đã bỏ). Ô ghi chú
+// ở trên đã hiện ở mọi cỡ màn hình, nên ẩn bản đó đi để không lặp. Từ 992px Bootstrap đã ẩn nó sẵn.
+.ntt-login-card .loginform > .d-lg-none {
+    display: none;
+}
+
+// --- Đầu thẻ: logo, tiêu đề, dòng phụ (căn giữa) -------------------------------------------------------------------
+
+// Logo site: ảnh duy nhất có thể xuất hiện, và chỉ khi quản trị đã đặt logo trong cài đặt site. Cao tối đa 3rem.
 .ntt-login-card #loginlogo {
-    justify-content: flex-start !important; // stylelint-disable-line declaration-no-important
     margin-bottom: 1.25rem !important; // stylelint-disable-line declaration-no-important
 
     img {
@@ -49,8 +117,6 @@ $ntt-login-width: 26rem;
         max-height: 3rem;
     }
 }
-
-// --- Tiêu đề --------------------------------------------------------------------------------------------------------
 
 .login-heading,
 .login-container h2 {
@@ -63,20 +129,24 @@ $ntt-login-width: 26rem;
         font-size: 1.5rem;
         font-weight: 700;
         line-height: 1.3;
+        text-align: center;
     }
 
     // Dòng "Log in to <tên site>".
     > p.text-muted {
-        font-size: .875rem;
+        margin-bottom: 1.75rem !important; // stylelint-disable-line declaration-no-important
+        font-size: .9375rem;
+        text-align: center;
     }
 }
 
-// --- Biểu mẫu -------------------------------------------------------------------------------------------------------
+// --- Biểu mẫu đăng nhập ---------------------------------------------------------------------------------------------
 
 .login-container .login-form {
     .form-label {
         margin-bottom: .375rem;
         color: var(--ntt-text);
+        font-size: .875rem;
         font-weight: 600;
     }
 
@@ -88,28 +158,12 @@ $ntt-login-width: 26rem;
         }
 
         .form-control {
-            min-height: 2.75rem; // 44px: đủ lớn để chạm trên điện thoại
+            @include ntt-login-control;
             padding-inline-start: 2.75rem;
-            font-size: 1rem; // < 16px thì iOS tự phóng to khi bấm vào ô
-            background-color: var(--ntt-surface);
-            border-color: var(--ntt-border-strong);
-            border-radius: $ntt-radius;
-            box-shadow: none;
 
             &::placeholder {
                 color: var(--ntt-text-muted);
                 opacity: 1;
-            }
-
-            &:hover:not(:focus):not(:disabled) {
-                background-color: var(--ntt-surface);
-                border-color: var(--ntt-primary);
-            }
-
-            &:focus {
-                background-color: var(--ntt-surface);
-                border-color: var(--ntt-primary);
-                box-shadow: 0 0 0 1px var(--ntt-primary);
             }
 
             // Trình duyệt tự điền: Chrome tô nền xanh nhạt khó coi, giữ nền trắng của thiết kế.
@@ -118,8 +172,10 @@ $ntt-login-width: 26rem;
             &:-webkit-autofill:focus {
                 -webkit-text-fill-color: var(--ntt-text);
                 caret-color: var(--ntt-text);
-                -webkit-box-shadow: 0 0 0 1000px var(--ntt-surface) inset !important; // stylelint-disable-line declaration-no-important
-                box-shadow: 0 0 0 1000px var(--ntt-surface) inset !important; // stylelint-disable-line declaration-no-important
+                // stylelint-disable-next-line declaration-no-important
+                -webkit-box-shadow: 0 0 0 1000px var(--ntt-surface) inset !important;
+                // stylelint-disable-next-line declaration-no-important
+                box-shadow: 0 0 0 1000px var(--ntt-surface) inset !important;
             }
         }
 
@@ -161,7 +217,11 @@ $ntt-login-width: 26rem;
         }
     }
 
-    // "Forgot password?": nhỏ, đậm, màu chính, vùng bấm đủ cao.
+    // "Forgot password?": nhỏ, đậm, màu chính, vùng bấm đủ cao; nằm sát ô mật khẩu mà nó thuộc về.
+    .login-form-password {
+        margin-bottom: .25rem !important; // stylelint-disable-line declaration-no-important
+    }
+
     .text-end a {
         display: inline-block;
         padding: .25rem 0;
@@ -169,9 +229,11 @@ $ntt-login-width: 26rem;
         font-weight: 600;
     }
 
+    // Nút chính: duy nhất, rộng hết thẻ.
     .login-form-submit .btn {
         min-height: 2.75rem;
         font-size: 1rem;
+        font-weight: 600;
     }
 }
 
@@ -193,13 +255,32 @@ $ntt-login-width: 26rem;
 // --- Phần dưới biểu mẫu: dòng đăng ký, đăng nhập bên thứ ba, khách, ngôn ngữ, cookies ------------------------------
 
 .login-container {
+    // Dòng "Sign up" (kèm câu giải thích nếu có): nhỏ hơn nút chính nhưng vẫn là liên kết đậm, dễ thấy.
+    .loginform > .text-center.small {
+        margin-top: .5rem;
+        font-size: .9375rem !important; // stylelint-disable-line declaration-no-important
+
+        a {
+            font-weight: 600;
+        }
+    }
+
     // Boost để "my-5" (3rem) quanh các khối này, trong thẻ hẹp thì quá thưa.
     .login-separator {
         margin-block: 1.25rem !important; // stylelint-disable-line declaration-no-important
     }
 
+    // Chân thẻ: ngôn ngữ (đầu dòng) và "Cookies notice" (cuối dòng) cùng một hàng, tách khỏi phần trên bằng một đường kẻ.
+    // Dùng float thay vì flex cho .loginform để không làm đổi cách các lề dọc của core gộp vào nhau.
     .login-languagemenu {
-        margin-block: 1.25rem !important; // stylelint-disable-line declaration-no-important
+        float: inline-start;
+        align-items: center;
+        justify-content: flex-start !important; // stylelint-disable-line declaration-no-important
+        width: 50%;
+        min-height: 2.75rem;
+        margin: .75rem 0 0 !important; // stylelint-disable-line declaration-no-important
+        padding-top: .5rem;
+        border-top: 1px solid var(--ntt-border);
     }
 
     .login-identityprovider-btn {
@@ -207,6 +288,7 @@ $ntt-login-width: 26rem;
         align-items: center;
         justify-content: center;
         gap: .5rem;
+        width: 100%;
         min-height: 2.75rem;
         background-color: var(--ntt-surface);
         border-color: var(--ntt-border-strong);
@@ -219,7 +301,7 @@ $ntt-login-width: 26rem;
         }
     }
 
-    // "Cookies notice": nằm cuối thẻ, tách bằng đường kẻ mảnh.
+    // "Cookies notice": cuối thẻ, tách bằng đường kẻ mảnh. Một mình thì ở giữa; đi sau menu ngôn ngữ thì về cuối dòng.
     .login-cookiesnotice {
         margin-top: 1.5rem;
         padding-top: 1rem;
@@ -227,6 +309,7 @@ $ntt-login-width: 26rem;
 
         .btn-link {
             color: var(--ntt-text-muted);
+            font-size: .875rem;
 
             &:hover,
             &:focus {
@@ -234,6 +317,88 @@ $ntt-login-width: 26rem;
             }
         }
     }
+
+    .login-languagemenu + .login-cookiesnotice {
+        display: flex;
+        float: inline-end;
+        align-items: center;
+        justify-content: flex-end;
+        width: 50%;
+        min-height: 2.75rem;
+        margin-top: .75rem;
+        padding-top: .5rem;
+        text-align: end;
+    }
+}
+
+// Float của hai khối trên: chặn để thẻ ôm hết chân trang.
+.ntt-login-card .loginform::after {
+    display: table;
+    clear: both;
+    content: "";
+}
+
+// --- Các trang cùng layout dùng mform của core (quên mật khẩu, đăng ký tài khoản) -----------------------------------
+//
+// Mặc định Boost chia nhãn (cột 3/12) và ô nhập (cột 9/12) thành hai cột, ô nhập còn có độ rộng riêng (size=20/30), nên
+// trong thẻ hẹp các ô lệch chiều rộng nhau. Ở đây xếp nhãn lên trên, ô nhập rộng hết thẻ, giống trang đăng nhập.
+
+.ntt-login-card .mform {
+    // Boost đệm 15px hai bên mform ở màn hình hẹp; thẻ đã có đệm riêng nên bỏ, cho khớp với đoạn mô tả phía trên.
+    padding-inline: 0;
+
+    .fitem.row {
+        margin-inline: 0;
+
+        > [class*="col-"] {
+            flex: 0 0 100%;
+            width: 100%;
+            max-width: 100%;
+            padding-inline: 0;
+        }
+    }
+
+    .col-form-label {
+        padding-bottom: .375rem;
+        color: var(--ntt-text);
+        font-size: .875rem;
+        font-weight: 600;
+    }
+
+    .form-control,
+    .form-select {
+        @include ntt-login-control;
+        width: 100%;
+    }
+
+    // Tiêu đề nhóm ("Search by username"...): nhỏ hơn h3 mặc định.
+    h3 {
+        font-size: 1rem;
+        font-weight: 600;
+    }
+
+    hr {
+        margin-block: 1rem;
+        border-color: var(--ntt-border);
+        opacity: 1;
+    }
+
+    .btn {
+        min-height: 2.75rem;
+        font-weight: 600;
+    }
+
+    .btn-primary {
+        min-width: 8rem;
+    }
+}
+
+// Câu hướng dẫn ở đầu trang quên mật khẩu: đoạn mô tả, không phải tiêu đề. Boost cho cỡ chữ lớn và đệm trên/dưới 1rem.
+.ntt-login-card [role="main"] > .box.generalbox {
+    padding-top: 0 !important; // stylelint-disable-line declaration-no-important
+    color: var(--ntt-text-muted);
+    font-size: .9375rem;
+    line-height: 1.55;
 }
 
 // --- Màn hình nhỏ: thẻ sát mép, chừa chỗ cho bàn phím ---------------------------------------------------------------
@@ -241,7 +406,8 @@ $ntt-login-width: 26rem;
 @include media-breakpoint-down(sm) {
     .ntt-login {
         align-items: flex-start;
-        padding: 1rem .75rem;
+        min-height: 0;
+        padding: 1rem .75rem 2rem;
     }
 
     .ntt-login-card {

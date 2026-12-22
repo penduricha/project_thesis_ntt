@@ -25,14 +25,22 @@
     has configured one). Nothing else changes: the form itself (core/loginform) and every form-related id, name and class are
     untouched, so login behaviour, JavaScript and Behat selectors keep working.
 
+    The one thing the left panel carried that a visitor needs is the administrator's own login instructions
+    ("Site administration > Plugins > Authentication > Manage authentication > Instructions"). Core shows them in the left
+    panel from 992px up and inside the form below that, so with no left panel they disappeared on desktop. NTT shows them
+    once, under the card, at every width (the copy that core/loginform prints below 992px is hidden in login.scss).
+
     Context variables required for this template:
     * output - The core renderer output object (provides main_content).
+    * leftinstructions - Optional. The formatted authentication instructions, set by theme_boost/layout/login.php only
+      when the administrator has configured them.
 
     Example context (json):
     {
         "output": {
             "main_content": "<h1>Login form goes here</h1>"
-        }
+        },
+        "leftinstructions": "<p>Students sign in with their student ID.</p>"
     }
 }}
 <div id="page-content" class="ntt-login">
@@ -42,6 +50,11 @@
             <div class="login-container ntt-login-card">
                 {{{ output.main_content }}}
             </div>
+            {{#leftinstructions}}
+                <div class="ntt-login-note" role="note">
+                    {{{ leftinstructions }}}
+                </div>
+            {{/leftinstructions}}
         </div>
     </div>
 </div>
