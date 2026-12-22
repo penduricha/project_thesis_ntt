@@ -109,6 +109,14 @@ $font-family-fallback: "Noto Sans",
 // dùng cho huy hiệu/nền phụ, nút phụ được tạo kiểu riêng trong post.scss).
 $secondary: #5b6b82 !default;
 
+// Chữ tối do Bootstrap `color-contrast()` chọn trên nền sáng/trung tính (nút vàng, `.table-*`, huy hiệu...).
+// Mặc định lấy $black = #0b1626 (xanh đen). Với màu đó, các nền có độ sáng tương đối khoảng 0,18-0,21 (đỏ trung bình)
+// KHÔNG đạt 4,5:1 với cả chữ trắng lẫn chữ #0b1626, nên mỗi lần biên dịch theme (upgrade.php, purge_caches.php, đổi theme)
+// scssphp ghi cảnh báo "Found no color leading to 4.5:1 contrast ratio against #e23737 / #e44444" (vòng lặp đồng hồ
+// đếm ngược `timeleft0..16` của Boost, theme/boost/scss/moodle/modules.scss). Chữ đen thuần khép khoảng hở đó nên
+// cảnh báo không còn, đồng thời độ tương phản chữ trên nền sáng chỉ tăng lên.
+$color-contrast-dark: #000 !default;
+
 // Hình khối.
 $border-radius:    .5rem !default;      // 8px: nút, ô nhập, menu
 $border-radius-sm: .375rem !default;    // 6px: chip, mã
