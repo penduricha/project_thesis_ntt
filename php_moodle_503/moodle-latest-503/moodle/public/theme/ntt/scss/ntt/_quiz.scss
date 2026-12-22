@@ -97,27 +97,7 @@
         color: var(--ntt-text-muted);
     }
 
-    // Đáp án: mỗi lựa chọn là một ô viền mảnh, hover nền nhạt (khớp _question.scss).
-    .que.multichoice .answer div.r0,
-    .que.multichoice .answer div.r1 {
-        padding: .625rem .75rem;
-        border: 1px solid var(--ntt-border);
-        border-radius: $ntt-radius;
-        background-color: transparent;
-        transition: background-color .15s ease, border-color .15s ease;
-
-        &:not(.correct):not(.incorrect):hover {
-            border-color: var(--ntt-primary);
-            background-color: transparent;
-        }
-    }
-
-    // The selection remains obvious by its border, without covering review feedback.
-    .que.multichoice .answer div.r0:not(.correct):not(.incorrect):has(input[type="radio"]:checked),
-    .que.multichoice .answer div.r1:not(.correct):not(.incorrect):has(input[type="radio"]:checked) {
-        border-color: var(--ntt-primary);
-        background-color: transparent;
-    }
+    // Đáp án (A B C D, Đúng/Sai): xem _quiz-options.scss.
 
     // Đáp án đúng/sai khi XEM LẠI bài — tô đậm để sinh viên thấy ngay.
     .que .correctness.correct,

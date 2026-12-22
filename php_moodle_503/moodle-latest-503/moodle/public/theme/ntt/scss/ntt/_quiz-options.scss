@@ -1,0 +1,141 @@
+// Đáp án trắc nghiệm của quiz (A B C D, Đúng/Sai): sạch, trung tính, theo kiểu đề thi TOEIC / IELTS làm trên máy.
+//
+// Nguyên tắc (yêu cầu của đề án: "không màu mè, hạn chế style cầu kì"):
+//  1. Mỗi đáp án là MỘT hàng chữ nhật viền mảnh, chữ cái (A, B, C, D) đậm đứng trước; không huy hiệu, không hình tròn,
+//     không bóng đổ.
+//  2. Chỉ dùng màu trung tính (chữ, viền xám). Màu thương hiệu và màu trạng thái không tô nền hàng đáp án.
+//  3. Hàng đang chọn: viền màu chữ dày 2px (không đổi kích thước hàng nên không nhảy bố cục) + nền xám nhạt.
+//     Radio/checkbox cùng màu chữ.
+//  4. Khi xem lại bài: hàng đúng/sai chỉ đổi màu viền. Biểu tượng ✓/✗ và chữ "Correct/Incorrect" của Moodle vẫn có sẵn,
+//     nên người mù màu vẫn phân biệt được (WCAG 1.4.1), không cần nền xanh/đỏ.
+//  5. Cả hàng bấm được (trắc nghiệm: nhãn phủ kín hàng của Moodle; Đúng/Sai: nhãn kéo giãn bằng ::after), vùng bấm cao >= 48px.
+//
+// Áp dụng cho mọi nơi dùng .que (làm bài, xem lại, xem trước câu hỏi trong ngân hàng) nên không bó trong .path-mod-quiz.
+// Thay cho ba khối cũ rải ở _question.scss, _quiz.scss và _surfaces.scss (cùng chồng lên nhau: viền xanh, nền xanh/đỏ).
+
+@each $ntt-qtype in multichoice, truefalse, calculatedmulti {
+    .que.#{$ntt-qtype} .answer {
+        // Hàng đáp án. Gốc của Moodle/Boost: flex, padding .75rem 0, không viền, canh đầu dòng.
+        div.r0,
+        div.r1 {
+            position: relative;
+            display: flex;
+            align-items: center;
+            gap: .75rem;
+            margin: 0 0 .5rem;
+            padding: .75rem 1rem;
+            border: 1px solid var(--ntt-border-strong);
+            border-radius: $border-radius-sm;
+            background-color: transparent;
+            transition: background-color .15s ease;
+
+            // Chỉ hàng còn bấm được mới phản hồi khi rê chuột (xem lại bài thì input bị disabled).
+            &:has(input:enabled):hover {
+                background-color: var(--ntt-surface-hover);
+            }
+
+            // Đang chọn. Viền 1px + vòng 1px cùng màu = viền 2px mà kích thước hộp không đổi.
+            &:has(input:checked):not(.correct):not(.incorrect) {
+                border-color: var(--ntt-text);
+                box-shadow: 0 0 0 1px var(--ntt-text);
+                background-color: var(--ntt-surface-hover);
+            }
+
+            // Xem lại bài: đáp án sinh viên chọn đúng / sai (chỉ đổi viền, không tô nền).
+            &.correct {
+                border-color: var(--ntt-success);
+                box-shadow: 0 0 0 1px var(--ntt-success);
+            }
+
+            &.incorrect {
+                border-color: var(--ntt-danger);
+                box-shadow: 0 0 0 1px var(--ntt-danger);
+            }
+
+            // Điều hướng bằng bàn phím: input nhỏ nên viền cả hàng cho dễ thấy vị trí.
+            &:has(input:focus-visible) {
+                outline: 2px solid var(--ntt-primary);
+                outline-offset: 2px;
+            }
+
+            // Radio / hộp kiểm: to hơn mặc định 14px của Moodle, cùng màu chữ thay cho xanh thương hiệu.
+            input[type="radio"],
+            input[type="checkbox"] {
+                flex: 0 0 auto;
+                width: 1.25rem;
+                height: 1.25rem;
+                margin: 0;
+                accent-color: var(--ntt-text);
+            }
+
+            // Phần chữ chiếm hết bề ngang còn lại, tự xuống dòng khi đáp án dài.
+            [data-region="answer-label"] {
+                flex: 1 1 auto;
+                min-width: 0;
+                align-items: baseline;
+            }
+
+            // Chữ cái đáp án: Moodle in thường ("a.") theo tuỳ chọn đánh số của câu hỏi; chữ hoa đọc giống đề thi hơn.
+            .answernumber {
+                min-width: 1.75rem;
+                font-weight: 700;
+                text-transform: uppercase;
+            }
+
+            // Nhận xét riêng của đáp án: bỏ nền vàng #fff3bf của plugin, chữ nhạt đứng sau đáp án.
+            .specificfeedback {
+                padding: 0;
+                background: transparent;
+                color: var(--ntt-text-muted);
+                font-size: .875rem;
+            }
+        }
+    }
+}
+
+// Biểu tượng ✓/✗ cạnh đáp án là tín hiệu THỨ HAI (ngoài màu viền) cho người mù màu nên phải đọc được. Theme đặt cứng
+// `.text-success/.text-danger { color: #145b2f/#951616 !important }` cho nền sáng; trên nền tối chỉ còn tương phản 1.7:1 (đo bằng
+// trình duyệt). Chỉ ở chế độ tối và chỉ cho biểu tượng trong hàng đáp án, dùng màu đã hiệu chỉnh cho nền tối của token.
+@include color-mode(dark) {
+    .que .answer div.correct .icon {
+        // stylelint-disable-next-line declaration-no-important
+        color: var(--ntt-success) !important;
+    }
+
+    .que .answer div.incorrect .icon {
+        // stylelint-disable-next-line declaration-no-important
+        color: var(--ntt-danger) !important;
+    }
+}
+
+// Đúng/Sai (qtype_truefalse): Moodle chỉ in `<input> + <label class="ms-1">` không có nhãn phủ kín hàng như trắc nghiệm.
+// Kéo giãn nhãn ra khắp hàng (hàng đã position: relative) để bấm đâu trong hàng cũng chọn được.
+.que.truefalse .answer div.r0,
+.que.truefalse .answer div.r1 {
+    label {
+        flex: 1 1 auto;
+        margin: 0;
+        font-size: 1rem;
+
+        &::after {
+            content: "";
+            position: absolute;
+            inset: 0;
+        }
+    }
+
+    // Biểu tượng đúng/sai (xem lại bài) nằm trên lớp kéo giãn của nhãn.
+    .questioncorrectnessicon {
+        position: relative;
+        z-index: 1;
+    }
+}
+
+// Câu dẫn "Select one:" / "Select one or more:" sát với danh sách đáp án hơn và nhạt đi, không tranh với đề bài.
+.que.multichoice .prompt,
+.que.calculatedmulti .prompt {
+    margin-bottom: .75rem;
+    color: var(--ntt-text-muted);
+    font-size: .875rem;
+    font-weight: 600;
+}

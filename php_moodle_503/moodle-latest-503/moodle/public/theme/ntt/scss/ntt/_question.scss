@@ -592,36 +592,7 @@ body#page-question-edit {
     border-radius: $ntt-radius;
 }
 
-// Câu trắc nghiệm nhiều lựa chọn: mỗi đáp án là một ô viền mảnh (.o).
-.que.multichoice .answer > div {
-    padding: .45rem .75rem;
-    margin-bottom: .5rem;
-    border: 1px solid var(--ntt-border);
-    border-radius: $ntt-radius;
-    background-color: var(--ntt-surface);
-    transition: border-color .15s ease, background-color .15s ease;
-
-    &:hover {
-        border-color: var(--ntt-border-strong);
-    }
-
-    // Đáp án đang chọn.
-    &:has(input:checked) {
-        border-color: var(--ntt-primary);
-        background-color: var(--ntt-primary-soft);
-    }
-
-    // Sau khi chấm: đúng = xanh lá nhạt, sai = đỏ nhạt (.o.on trong thiết kế).
-    &.correct {
-        border-color: var(--ntt-success-border);
-        background-color: var(--ntt-success-soft);
-    }
-
-    &.incorrect {
-        border-color: var(--ntt-danger-border);
-        background-color: var(--ntt-danger-soft);
-    }
-}
+// Đáp án trắc nghiệm / Đúng-Sai: xem _quiz-options.scss.
 
 // Huy hiệu đúng/sai/một phần của Moodle: dùng màu mới.
 .que .correctness {

@@ -28,6 +28,9 @@
 // Neutral surfaces are presentation-only; keep Moodle status and focus states.
 @import "ntt/surfaces";
 
+// Đáp án trắc nghiệm của quiz: trung tính, kiểu đề thi TOEIC/IELTS (thay cho các khối cũ trong question/quiz/surfaces).
+@import "ntt/quiz-options";
+
 // Grader presentation and the Private files header avatar.
 @import "ntt/grader";
 

@@ -74,32 +74,6 @@ body[id^="page-course-view-"] .course-section .availabilityinfo {
     border-radius: 10px;
     color: var(--ntt-text);
 }
-.path-mod-quiz .que.multichoice .answer div.r0:not(.correct):not(.incorrect),
-.path-mod-quiz .que.multichoice .answer div.r1:not(.correct):not(.incorrect),
-.path-question .que.multichoice .answer > div:not(.correct):not(.incorrect) {
-    background-color: transparent;
-    border-color: var(--ntt-border-strong);
-}
-.path-mod-quiz .que.multichoice .answer div.r0:not(.correct):not(.incorrect):has(input:checked),
-.path-mod-quiz .que.multichoice .answer div.r1:not(.correct):not(.incorrect):has(input:checked),
-.path-question .que.multichoice .answer > div:not(.correct):not(.incorrect):has(input:checked) {
-    // Đáp án đã chọn chỉ đổi màu viền (không thêm vạch dày bên trái): viền đủ bốn cạnh, đồng đều với các đáp án khác.
-    background-color: transparent;
-    border-color: var(--ntt-on-primary-soft);
-}
-.path-mod-quiz .que.multichoice .answer div.r0:not(.correct):not(.incorrect):hover,
-.path-mod-quiz .que.multichoice .answer div.r1:not(.correct):not(.incorrect):hover {
-    background-color: transparent;
-    border-color: var(--ntt-on-primary-soft);
-}
-.path-mod-quiz .que.multichoice .answer div.correct {
-    border-color: var(--ntt-success-border);
-    background-color: var(--ntt-success-soft);
-}
-.path-mod-quiz .que.multichoice .answer div.incorrect {
-    border-color: var(--ntt-danger-border);
-    background-color: var(--ntt-danger-soft);
-}
 
 // Highlighted attempt stays recognisable; sticky cells remain opaque while
 // scrolling so other rows cannot show through them.
