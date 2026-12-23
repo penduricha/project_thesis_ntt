@@ -39,13 +39,15 @@ public class DemoDataInit implements ApplicationRunner {
         }
         List<IssueType> seeds = List.of(
                 new IssueType("spelling", "Lỗi chính tả", true, 10),
-                new IssueType("grammar", "Lỗi ngữ pháp", true, 20),
-                new IssueType("logic", "Lỗi logic / mơ hồ / thiếu dữ kiện", true, 30),
-                new IssueType("distractor", "Phương án nhiễu kém chất lượng", true, 40),
-                new IssueType("key_doubt", "Nghi ngờ sai đáp án", false, 50),
+                new IssueType("grammar", "Ngữ pháp và diễn đạt", true, 20),
+                new IssueType("presentation", "Trình bày / diễn đạt (legacy; quy đổi sang ngữ pháp và diễn đạt)", false, 30),
+                new IssueType("logic", "Lỗi logic / mơ hồ / thiếu dữ kiện", true, 40),
+                new IssueType("distractor", "Phương án nhiễu kém chất lượng", true, 50),
+                new IssueType("style", "Văn phong / nhất quán thuật ngữ (legacy; không tính điểm)", false, 60),
+                new IssueType("key_doubt", "Nghi ngờ sai đáp án", false, 70),
                 new IssueType("none", "Không có lỗi", false, 900)
         );
         repo.saveAll(seeds);
-        log.info("Đã nạp {} loại lỗi chuẩn hóa (5 nhãn + none) vào ntt_issue_types", seeds.size());
+        log.info("Đã nạp {} mã loại lỗi (gồm các mã legacy) vào ntt_issue_types", seeds.size());
     }
 }

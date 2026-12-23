@@ -114,6 +114,36 @@ class ProposalEvaluatorTest(unittest.TestCase):
                 self.predictions, self.metadata, "TEST", 10, 1, False,
             )
 
+    def test_legacy_presentation_maps_to_grammar_and_style_is_not_scored(self) -> None:
+        legacy_labels = self.root / "legacy-labels.csv"
+        self._write_csv(legacy_labels,
+                        ("item_id", "spelling", "presentation", "logic", "distractor", "style"),
+                        [{"item_id": self.ids[0], "spelling": 0, "presentation": 1,
+                          "logic": 0, "distractor": 0, "style": 1}])
+        labels = evaluator.load_labels(legacy_labels, {self.ids[0]})
+        self.assertEqual(labels[self.ids[0]], {
+            "spelling": 0, "grammar": 1, "logic": 0, "distractor": 0,
+        })
+
+        legacy_predictions = self.root / "legacy-predictions.csv"
+        rows = self._prediction_matrix({(self.ids[2], "grammar"): 1})
+        for row in rows:
+            if row["issue_type"] == "grammar":
+                row["issue_type"] = "presentation"
+        rows.append({"item_id": self.ids[0], "issue_type": "style", "predicted": 1})
+        self._write_csv(legacy_predictions, evaluator.PREDICTION_FIELDS, rows)
+        predictions = evaluator.load_predictions(legacy_predictions, set(self.ids))
+        self.assertEqual(predictions[(self.ids[2], "grammar")], 1)
+        self.assertEqual(len(predictions), len(self.ids) * len(evaluator.ISSUES))
+        self.assertFalse(any(issue == "style" for _, issue in predictions))
+
+    def test_grammar_and_legacy_presentation_predictions_cannot_duplicate_a_cell(self) -> None:
+        rows = self._prediction_matrix({})
+        rows.append({"item_id": self.ids[0], "issue_type": "presentation", "predicted": 1})
+        self._write_csv(self.predictions, evaluator.PREDICTION_FIELDS, rows)
+        with self.assertRaisesRegex(evaluator.EvaluationError, "duplicate prediction"):
+            evaluator.load_predictions(self.predictions, set(self.ids))
+
     def test_source_group_must_not_cross_dev_test(self) -> None:
         rows = []
         for index, item_id in enumerate(("v1", "v2")):

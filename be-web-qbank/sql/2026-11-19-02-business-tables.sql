@@ -76,8 +76,9 @@ CREATE TABLE IF NOT EXISTS ntt_topics
 -- bằng CTE đệ quy khi đổi parent_id (xem docs/nghiep-vu/02-ke-hoach-mo-rong-csdl.md mục 7).
 
 -- 2.3 Loại lỗi (danh mục dùng chung cho AI và nhãn thực nghiệm)
---     Đồng bộ với enum error_type trong notebook Qwen: spelling / logic / presentation / none
---     (+ 2 giá trị mở rộng: distractor = phương án nhiễu kém, style = diễn đạt chưa rõ)
+--     Các nhãn được tính điểm: spelling / grammar (gồm diễn đạt) / logic / distractor.
+--     presentation và style vẫn giữ làm mã legacy để đọc dữ liệu cũ; presentation quy về grammar,
+--     còn style không tham gia tính điểm.
 CREATE TABLE IF NOT EXISTS ntt_issue_types
 (
     issue_type   VARCHAR(20)  NOT NULL,
@@ -91,11 +92,11 @@ CREATE TABLE IF NOT EXISTS ntt_issue_types
 
 INSERT INTO ntt_issue_types (issue_type, label_vi, is_evaluated, sort_order)
 VALUES ('spelling', 'Lỗi chính tả', 1, 10),
-       ('grammar', 'Lỗi ngữ pháp', 1, 20),
-       ('presentation', 'Trình bày / diễn đạt chưa rõ', 1, 30),
+       ('grammar', 'Ngữ pháp và diễn đạt', 1, 20),
+       ('presentation', 'Trình bày / diễn đạt (legacy; quy đổi sang ngữ pháp và diễn đạt)', 0, 30),
        ('logic', 'Logic câu dẫn - đáp án không khớp', 1, 40),
        ('distractor', 'Phương án nhiễu kém', 1, 50),
-       ('style', 'Văn phong / nhất quán thuật ngữ', 1, 60),
+       ('style', 'Văn phong / nhất quán thuật ngữ (legacy; không tính điểm)', 0, 60),
        ('key_doubt', 'Nghi ngờ đáp án đúng bị gán nhầm', 0, 70),
        ('none', 'Không phát hiện lỗi (đã duyệt mẫu)', 0, 900)
 ON DUPLICATE KEY UPDATE label_vi = VALUES(label_vi),

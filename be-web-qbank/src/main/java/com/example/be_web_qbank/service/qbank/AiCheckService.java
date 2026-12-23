@@ -236,11 +236,14 @@ public class AiCheckService {
         List<AiSuggestion> list = suggestions.findByTaskIdOrderBySeqNoAsc(taskId);
         List<AiSuggestionView> views = new ArrayList<>(list.size());
         for (AiSuggestion s : list) {
+            String issueType = IssueTypeTaxonomy.canonicalCode(s.getIssueType());
+            String storedLabel = labels.getOrDefault(s.getIssueType(),
+                    labels.getOrDefault(issueType, issueType));
             views.add(new AiSuggestionView(
                     s.getSuggestionId(),
                     s.getSeqNo(),
-                    s.getIssueType(),
-                    labels.getOrDefault(s.getIssueType(), s.getIssueType()),
+                    issueType,
+                    IssueTypeTaxonomy.displayLabel(issueType, storedLabel),
                     s.getSeverity() == null ? null : s.getSeverity().dbValue(),
                     s.getTargetField() == null ? null : s.getTargetField().dbValue(),
                     s.getOriginalText(),

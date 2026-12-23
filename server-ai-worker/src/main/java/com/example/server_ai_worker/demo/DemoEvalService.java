@@ -13,6 +13,7 @@ import com.example.server_ai_worker.service.ai.NodePool;
 import com.example.server_ai_worker.service.ai.OllamaClient;
 import com.example.server_ai_worker.service.ai.RulePreflightChecker;
 import com.example.server_ai_worker.service.ai.ChatSpec;
+import com.example.server_ai_worker.util.IssueTypeTaxonomy;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ObjectNode;
@@ -318,7 +319,12 @@ public class DemoEvalService {
         item.setModelName(out.modelName());
         item.setNodeName(out.nodeName());
         item.setErrorCode(out.errorCode());
-        boolean ok = out.errorCode() == null && out.predictedLabel().equals(q.getGoldIssueType());
+        String gold = IssueTypeTaxonomy.canonicalCode(q.getGoldIssueType());
+        String predicted = IssueTypeTaxonomy.canonicalCode(out.predictedLabel());
+        boolean ok = out.errorCode() == null
+                && !IssueTypeTaxonomy.STYLE.equals(gold)
+                && gold != null
+                && gold.equals(predicted);
         item.setPredictionCorrect(ok);
         items.save(item);
         return ok;
@@ -508,8 +514,14 @@ public class DemoEvalService {
         Map<String, int[]> perDomain = new HashMap<>();
 
         for (DemoEvalItem it : list) {
-            String pred = it.getPredictedLabel();
-            String gold = it.getGoldLabel();
+            String pred = IssueTypeTaxonomy.canonicalCode(it.getPredictedLabel());
+            String gold = IssueTypeTaxonomy.canonicalCode(it.getGoldLabel());
+            if (IssueTypeTaxonomy.STYLE.equals(gold)) {
+                continue; // style is legacy metadata, not a scored gold class
+            }
+            if (IssueTypeTaxonomy.STYLE.equals(pred)) {
+                pred = "none"; // no scored issue was predicted
+            }
             int[] d = perDomain.computeIfAbsent(it.getSubjectCode(), k -> new int[2]);
             d[0]++;
             if ("error".equals(pred)) {

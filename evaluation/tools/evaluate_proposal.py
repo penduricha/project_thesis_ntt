@@ -26,6 +26,7 @@ MANIFEST_FIELDS = (
     "stem", "option_a", "option_b", "option_c", "option_d", "correct_label",
 )
 LABEL_FIELDS = ("item_id", *ISSUES)
+LABEL_REQUIRED_FIELDS = ("item_id", "spelling", "logic", "distractor")
 PREDICTION_FIELDS = ("item_id", "issue_type", "predicted")
 METADATA_REQUIRED = ("scenario_id", "run_id", "timestamp_utc", "code_commit",
                      "dataset_version", "platform", "split", "seed")
@@ -62,6 +63,11 @@ def read_csv(path: Path, required_fields: Iterable[str]) -> list[dict[str, str]]
 
 def cell(row: dict[str, str], field: str) -> str:
     return (row.get(field) or "").strip()
+
+
+def canonical_issue_type(value: str) -> str:
+    normalized = (value or "").strip().lower()
+    return "grammar" if normalized == "presentation" else normalized
 
 
 def parse_binary(value: str, where: str) -> int:
@@ -113,8 +119,16 @@ def load_manifest(path: Path) -> tuple[dict[str, dict], list[dict]]:
     return by_id, rows
 
 
+def read_label_rows(path: Path) -> list[dict[str, str]]:
+    rows = read_csv(path, LABEL_REQUIRED_FIELDS)
+    headers = set(rows[0])
+    if "grammar" not in headers and "presentation" not in headers:
+        raise EvaluationError(f"{path}: missing columns: grammar (or legacy presentation)")
+    return rows
+
+
 def load_annotator_id(path: Path) -> str:
-    rows = read_csv(path, LABEL_FIELDS)
+    rows = read_label_rows(path)
     annotator_ids = {cell(row, "annotator_id") for row in rows}
     if "" in annotator_ids or len(annotator_ids) != 1:
         raise EvaluationError(f"{path}: every row must use one consistent, non-empty pseudonymous annotator_id")
@@ -122,7 +136,7 @@ def load_annotator_id(path: Path) -> str:
 
 
 def load_labels(path: Path, item_ids: set[str], *, require_annotator_id: bool = False) -> dict[str, dict[str, int]]:
-    rows = read_csv(path, LABEL_FIELDS)
+    rows = read_label_rows(path)
     if require_annotator_id:
         annotator_ids = {cell(row, "annotator_id") for row in rows}
         if "" in annotator_ids or len(annotator_ids) != 1:
@@ -134,7 +148,17 @@ def load_labels(path: Path, item_ids: set[str], *, require_annotator_id: bool = 
             raise EvaluationError(f"{path}:{index}: unknown item_id {item_id!r}")
         if item_id in result:
             raise EvaluationError(f"{path}:{index}: duplicate annotation for {item_id!r}")
-        result[item_id] = {issue: parse_binary(row[issue], f"{path}:{index}:{issue}") for issue in ISSUES}
+        labels = {
+            issue: parse_binary(row[issue], f"{path}:{index}:{issue}")
+            for issue in ("spelling", "logic", "distractor")
+        }
+        grammar_values = [
+            parse_binary(row[issue], f"{path}:{index}:{issue}")
+            for issue in ("grammar", "presentation")
+            if issue in row
+        ]
+        labels["grammar"] = max(grammar_values)
+        result[item_id] = labels
     missing = item_ids - result.keys()
     if missing:
         raise EvaluationError(f"{path}: missing annotations for {len(missing)} items")
@@ -146,11 +170,14 @@ def load_predictions(path: Path, item_ids: set[str]) -> dict[tuple[str, str], in
     result: dict[tuple[str, str], int] = {}
     for index, row in enumerate(rows, start=2):
         item_id = cell(row, "item_id")
-        issue = cell(row, "issue_type").lower()
+        raw_issue = cell(row, "issue_type")
+        issue = canonical_issue_type(raw_issue)
         if item_id not in item_ids:
             raise EvaluationError(f"{path}:{index}: unknown item_id {item_id!r}")
+        if issue == "style":
+            continue
         if issue not in ISSUES:
-            raise EvaluationError(f"{path}:{index}: unsupported issue_type {issue!r}")
+            raise EvaluationError(f"{path}:{index}: unsupported issue_type {raw_issue!r}")
         key = (item_id, issue)
         if key in result:
             raise EvaluationError(f"{path}:{index}: duplicate prediction for {item_id!r}/{issue}")

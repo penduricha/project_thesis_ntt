@@ -27,6 +27,7 @@ import com.example.server_ai_worker.repository.jpa.AiTaskRepository;
 import com.example.server_ai_worker.repository.jpa.IssueTypeRepository;
 import com.example.server_ai_worker.service.redis.AiCacheService;
 import com.example.server_ai_worker.service.redis.AiQueueService;
+import com.example.server_ai_worker.util.IssueTypeTaxonomy;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -149,7 +150,7 @@ public class AiTaskService {
     }
 
     public List<IssueType> listIssueTypes() {
-        return issueTypes.findAllByOrderBySortOrderAscIssueTypeAsc();
+        return IssueTypeTaxonomy.canonicalCatalog(issueTypes.findAllByOrderBySortOrderAscIssueTypeAsc());
     }
 
     public List<NodeView> listNodes() {

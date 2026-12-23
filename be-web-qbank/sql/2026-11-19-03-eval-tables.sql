@@ -125,7 +125,8 @@ ALTER TABLE ntt_ai_tasks
 
 -- --------------------------------------------------------------------------------------------
 -- VIEW hỗ trợ tính chỉ số (tuỳ chọn, dùng cho phần phân tích Chương 4)
--- Đếm TP/FP/FN theo nhóm lỗi dựa trên nhãn gold và dự đoán.
+-- Chuẩn hóa presentation -> grammar khi đọc; style luôn ngoài bộ nhãn được chấm.
+-- Chỉ dùng mẫu đã adjudicate, cùng dataset/split với run để tính đủ TP/FP/FN/TN.
 -- --------------------------------------------------------------------------------------------
 CREATE OR REPLACE VIEW vw_eval_confusion AS
 SELECT r.run_id,
@@ -134,18 +135,29 @@ SELECT r.run_id,
        it.issue_type,
        SUM(CASE WHEN l.item_id IS NOT NULL AND p.item_id IS NOT NULL THEN 1 ELSE 0 END) AS tp,
        SUM(CASE WHEN l.item_id IS NULL AND p.item_id IS NOT NULL THEN 1 ELSE 0 END)     AS fp,
-       SUM(CASE WHEN l.item_id IS NOT NULL AND p.item_id IS NULL THEN 1 ELSE 0 END)     AS fn
+       SUM(CASE WHEN l.item_id IS NOT NULL AND p.item_id IS NULL THEN 1 ELSE 0 END)     AS fn,
+       SUM(CASE WHEN l.item_id IS NULL AND p.item_id IS NULL THEN 1 ELSE 0 END)         AS tn
 FROM ntt_eval_runs r
+         JOIN ntt_eval_items ei
+              ON ei.dataset_version = r.dataset_version
+                  AND ei.split = r.split
+                  AND ei.gold_status IN ('clean', 'has_errors')
          CROSS JOIN ntt_issue_types it
-         LEFT JOIN ntt_eval_predictions p
-                   ON p.run_id = r.run_id AND p.issue_type = it.issue_type
-         LEFT JOIN ntt_eval_labels l
-                   ON l.item_id = p.item_id AND l.issue_type = it.issue_type AND l.stage = 'gold'
+         LEFT JOIN (
+             SELECT DISTINCT run_id,
+                             item_id,
+                             CASE WHEN issue_type = 'presentation' THEN 'grammar' ELSE issue_type END AS issue_type
+             FROM ntt_eval_predictions
+         ) p ON p.run_id = r.run_id AND p.item_id = ei.item_id AND p.issue_type = it.issue_type
+         LEFT JOIN (
+             SELECT DISTINCT item_id,
+                             CASE WHEN issue_type = 'presentation' THEN 'grammar' ELSE issue_type END AS issue_type
+             FROM ntt_eval_labels
+             WHERE stage = 'gold'
+         ) l ON l.item_id = ei.item_id AND l.issue_type = it.issue_type
 WHERE it.is_evaluated = b'1'
+  AND it.issue_type NOT IN ('presentation', 'style')
 GROUP BY r.run_id, r.run_label, r.split, it.issue_type;
--- Lưu ý: view này chỉ đếm trên các cặp (item, issue_type) CÓ xuất hiện ở predictions.
--- Để tính FN đầy đủ (nhãn có nhưng không dự đoán gì) cần thêm nhánh UNION hoặc tính ở service
--- - xem docs/nghiep-vu/03-luong-nghiep-vu.md, mục "Công thức chỉ số".
 
 -- --------------------------------------------------------------------------------------------
 -- KIỂM TRA
