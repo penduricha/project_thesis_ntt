@@ -10,7 +10,7 @@ import java.util.Objects;
 
 /**
  * Bảng ntt_issue_types: danh mục loại lỗi dùng chung cho AI và đánh giá P/R/F1.
- * Chuẩn hóa 5 nhãn lỗi (spelling, grammar, logic, distractor, key_doubt) + none.
+ * presentation được quy về grammar khi đọc; style vẫn là mã legacy nhưng không tính điểm.
  */
 @Entity
 @Table(name = "ntt_issue_types")

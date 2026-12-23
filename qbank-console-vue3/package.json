@@ -14,6 +14,7 @@
     "test:enrollment-security": "node tools/run-legacy-checks.mjs enrollment",
     "test:network-status": "node tools/check-network-config.mjs && node tools/check-net-status.mjs && node tools/check-twofa-invalidation.mjs",
     "test:course-import": "node tools/check-course-import.mjs && node tools/check-course-import-ui.mjs",
+    "test:issue-taxonomy": "node tools/check-issue-taxonomy.mjs",
     "fix:syntax": "node tools/check-build-syntax.mjs --fix src/",
     "test:crud-lifecycle": "node tools/check-crud-lifecycle.mjs",
     "test:subject-crud": "node tools/check-subject-crud.mjs",

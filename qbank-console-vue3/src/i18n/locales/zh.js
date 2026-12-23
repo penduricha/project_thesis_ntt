@@ -796,7 +796,7 @@ export default {
 
   // Review labels and API errors
   "issue.spelling": "拼写",
-  "issue.grammar": "语法",
+  "issue.grammar": "语法与表达",
   "issue.logic": "逻辑",
   "issue.distractor": "干扰项",
   "severity.high": "高",

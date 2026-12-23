@@ -764,7 +764,7 @@ export default {
 
   // Review labels and API errors
   "issue.spelling": "Ortografía",
-  "issue.grammar": "Gramática",
+  "issue.grammar": "Gramática y expresión",
   "issue.logic": "Lógica",
   "issue.distractor": "Opciones distractoras",
   "severity.high": "Alta",

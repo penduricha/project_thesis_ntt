@@ -92,7 +92,7 @@ export const SUB={
 
 export const stB={draft:['Chưa kiểm định','n'],ok:['Đã kiểm định','ok'],flag:['Có đề xuất AI','wa'],stale:['Cần kiểm định lại','wa']}; /* validation_status: not_checked, clean, has_issues, stale */
 export const TS={pending:['Đã tiếp nhận','n'],running:['Đang xử lý','wa'],succeeded:['Hoàn tất','ok'],failed:['Thất bại','er']};
-export const IC={'Chính tả':'wa','Ngữ pháp':'wa','Logic':'er','Phương án nhiễu':'er'};
+export const IC={spelling:'wa',grammar:'wa',logic:'er',distractor:'er'};
 
 export const QUESTIONS=[
     {id:1,text:'Spring Boot được phát triển dựa trên ngôn ngử lập trình nào?',o:['Java','Python','Go','Rust'],a:0,c:0,tp:2,l:0,st:'draft',updatedAt:'18/11 08:15',by:'Từ Quang Nhật'},

@@ -1,6 +1,7 @@
 package com.example.server_ai_worker.dto.ai;
 
 import com.example.server_ai_worker.model.jpa.AiSuggestion;
+import com.example.server_ai_worker.util.IssueTypeTaxonomy;
 
 public record SuggestionView(
         int seqNo,
@@ -18,7 +19,7 @@ public record SuggestionView(
     public static SuggestionView of(AiSuggestion s) {
         return new SuggestionView(
                 s.getSeqNo() == null ? 0 : s.getSeqNo(),
-                s.getIssueType(),
+                IssueTypeTaxonomy.canonicalCode(s.getIssueType()),
                 s.getSeverity() == null ? null : s.getSeverity().getValue(),
                 s.getTargetField() == null ? null : s.getTargetField().getValue(),
                 s.getOriginalText(),

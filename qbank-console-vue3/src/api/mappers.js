@@ -20,6 +20,10 @@ export const difficultyToUi = (d) => (d === null ? 1 : d <= 1 ? 0 : d === 2 ? 1 
 export const difficultyToDb = (uiIndex) => LV_DB[+uiIndex] ?? 2
 export const labelToIndex = (label) => Math.max(0, 'ABCD'.indexOf(label || 'A'))
 export const indexToLabel = (i) => 'ABCD'[+i] || 'A'
+export const canonicalIssueType = (value) => {
+  const normalized = String(value ?? '').trim().toLowerCase()
+  return normalized === 'presentation' ? 'grammar' : normalized
+}
 
 export function formatInstant(iso) {
   if (!iso) return '—'
@@ -139,7 +143,7 @@ export function suggestionsToUi(list, question, taskId) {
   return {
     qid: question.id,
     tx,
-    is: list.map((s) => ({ k: s.issueLabel || s.issueType, d: s.explanation || s.proposedText || '' })),
+    is: list.map((s) => ({ k: canonicalIssueType(s.issueType || s.issueLabel), d: s.explanation || s.proposedText || '' })),
     diff: diff !== null ? ['Dễ', 'Trung bình', 'Khó'][difficultyToUi(diff)] : 'Trung bình',
     sev,
     tid: taskId || list[0]?.taskId || '',

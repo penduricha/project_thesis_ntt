@@ -821,7 +821,7 @@ export default {
 
   // Review labels and API errors
   "issue.spelling": "Chính tả",
-  "issue.grammar": "Ngữ pháp",
+  "issue.grammar": "Ngữ pháp và diễn đạt",
   "issue.logic": "Logic",
   "issue.distractor": "Phương án nhiễu",
   "severity.high": "Cao",

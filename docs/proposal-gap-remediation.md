@@ -34,7 +34,7 @@ No faculty-supplied, consented, expert-annotated 300-question dataset was availa
 
 The production preflight now contains the proposal's three E1 rule families: a conservative exact Vietnamese syllable dictionary lookup, duplicate-choice detection, and option-length outlier detection. The length cue is explicitly defined as a choice at least 2× the median and at least 20 Unicode code points longer. The separate `checkE1()` path excludes additional production guards (empty fields and answer leakage) from E1 scoring. A pinned LibreOffice word list is included with the upstream GPL-2.0 notice and license.
 
-The dictionary check only examines tokens with Vietnamese-specific letters/diacritics; it is not a full Hunspell implementation and does not suggest corrections. Names/domain terms can be flagged, while unaccented/missing-tone typos can be missed. Treat these as baseline alerts to score—not proof of error. E1 unit tests were added, but Java tests/build were **not run** in this sandbox because `java` is not installed; this note does not claim they passed. The unit tests do not establish E1 quality.
+The dictionary check only examines tokens with Vietnamese-specific letters/diacritics; it is not a full Hunspell implementation and does not suggest corrections. Names/domain terms can be flagged, while unaccented/missing-tone typos can be missed. Treat these as baseline alerts to score—not proof of error. E1 unit tests were added, but Java tests/build were **not run**: this sandbox has no JDK compiler, and the worker Gradle wrapper could not fetch Gradle 8.10.2 from `services.gradle.org` under the available network access. A runtime-only JRE is not sufficient; this note does not claim Java tests passed. The unit tests do not establish E1 quality.
 
 ### Compose
 
@@ -42,12 +42,23 @@ The dictionary check only examines tokens with Vietnamese-specific letters/diacr
 
 **Status:** E1 implementation and run harness added; full E1 experiment not run. Compose resource target documented as unverified; limits and measurement remain future work.
 
+## 5. Canonical issue taxonomy and legacy data
+
+The scored classes remain `spelling`, `grammar`, `logic`, and `distractor`; `grammar` is displayed as **“Ngữ pháp và diễn đạt”**. Reads from the worker, QBank APIs, the review UI, the Python evaluator, and the optional SQL confusion view normalize legacy `presentation` values to `grammar`. The `presentation` and `style` database codes/records are retained; `style` is forced to non-scoring, including when an older database still marks it evaluated. The idempotent `be-web-qbank/sql/2026-12-10-05-issue-taxonomy-compat.sql` aligns existing databases without deleting records.
+
+Deployment scope was verified against `deploy/docker-compose.yml` and `deploy/backend/Dockerfile.ai`: the integrated Compose `ai_worker` builds `be-server-ai`; `server-ai-worker/` is the separate optional demo/sandbox worker for `ntt_demo_llm`, not the integrated deployment worker. The taxonomy compatibility changes are mirrored there to keep its demo API/evaluator consistent; no deployment wiring was changed.
+
+The evaluator accepts legacy `presentation` columns/rows, merges duplicate binary labels with OR, rejects duplicate prediction cells after alias normalization, and ignores `style` for scoring. Unit tests cover alias handling and the legacy-style exclusion. The evaluator suite passes **8 tests**; the Vue taxonomy compatibility check, syntax check (**82 files**), and production build pass. The build retains Vite's existing large-chunk warning (about 556 kB minified main bundle). Java tests were added but remain unrun because there is no JDK compiler, and the Gradle wrapper cannot download its distribution under the current network access.
+
+**Status:** taxonomy alignment implemented with compatibility reads; no data/results are invented.
+
 ## Files changed for this remediation
 
 - Search truth-in-advertising: `qbank-console-vue3/src/views/SearchView.vue` and six locale files.
 - Manual Moodle scope: `MoodleView.vue`, `ImportDialog.vue`, `CourseQuestionImport.vue`, six locale files.
 - E1: `be-server-ai/.../RulePreflightChecker.java`, `VietnameseSpellingDictionary.java`, `AiResultParser.java`, unit tests, and `runE1Baseline` batch tooling.
 - Evaluation scaffold/protocol: `evaluation/`.
+- Taxonomy compatibility: `be-web-qbank/sql/2026-11-19-02-business-tables.sql`, `be-web-qbank/sql/2026-11-19-03-eval-tables.sql`, `be-web-qbank/sql/2026-12-10-05-issue-taxonomy-compat.sql`, QBank API utilities/tests, the integrated `be-server-ai/` worker, the optional demo `server-ai-worker/`, and QBank Console locale/mapping files.
 - Deployment resource note: `deploy/README.md`.
 
 Existing pending refresh-idempotency work in the mobile and Spring auth files has been left untouched.

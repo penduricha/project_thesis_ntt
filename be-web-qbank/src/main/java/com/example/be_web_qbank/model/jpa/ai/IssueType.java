@@ -14,9 +14,9 @@ import java.io.Serializable;
 /**
  * Bảng ntt_issue_types — danh mục loại lỗi dùng chung cho AI, UI và module thực nghiệm.
  *
- * <p>Khoá chính là mã chuỗi (spelling, grammar, presentation, logic, distractor, style,
- * key_doubt, none) nên entity này KHÔNG dùng enum: thêm loại lỗi mới chỉ cần 1 dòng seed.
- * Chỉ các dòng {@code isEvaluated = true} mới được tính P/R/F1 ở Chương 4.</p>
+ * <p>Khoá chính là mã chuỗi nên entity này KHÔNG dùng enum. {@code presentation} được giữ làm
+ * mã legacy và quy về {@code grammar} khi đọc; {@code style} cũng được giữ nhưng không tính điểm.
+ * Các dòng {@code isEvaluated = true} mới được tính P/R/F1 ở Chương 4.</p>
  */
 @Entity
 @Table(name = "ntt_issue_types")

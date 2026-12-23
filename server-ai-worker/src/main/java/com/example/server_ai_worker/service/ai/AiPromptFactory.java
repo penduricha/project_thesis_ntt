@@ -67,8 +67,8 @@ public class AiPromptFactory {
 
             Phân loại chuẩn 5 nhãn trong suggestions[].issue_type:
             - spelling: Lỗi chính tả, sai dấu thanh tiếng Việt, đánh máy thừa/thiếu ký tự, viết hoa/dấu câu sai rõ ràng.
-            - grammar: Lỗi ngữ pháp, chia thì, hòa hợp chủ-vị, giới từ, từ loại hoặc cấu trúc câu sai.
-            - logic: Câu dẫn mơ hồ, thiếu dữ kiện để giải, thông tin mâu thuẫn, không có đáp án đúng, hoặc có từ 2 phương án trở lên cùng đúng.
+            - grammar: Lỗi ngữ pháp hoặc diễn đạt (cấu trúc câu, chia thì, hòa hợp chủ-vị, dùng từ) làm câu khó hiểu hoặc sai nghĩa; không gắn nhãn chỉ vì sở thích văn phong.
+            - logic: Mâu thuẫn giữa câu dẫn, phương án và đáp án; thiếu dữ kiện để giải, không có đáp án đúng, hoặc có từ 2 phương án trở lên cùng đúng.
             - distractor: Phương án nhiễu kém chất lượng — trùng lặp/đồng nghĩa với phương án khác, sai lộ liễu vô lý, hoặc lệch hẳn phạm trù ngữ pháp/kiểu giá trị khiến người làm dễ đoán mò.
             - key_doubt: Nghi ngờ correct_label đang gán nhầm đáp án đúng. Chỉ cảnh báo cho giảng viên tự kiểm tra, KHÔNG tự ý sửa đáp án đúng.
 

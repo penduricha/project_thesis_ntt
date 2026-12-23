@@ -796,7 +796,7 @@ export default {
 
   // Review labels and API errors
   "issue.spelling": "맞춤법",
-  "issue.grammar": "문법",
+  "issue.grammar": "문법 및 표현",
   "issue.logic": "논리",
   "issue.distractor": "오답 선택지",
   "severity.high": "높음",

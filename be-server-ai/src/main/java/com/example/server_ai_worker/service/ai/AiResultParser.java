@@ -17,6 +17,7 @@ import com.example.server_ai_worker.enums.AiErrorCode;
 import com.example.server_ai_worker.enums.SuggestionSeverity;
 import com.example.server_ai_worker.enums.SuggestionTargetField;
 import com.example.server_ai_worker.model.jpa.AiSuggestion;
+import com.example.server_ai_worker.util.IssueTypeTaxonomy;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -125,7 +126,7 @@ public class AiResultParser {
             if (rawIssue == null) {
                 continue;
             }
-            String issueType = rawIssue.trim().toLowerCase(Locale.ROOT);
+            String issueType = IssueTypeTaxonomy.canonicalCode(rawIssue);
             if ("none".equals(issueType)) {
                 continue;
             }
