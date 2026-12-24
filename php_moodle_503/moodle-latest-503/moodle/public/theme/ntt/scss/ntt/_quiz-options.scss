@@ -4,8 +4,8 @@
 //  1. Mỗi đáp án là MỘT hàng chữ nhật viền mảnh, chữ cái (A, B, C, D) đậm đứng trước; không huy hiệu, không hình tròn,
 //     không bóng đổ.
 //  2. Chỉ dùng màu trung tính (chữ, viền xám). Màu thương hiệu và màu trạng thái không tô nền hàng đáp án.
-//  3. Hàng đang chọn: viền màu chữ dày 2px (không đổi kích thước hàng nên không nhảy bố cục) + nền xám nhạt.
-//     Radio/checkbox cùng màu chữ.
+//  3. Hàng đang chọn: KHÔNG đổi viền và không thêm vòng ngoài (viền đen dày quanh hàng nặng mắt, trông như khung đang bấm
+//     dở và che mất chữ). Nhận biết bằng nền xám đậm hơn nền rê chuột + radio/checkbox đã tô, cùng màu chữ.
 //  4. Khi xem lại bài: hàng đúng/sai chỉ đổi màu viền. Biểu tượng ✓/✗ và chữ "Correct/Incorrect" của Moodle vẫn có sẵn,
 //     nên người mù màu vẫn phân biệt được (WCAG 1.4.1), không cần nền xanh/đỏ.
 //  5. Cả hàng bấm được (trắc nghiệm: nhãn phủ kín hàng của Moodle; Đúng/Sai: nhãn kéo giãn bằng ::after), vùng bấm cao >= 48px.
@@ -34,11 +34,10 @@
                 background-color: var(--ntt-surface-hover);
             }
 
-            // Đang chọn. Viền 1px + vòng 1px cùng màu = viền 2px mà kích thước hộp không đổi.
+            // Đang chọn: giữ nguyên viền 1px như các hàng khác. Nền trộn từ màu chữ trên màu nền trang nên tự đảo đúng ở chế
+            // độ tối, và luôn đậm hơn nền rê chuột (--ntt-surface-hover) để hàng đã chọn không bị lẫn với hàng đang rê.
             &:has(input:checked):not(.correct):not(.incorrect) {
-                border-color: var(--ntt-text);
-                box-shadow: 0 0 0 1px var(--ntt-text);
-                background-color: var(--ntt-surface-hover);
+                background-color: color-mix(in srgb, var(--ntt-text) 14%, var(--ntt-surface));
             }
 
             // Xem lại bài: đáp án sinh viên chọn đúng / sai (chỉ đổi viền, không tô nền).
