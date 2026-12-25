@@ -1,13 +1,25 @@
 package com.example.server_ai_worker.service.ai;
 
+import java.io.IOException;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Path;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
 import java.time.LocalDate;
 import java.time.ZoneId;
+import java.util.ArrayList;
+import java.util.HexFormat;
+import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
+import java.util.Set;
 
 import org.springframework.stereotype.Component;
 
 import com.example.server_ai_worker.config.AiProperties;
+import com.example.server_ai_worker.util.IssueTypeTaxonomy;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ArrayNode;
@@ -22,6 +34,9 @@ import com.fasterxml.jackson.databind.node.ObjectNode;
 public class AiPromptFactory {
 
     private static final ZoneId VN_ZONE = ZoneId.of("Asia/Ho_Chi_Minh");
+
+    private record PromptExample(String itemId, String sourceGroupId, String manifestSha256, String renderedText) {
+    }
 
     private static final String QUESTION_CHECK_SCHEMA = """
             {
@@ -133,8 +148,12 @@ public class AiPromptFactory {
     public ChatSpec buildQuestionCheck(JsonNode input) {
         String mode = props.getLlm().getQuestionCheckMode();
         String normMode = mode == null ? "few_cot" : mode.trim().toLowerCase(Locale.ROOT);
-        boolean useCot = !"few".equals(normMode) && !"zero".equals(normMode);
+        if (!Set.of("zero", "few", "few_cot").contains(normMode)) {
+            throw new IllegalStateException("ai.llm.question-check-mode phải là zero, few hoặc few_cot.");
+        }
+        boolean useCot = "few_cot".equals(normMode);
         boolean useFewShot = !"zero".equals(normMode);
+        List<PromptExample> selectedExamples = useFewShot ? selectFewShotExamples() : List.of();
 
         StringBuilder sys = new StringBuilder(BASE_CHECK_SYSTEM);
         if (useCot) {
@@ -148,12 +167,8 @@ public class AiPromptFactory {
             sys.append("\n- Để suggested_difficulty = null trừ khi cần nhấn mạnh.");
         }
 
-        if (useFewShot) {
-            int count = Math.max(1, Math.min(props.getLlm().getFewShotCount(), FEW_SHOT_EXAMPLES.size()));
-            sys.append("\n");
-            for (int i = 0; i < count; i++) {
-                sys.append("\n").append(FEW_SHOT_EXAMPLES.get(i));
-            }
+        for (PromptExample example : selectedExamples) {
+            sys.append("\n\n").append(example.renderedText());
         }
 
         StringBuilder user = new StringBuilder("Hãy kiểm tra câu hỏi trắc nghiệm sau:\n");
@@ -169,7 +184,201 @@ public class AiPromptFactory {
             user.append("explanation_cua_tac_gia: ").append(authorExp).append("\n");
         }
 
-        return new ChatSpec(sys.toString(), user.toString(), QUESTION_CHECK_SCHEMA, props.getLlm().getQuestionCheck());
+        Map<String, Object> provenance = new LinkedHashMap<>();
+        provenance.put("question_check_mode", normMode);
+        provenance.put("few_shot_count", selectedExamples.size());
+        provenance.put("few_shot_source", selectedExamples.isEmpty() ? "none" : normalizedFewShotSource());
+        provenance.put("few_shot_item_ids", selectedExamples.stream()
+                .map(PromptExample::itemId).filter(value -> value != null && !value.isBlank()).toList());
+        provenance.put("few_shot_source_group_ids", selectedExamples.stream()
+                .map(PromptExample::sourceGroupId).filter(value -> value != null && !value.isBlank()).toList());
+        provenance.put("few_shot_dev_manifest_sha256", selectedExamples.stream()
+                .map(PromptExample::manifestSha256).filter(value -> value != null && !value.isBlank())
+                .findFirst().orElse(""));
+        provenance.put("rule_preflight", props.getLlm().isRulePreflight());
+        provenance.put("prompt_sha256", sha256(sys.toString() + "\n" + user + "\n" + QUESTION_CHECK_SCHEMA));
+        return new ChatSpec(sys.toString(), user.toString(), QUESTION_CHECK_SCHEMA,
+                props.getLlm().getQuestionCheck(), provenance);
+    }
+
+    private List<PromptExample> selectFewShotExamples() {
+        int count = props.getLlm().getFewShotCount();
+        if (count < 1) {
+            throw new IllegalStateException("ai.llm.few-shot-count phải >= 1 khi dùng few-shot.");
+        }
+        List<PromptExample> available = switch (normalizedFewShotSource()) {
+            case "builtin" -> builtinFewShotExamples();
+            case "dev-file" -> loadDevFewShotExamples();
+            default -> throw new IllegalStateException("ai.llm.few-shot-source chỉ nhận builtin hoặc dev-file.");
+        };
+        if (count > available.size()) {
+            throw new IllegalStateException("few-shot-count=" + count + " vượt số ví dụ hợp lệ "
+                    + available.size() + " từ nguồn " + normalizedFewShotSource()
+                    + "; không tự ý giảm k vì sẽ đổi kịch bản thực nghiệm.");
+        }
+        return List.copyOf(available.subList(0, count));
+    }
+
+    private List<PromptExample> builtinFewShotExamples() {
+        List<PromptExample> examples = new ArrayList<>(FEW_SHOT_EXAMPLES.size());
+        for (int i = 0; i < FEW_SHOT_EXAMPLES.size(); i++) {
+            examples.add(new PromptExample("builtin-" + (i + 1), "", "", FEW_SHOT_EXAMPLES.get(i)));
+        }
+        return examples;
+    }
+
+    /**
+     * The experiment profile uses a prepared, private JSON file. The exporting tool validates
+     * item IDs against the locked DEV manifest; this runtime check adds a second guard against
+     * accidentally putting TEST or duplicate source-group examples into the prompt.
+     */
+    private List<PromptExample> loadDevFewShotExamples() {
+        String configuredPath = props.getLlm().getFewShotExamplesFile();
+        if (configuredPath == null || configuredPath.isBlank()) {
+            throw new IllegalStateException("AI_LLM_FEW_SHOT_FILE phải trỏ tới file DEV examples khi source=dev-file.");
+        }
+        Path path = Path.of(configuredPath.trim());
+        try {
+            JsonNode root = json.readTree(path.toFile());
+            String manifestSha256 = root == null ? "" : root.path("manifest_sha256").asText("")
+                    .trim().toLowerCase(Locale.ROOT);
+            if (root == null || !root.isObject() || root.path("format_version").asInt(-1) != 1
+                    || root.path("requested_count").asInt(-1) != props.getLlm().getFewShotCount()
+                    || !"DEV".equals(root.path("source_split").asText("").trim().toUpperCase(Locale.ROOT))
+                    || !manifestSha256.matches("[0-9a-f]{64}") || !root.path("examples").isArray()) {
+                throw new IllegalStateException("Few-shot DEV file must match format_version=1, requested_count, "
+                        + "source_split=DEV, manifest_sha256 and examples array.");
+            }
+            JsonNode examplesNode = root.path("examples");
+            if (examplesNode.size() != props.getLlm().getFewShotCount()) {
+                throw new IllegalStateException("Few-shot DEV file must contain exactly few-shot-count examples.");
+            }
+            List<PromptExample> examples = new ArrayList<>();
+            Set<String> itemIds = new LinkedHashSet<>();
+            Set<String> sourceGroupIds = new LinkedHashSet<>();
+            for (JsonNode row : examplesNode) {
+                String split = row.path("split").asText("").trim().toUpperCase(Locale.ROOT);
+                String itemId = row.path("item_id").asText("").trim();
+                String sourceGroupId = row.path("source_group_id").asText("").trim();
+                JsonNode exampleInput = row.get("input");
+                JsonNode exampleOutput = row.get("output");
+                if (!"DEV".equals(split)) {
+                    throw new IllegalStateException("Few-shot example " + itemId + " is not in DEV.");
+                }
+                if (itemId.isBlank() || sourceGroupId.isBlank()
+                        || !itemIds.add(itemId) || !sourceGroupIds.add(sourceGroupId)) {
+                    throw new IllegalStateException("Few-shot DEV examples must have unique non-empty item and source-group IDs.");
+                }
+                validateFewShotInput(itemId, exampleInput);
+                JsonNode normalizedOutput = normalizeFewShotOutput(itemId, exampleOutput);
+                String inputJson = json.writeValueAsString(exampleInput);
+                String outputJson = json.writeValueAsString(normalizedOutput);
+                String rendered = "[Ví dụ lấy từ tập DEV, mã " + itemId + "]\nInput JSON: "
+                        + inputJson + "\nOutput JSON: " + outputJson;
+                examples.add(new PromptExample(itemId, sourceGroupId, manifestSha256, rendered));
+            }
+            if (examples.isEmpty()) {
+                throw new IllegalStateException("Few-shot DEV file không có ví dụ.");
+            }
+            return List.copyOf(examples);
+        } catch (IOException e) {
+            throw new IllegalStateException("Không đọc được AI_LLM_FEW_SHOT_FILE.", e);
+        }
+    }
+
+    private static void validateFewShotInput(String itemId, JsonNode input) {
+        if (input == null || !input.isObject()) {
+            throw new IllegalStateException("Few-shot " + itemId + " thiếu object input.");
+        }
+        for (String field : List.of("stem", "option_a", "option_b", "option_c", "option_d")) {
+            if (!input.hasNonNull(field) || input.path(field).asText("").isBlank()) {
+                throw new IllegalStateException("Few-shot " + itemId + " thiếu trường " + field + ".");
+            }
+        }
+        String correct = input.path("correct_label").asText("").trim().toUpperCase(Locale.ROOT);
+        if (!Set.of("A", "B", "C", "D").contains(correct)) {
+            throw new IllegalStateException("Few-shot " + itemId + " có correct_label không hợp lệ.");
+        }
+    }
+
+    private JsonNode normalizeFewShotOutput(String itemId, JsonNode output) {
+        JsonNode analysis = output == null ? null : output.get("analysis");
+        if (output == null || !output.isObject()
+                || !hasOnlyFields(output, Set.of("analysis", "has_issue", "suggested_difficulty", "suggestions"))
+                || !output.path("has_issue").isBoolean()
+                || !output.path("suggestions").isArray() || output.path("suggestions").size() > 8
+                || analysis == null || !analysis.isObject()
+                || !hasOnlyFields(analysis, Set.of("self_solve_reasoning", "predicted_answer", "matches_correct_label"))
+                || !analysis.path("self_solve_reasoning").isTextual()
+                || !analysis.path("matches_correct_label").isBoolean()) {
+            throw new IllegalStateException("Few-shot " + itemId + " có output không theo schema question_check.");
+        }
+        JsonNode predicted = analysis.get("predicted_answer");
+        if (predicted == null || !(predicted.isNull()
+                || (predicted.isTextual() && Set.of("A", "B", "C", "D").contains(predicted.asText())))) {
+            throw new IllegalStateException("Few-shot " + itemId + " có analysis.predicted_answer không hợp lệ.");
+        }
+        JsonNode difficulty = output.get("suggested_difficulty");
+        if (difficulty == null || !(difficulty.isNull()
+                || (difficulty.isInt() && difficulty.asInt() >= 1 && difficulty.asInt() <= 5))) {
+            throw new IllegalStateException("Few-shot " + itemId + " có suggested_difficulty không hợp lệ.");
+        }
+
+        ObjectNode normalized = output.deepCopy();
+        for (JsonNode rawSuggestion : normalized.path("suggestions")) {
+            if (!(rawSuggestion instanceof ObjectNode suggestion)) {
+                throw new IllegalStateException("Few-shot " + itemId + " có suggestion không phải object.");
+            }
+            String rawIssue = suggestion.path("issue_type").asText("");
+            String issue = IssueTypeTaxonomy.canonicalCode(rawIssue);
+            String severity = suggestion.path("severity").asText("").trim().toLowerCase(Locale.ROOT);
+            String target = suggestion.path("target_field").asText("").trim().toLowerCase(Locale.ROOT);
+            if (!hasOnlyFields(suggestion, Set.of("issue_type", "severity", "target_field",
+                    "original_text", "proposed_text", "explanation"))
+                    || !Set.of("spelling", "grammar", "logic", "distractor", "key_doubt").contains(issue)
+                    || !Set.of("low", "medium", "high").contains(severity)
+                    || !Set.of("question", "stem", "option_a", "option_b", "option_c", "option_d").contains(target)
+                    || !suggestion.has("original_text") || !isTextOrNull(suggestion.get("original_text"))
+                    || !suggestion.has("proposed_text") || !isTextOrNull(suggestion.get("proposed_text"))
+                    || !suggestion.path("explanation").isTextual()) {
+                throw new IllegalStateException("Few-shot " + itemId + " có suggestion không theo schema question_check.");
+            }
+            suggestion.put("issue_type", issue);
+            suggestion.put("severity", severity);
+            suggestion.put("target_field", target);
+        }
+        return normalized;
+    }
+
+    private static boolean isTextOrNull(JsonNode node) {
+        return node != null && (node.isNull() || node.isTextual());
+    }
+
+    private static boolean hasOnlyFields(JsonNode node, Set<String> allowed) {
+        if (node == null || !node.isObject()) {
+            return false;
+        }
+        var names = node.fieldNames();
+        while (names.hasNext()) {
+            if (!allowed.contains(names.next())) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    private String normalizedFewShotSource() {
+        String source = props.getLlm().getFewShotSource();
+        return source == null ? "" : source.trim().toLowerCase(Locale.ROOT);
+    }
+
+    private static String sha256(String value) {
+        try {
+            return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256")
+                    .digest(value.getBytes(StandardCharsets.UTF_8)));
+        } catch (NoSuchAlgorithmException e) {
+            throw new IllegalStateException("SHA-256 is unavailable", e);
+        }
     }
 
     public ChatSpec buildNlSearch(JsonNode input) {

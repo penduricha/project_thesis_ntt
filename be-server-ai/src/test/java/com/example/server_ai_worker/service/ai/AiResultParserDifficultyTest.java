@@ -96,9 +96,9 @@ class AiResultParserDifficultyTest {
     }
 
     @Test
-    void difficultyIsAttachedWhenPreflightCandidateWasAcceptedBeforeLlmCandidates() {
+    void modelFindingsPrecedePreflightAndReceiveDifficultyBeforeHeuristicWarnings() {
         ObjectNode input = cleanInput();
-        input.put("option_b", ""); // Production preflight adds an option_b/logic suggestion first.
+        input.put("option_b", ""); // Production preflight also adds an option_b/logic suggestion.
         String llmJson = chat(
                 suggestion("grammar", "option_a", "Định danh duy nhất mỗi bản ghi",
                         "Định danh duy nhất cho mỗi bản ghi", "Diễn đạt gọn hơn."),
@@ -106,10 +106,66 @@ class AiResultParserDifficultyTest {
 
         CheckOutcome out = parser.parseQuestionCheck("T1-preflight", input, chatResult(llmJson));
         assertTrue(out.suggestions().size() >= 2);
-        assertEquals(SuggestionTargetField.OPTION_B, out.suggestions().get(0).getTargetField());
+        assertEquals(SuggestionTargetField.OPTION_A, out.suggestions().get(0).getTargetField(),
+                "model finding must not be displaced by deterministic heuristic warnings");
         assertEquals(3, out.suggestions().get(0).getSuggestedDifficulty());
+        assertTrue(out.suggestions().stream().anyMatch(s -> s.getTargetField() == SuggestionTargetField.OPTION_B));
         assertEquals(1, out.suggestions().stream()
                 .filter(s -> s.getSuggestedDifficulty() != null).count());
+    }
+
+    @Test
+    void disablingPreflightLeavesOnlyModelFindingsForThesisEvaluation() {
+        AiProperties evalProps = new AiProperties();
+        evalProps.getLlm().setRulePreflight(false);
+        AiResultParser modelOnlyParser = new AiResultParser(
+                evalProps, om, new RulePreflightChecker(), new SubjectCatalogResolver(evalProps));
+        ObjectNode input = cleanInput();
+        input.put("option_b", "");
+        String llmJson = chat(
+                suggestion("grammar", "option_a", "Định danh duy nhất mỗi bản ghi",
+                        "Định danh duy nhất cho mỗi bản ghi", "Diễn đạt gọn hơn."),
+                "null");
+
+        CheckOutcome out = modelOnlyParser.parseQuestionCheck("E2-model-only", input, chatResult(llmJson));
+
+        assertEquals(1, out.suggestions().size());
+        assertEquals(SuggestionTargetField.OPTION_A, out.suggestions().get(0).getTargetField());
+        assertEquals("grammar", out.suggestions().get(0).getIssueType());
+    }
+
+    @Test
+    void heuristicWarningsCannotConsumeTheEightSlotsBeforeModelFindings() {
+        ObjectNode input = om.createObjectNode();
+        input.put("stem", "Prompt alpha beta gamma delta epsilon zeta eta theta.");
+        input.put("option_a", "Alpha choice");
+        input.put("option_b", "");
+        input.put("option_c", "Gamma choice");
+        input.put("option_d", "Delta choice");
+        input.put("correct_label", "A");
+
+        ObjectNode payload = om.createObjectNode();
+        ObjectNode analysis = payload.putObject("analysis");
+        analysis.put("self_solve_reasoning", "Xét nội dung.");
+        analysis.put("predicted_answer", "A");
+        analysis.put("matches_correct_label", true);
+        payload.put("has_issue", true);
+        payload.putNull("suggested_difficulty");
+        var suggestions = payload.putArray("suggestions");
+        for (String word : List.of("alpha", "beta", "gamma", "delta", "epsilon", "zeta", "eta", "theta")) {
+            ObjectNode finding = suggestions.addObject();
+            finding.put("issue_type", "grammar");
+            finding.put("severity", "medium");
+            finding.put("target_field", "stem");
+            finding.put("original_text", word);
+            finding.put("proposed_text", word + " revised");
+            finding.put("explanation", "Model finding for " + word + ".");
+        }
+
+        CheckOutcome out = parser.parseQuestionCheck("hybrid-cap", input, chatResult(payload.toString()));
+
+        assertEquals(8, out.suggestions().size());
+        assertTrue(out.suggestions().stream().allMatch(s -> s.getTargetField() == SuggestionTargetField.STEM));
     }
 
     @Test

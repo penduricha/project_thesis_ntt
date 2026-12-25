@@ -10,16 +10,16 @@
 
 ## Proposed 300-item sample (proposal §4.1.1 / Table 4.1)
 
-| Primary sampling group | Natural questions | Controlled injected variants | Total | DEV | TEST |
-|---|---:|---:|---:|---:|---:|
-| Clean / no issue | 90 | 0 | 90 | 30 | 60 |
-| Spelling | 15 | 30 | 45 | 15 | 30 |
-| Grammar / expression | 20 | 25 | 45 | 15 | 30 |
-| Stem–answer logic | 20 | 40 | 60 | 20 | 40 |
-| Poor distractor | 30 | 30 | 60 | 20 | 40 |
-| **Total** | **175** | **125** | **300** | **100** | **200** |
+| Primary sampling group | Course 1 | Course 2 | Natural questions | Controlled injected variants | Total | DEV | TEST |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| Clean / no issue | 45 | 45 | 90 | 0 | 90 | 30 | 60 |
+| Spelling | 22 | 23 | 15 | 30 | 45 | 15 | 30 |
+| Grammar / expression | 23 | 22 | 20 | 25 | 45 | 15 | 30 |
+| Stem–answer logic | 30 | 30 | 20 | 40 | 60 | 20 | 40 |
+| Poor distractor | 30 | 30 | 30 | 30 | 60 | 20 | 40 |
+| **Total** | **150** | **150** | **175** | **125** | **300** | **100** | **200** |
 
-The proposal also targets two different courses with 150 items each. These are planning quotas and may need documented adjustment to the available, consented source material. `--strict-proposal` checks the table above and the two-course quota; without that flag, the evaluator accepts smaller fixtures for software tests. Every item needs one primary sampling group for stratification, while annotations may include more than one issue label.
+`--strict-proposal` checks every Table 4.1 margin, including the exact course × primary-group cells above, DEV/TEST × group quotas, natural/injected counts, and two 150-item course totals. Since the course IDs are opaque, it accepts either mapping of the two course columns to the two IDs. These are planning quotas and may need documented adjustment to the available, consented source material; a documented deviation must not be labelled a strict match. Without `--strict-proposal`, the evaluator accepts smaller fixtures for software tests. Every item needs one primary sampling group for stratification, while annotations may include more than one issue label.
 
 ## Collection and annotation protocol
 
@@ -65,6 +65,49 @@ python3 evaluation/tools/run_e1_baseline.py \
 
 This requires JDK 17+ and the `be-server-ai` Gradle wrapper/dependencies. The command creates rule predictions only; it does not produce evaluation metrics or expert results.
 
+## E2–E4: DEV few-shot, isolated preflight, and run provenance
+
+`be-server-ai` provides the opt-in `thesis-eval` Spring profile. It disables `rule_preflight`, defaults to `question_check_mode=zero`, and uses `num_ctx=4096` for both question checks and `nl_search`. The normal deployment profile still has its production settings; do not treat Java defaults or deploy configuration as evidence that a particular runtime used them. For a k=3 or k=5 run, explicitly set `question_check_mode=few` or `few_cot`, `few_shot_source=dev-file`, the requested `few_shot_count`, and the file path visible to the worker process. The profile fails if a requested k is unavailable; it never clamps k or falls back to built-in examples.
+
+The experiment file is prepared only from curator-supplied DEV item IDs and output objects. This tool does not generate a dataset, annotations, gold labels, adjudication, model predictions, or metrics:
+
+```bash
+python3 evaluation/tools/prepare_dev_few_shot.py \\
+  --manifest evaluation/private-data/manifest.csv \\
+  --spec evaluation/private-data/dev-few-shot-spec.json \\
+  --count 3 \\
+  --out evaluation/private-data/dev-few-shot-k3.json
+```
+
+Use `--count 5` for k=5. The private spec must contain exactly k selected IDs and expert-curated question-check outputs. The preparer checks each ID against the manifest, rejects TEST rows and repeated source groups, copies the actual manifest input fields (not question text supplied in the spec), validates the output schema, maps legacy `presentation` to `grammar`, and embeds the manifest SHA-256. `evaluation/templates/dev-few-shot-spec.example.json` is empty; no DEV selections or labels were created here. Keep both files in restricted storage (`evaluation/private-data/` is ignored by Git).
+
+For a directly launched worker, activate the profile and pass the environment values to the Java process (the example values below describe configuration, not an executed run):
+
+```bash
+export SPRING_PROFILES_ACTIVE=thesis-eval
+export AI_LLM_QUESTION_CHECK_MODE=few
+export AI_LLM_FEW_SHOT_COUNT=3
+export AI_LLM_FEW_SHOT_SOURCE=dev-file
+export AI_LLM_FEW_SHOT_FILE=/restricted/path/dev-few-shot-k3.json
+export AI_OLLAMA_NUM_CTX=4096
+```
+
+For Compose, use the opt-in `deploy/docker-compose.thesis-eval-fewshot.yml` overlay and set `AI_LLM_FEW_SHOT_HOST_FILE` to the approved private file; it mounts the file read-only at `/run/ai-eval/dev-few-shot.json`. The `AI_LLM_QUESTION_CHECK_MODE` and `AI_LLM_FEW_SHOT_COUNT` values select E3/E4 and k; the overlay defaults are `few` and `3`.
+
+The worker task `params_json` records the selected mode, preflight flag, k, source, opaque DEV item/source-group IDs, manifest hash, and a per-task prompt SHA-256. The prompt hash includes the current question, so treat task records as restricted data. For E2 (`zero`), no few-shot file is loaded. E1 remains a separate offline rule run. The normal built-in examples are retained for deployment compatibility but have no DEV provenance and must not be used as E3 examples.
+
+The proposal specifies `num_ctx=4096` for comparisons. If a real k=5 prompt demonstrably exceeds that context, an 8192 exception must be applied consistently to every compared scenario and recorded; `AI_OLLAMA_NUM_CTX` controls both worker task types. Configuration alone does not prove the runtime value or show that a prompt fit within context.
+
+## Performance and Compose resource harnesses (not results)
+
+`evaluation/tools/benchmark_ai_worker.py` can submit a private input file to a trusted internal worker, poll task completion, and record client wall time plus worker inference/config/provenance fields. It deliberately stores no question text, model result, labels, or detection metrics. It requires `AI_INTERNAL_TOKEN` in the process environment and an explicit `--acknowledge-private-worker` flag. Run it only against the approved private worker, write artifacts to restricted storage, and compare `--max-inflight` values only in a controlled run with a documented configuration. It has not been run here and does not establish E5, a latency target, or model quality.
+
+For Compose, see the read-only snapshot harness and the explicit limit/measurement caveat in `deploy/README.md`. It samples current Docker stats; it is not a peak or concurrent-load benchmark. The Compose resource target remains unverified.
+
+## E8 integration boundary
+
+The current SearchView path is deterministic and browser-only. The worker supports `nl_search`, but the existing question-check job routes use database-backed `SubjectScope` and require a related question for lecturer access. Sending an unscoped search task from the browser or exposing the worker directly would bypass that boundary. This change therefore does **not** connect E8. A safe connection needs a QBank server endpoint that derives the actor's allowed subjects from the database, constrains the catalog and final question query to that scope, and authorizes task/result polling independently of UI-supplied IDs. No E8 query set, execution, or result is created here.
+
 ## Metrics / run
 
 The standard-library evaluator computes per-class TP/FP/FN/TN, Precision, Recall and F1; four-class Macro-F1; pooled Micro-F1; clean-question false-alarm rate with Wilson 95% interval; binary Cohen's κ per class before adjudication; natural/injected breakdown; and a 95% Macro-F1 bootstrap interval resampling `source_group_id` clusters (default 1,000 replicates). When `--compare-predictions` is supplied it also calculates paired-group bootstrap CI for the Macro-F1 difference and two-sided exact McNemar tests on paired item×issue correctness decisions.
@@ -89,8 +132,8 @@ Use a fresh, unique `run_id` and actual metadata for each scenario/split. Keep D
 ## E1–E8 status
 
 - **E1:** implementation and offline batch runner exist; unit tests are not dataset execution. No proposal-dataset result is recorded.
-- **E2–E4:** model modes/prompting exist in the worker, but no DEV selection or locked TEST experiment was recorded here.
+- **E2–E4:** the opt-in profile now separates rule preflight and can load k=3/k=5 examples with DEV provenance; no DEV selection, locked TEST execution, or threshold result was recorded here.
 - **E5–E7:** no comparable model/runtime, stability, or concurrency experiment with recorded TEST evidence is present here.
-- **E8:** the UI path is currently deterministic rule-based search, not connected to the worker `nl_search` task. No 50-query gold set or accuracy result is recorded.
+- **E8:** the UI path remains deterministic rule-based search. Worker connection is deliberately deferred until a server-side subject-scoped task/result path is implemented. No 50-query gold set or accuracy result is recorded.
 
 No E1–E8 outcome or proposal threshold is marked achieved in this repository by this evaluation scaffold.

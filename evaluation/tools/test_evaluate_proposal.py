@@ -157,6 +157,54 @@ class ProposalEvaluatorTest(unittest.TestCase):
         with self.assertRaisesRegex(evaluator.EvaluationError, "crosses DEV/TEST"):
             evaluator.load_manifest(self.manifest)
 
+    @staticmethod
+    def _strict_proposal_quota_fixture() -> list[dict[str, str]]:
+        # Synthetic unit-test quota rows only; this is not thesis data or an evaluation result.
+        course_totals = {
+            "clean": (45, 45, 15, 30, 90),
+            "spelling": (22, 23, 7, 8, 15),
+            "grammar": (23, 22, 8, 7, 20),
+            "logic": (30, 30, 10, 10, 20),
+            "distractor": (30, 30, 10, 10, 30),
+        }
+        split_totals = {
+            "clean": (30, 60), "spelling": (15, 30), "grammar": (15, 30),
+            "logic": (20, 40), "distractor": (20, 40),
+        }
+        rows: list[dict[str, str]] = []
+        for group, (course_one, course_two, course_one_dev, _course_two_dev, natural_count) in course_totals.items():
+            dev_total, test_total = split_totals[group]
+            per_course_split = {
+                ("course-one", "DEV"): course_one_dev,
+                ("course-two", "DEV"): dev_total - course_one_dev,
+                ("course-one", "TEST"): course_one - course_one_dev,
+                ("course-two", "TEST"): course_two - (dev_total - course_one_dev),
+            }
+            group_rows = []
+            for (course_id, split), count in per_course_split.items():
+                for _ in range(count):
+                    index = len(rows) + len(group_rows) + 1
+                    group_rows.append({
+                        "item_id": f"fixture-{index}", "source_group_id": f"source-{index}",
+                        "course_id": course_id, "split": split, "sampling_group": group,
+                        "source_kind": "natural", "stem": "synthetic test fixture",
+                    })
+            for index, row in enumerate(group_rows):
+                row["source_kind"] = "natural" if index < natural_count else "injected"
+            rows.extend(group_rows)
+        return rows
+
+    def test_strict_proposal_checks_table_41_course_by_sampling_group_quotas(self) -> None:
+        rows = self._strict_proposal_quota_fixture()
+        evaluator.enforce_proposal_distribution(rows)
+
+        # Preserve every row/column total while violating only the course × group cross-tab.
+        one_clean = next(row for row in rows if row["course_id"] == "course-one" and row["sampling_group"] == "clean")
+        two_spelling = next(row for row in rows if row["course_id"] == "course-two" and row["sampling_group"] == "spelling")
+        one_clean["course_id"], two_spelling["course_id"] = "course-two", "course-one"
+        with self.assertRaisesRegex(evaluator.EvaluationError, "course-by-primary-group quotas differ"):
+            evaluator.enforce_proposal_distribution(rows)
+
     def test_strict_proposal_rejects_fixture_instead_of_calling_it_the_dataset(self) -> None:
         _, rows = evaluator.load_manifest(self.manifest)
         with self.assertRaisesRegex(evaluator.EvaluationError, "expected 300 items"):

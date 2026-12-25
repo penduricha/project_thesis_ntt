@@ -13,6 +13,16 @@
   "temperature": 0,
   "num_ctx": 0,
   "num_predict": 0,
+  "worker_prompt_provenance": {
+    "question_check_mode": "not_applicable_for_E1",
+    "rule_preflight": "not_applicable_for_E1",
+    "few_shot_source": "not_applicable_for_E1",
+    "few_shot_count": "not_applicable_for_E1",
+    "few_shot_item_ids": [],
+    "few_shot_source_group_ids": [],
+    "few_shot_dev_manifest_sha256": "not_applicable_for_E1",
+    "prompt_sha256": "per_task_in_worker_params_for_E2_E4"
+  },
   "runtime_version": "REPLACE_WITH_ACTUAL_JAVA_OR_OLLAMA_VERSION",
   "notes": "Template only. Do not use placeholder values in a recorded run. Never include credentials or private endpoints."
 }

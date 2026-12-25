@@ -62,7 +62,8 @@ public class AiResultParser {
         }
 
         Map<SuggestionTargetField, String> fieldTexts = extractFieldTexts(input);
-        List<Candidate> accepted = new ArrayList<>();
+        List<Candidate> preflightCandidates = new ArrayList<>();
+        List<Candidate> modelCandidates = new ArrayList<>();
         Set<String> dedupKeys = new LinkedHashSet<>();
         // Tiền kiểm có thể phát hiện nhiều lỗi cùng loại trong một trường (ví dụ nhiều từ sai chính tả).
         // Lỗi có bằng chứng được khử trùng theo field|issue|spanStart; lỗi cấu trúc không có span dùng
@@ -73,7 +74,7 @@ public class AiResultParser {
         // 1) Gộp kết quả tiền kiểm tất định (nếu bật)
         if (props.getLlm().isRulePreflight()) {
             for (RulePreflightChecker.Finding f : preflight.check(input)) {
-                if (accepted.size() >= MAX_SUGGESTIONS) {
+                if (preflightCandidates.size() >= MAX_SUGGESTIONS) {
                     break;
                 }
                 TextLocator.Span span = f.originalText() == null
@@ -87,7 +88,7 @@ public class AiResultParser {
                     preflightFieldKeys.add(key);
                 }
                 if (dedupKeys.add(evidenceKey)) {
-                    accepted.add(new Candidate(
+                    preflightCandidates.add(new Candidate(
                             f.issueType(),
                             f.severity(),
                             f.targetField(),
@@ -114,7 +115,7 @@ public class AiResultParser {
 
         // 2) Phân tích & hậu kiểm các gợi ý từ LLM
         for (JsonNode item : suggestionsNode) {
-            if (accepted.size() >= MAX_SUGGESTIONS) {
+            if (modelCandidates.size() >= MAX_SUGGESTIONS) {
                 break;
             }
             if (!item.isObject()) {
@@ -203,7 +204,7 @@ public class AiResultParser {
                 continue;
             }
 
-            accepted.add(new Candidate(
+            modelCandidates.add(new Candidate(
                     issueType,
                     severity,
                     resolvedField,
@@ -215,9 +216,18 @@ public class AiResultParser {
                     null));
         }
 
-        // Preflight candidates are inserted before LLM candidates and start without a difficulty.
-        // Assign difficulty only after merging so exactly one suggestion receives it regardless of
-        // which source produced the first accepted candidate.
+        // Keep deterministic E1 preflight fully separate in the thesis-eval profile. In the
+        // production hybrid response, preserve model findings first: heuristic warnings may fill
+        // the remaining slots but must never consume the eight-suggestion budget ahead of them.
+        boolean preflightEnabled = props.getLlm().isRulePreflight();
+        List<Candidate> accepted = new ArrayList<>();
+        accepted.addAll(modelCandidates.subList(0, Math.min(MAX_SUGGESTIONS, modelCandidates.size())));
+        if (preflightEnabled && accepted.size() < MAX_SUGGESTIONS) {
+            int preflightLimit = MAX_SUGGESTIONS - accepted.size();
+            accepted.addAll(preflightCandidates.subList(0, Math.min(preflightLimit, preflightCandidates.size())));
+        }
+
+        // Assign difficulty only after candidate selection so exactly one top-priority finding gets it.
         if (suggestedDifficulty != null && !accepted.isEmpty()) {
             Candidate first = accepted.get(0);
             accepted.set(0, new Candidate(

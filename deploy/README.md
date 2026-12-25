@@ -17,6 +17,8 @@ The thesis proposal's Compose budget (aggregate container RAM below 26 GB, with 
 
 Before making a resource claim, configure and verify limits for the intended Compose/runtime version, record host CPU/RAM, Docker/Compose and image versions, collect per-container memory/CPU peaks under idle and representative concurrent-load runs, and report both the per-service values and aggregate peak against the proposal's budget. A one-time `docker stats` snapshot is not a peak measurement. Keep the result with the dated run metadata; do not infer an achieved target from configuration alone.
 
+A read-only point-in-time inventory is available as `python3 deploy/tests/collect_compose_resources.py --project-name project-thesis-ntt --env-file deploy/.env --out <restricted-path>/compose-snapshot.json` (repeat `--compose-file` for overlays). It records configured caps, one Docker stats sample, host capacity, Docker version and Compose-file hashes; it does not start/stop containers, enforce a threshold, or replace a peak/load test. It has not been run for this change.
+
 ---
 
 ## Vì sao NGINX nằm ở `deploy/` chứ không trong project con
@@ -465,6 +467,8 @@ docker compose --profile dev-http -f docker-compose.yml -f docker-compose.dev.ym
 ```
 
 Sau đó build/start bằng `bash deploy/up.sh`, kiểm tra `docker compose --profile dev-http -f docker-compose.yml -f docker-compose.dev.yml ps`, `nginx -t` bên trong container và smoke-test login/refresh/chat. Java/JUnit, MariaDB grants, Redis isolation, egress denial và TLS cần kiểm tra riêng; source config không chứng minh runtime an toàn.
+
+`deploy/tests/ci_moodle_compose_smoke.sh` is destructive and remains gated to a disposable GitHub Actions runner. Its Moodle path now imports one synthetic four-option question through Moodle's real `qformat_xml` pipeline and checks the persisted question/answer rows. The fixture and static wiring test are not a runtime pass; do not run this script against a developer or production Docker engine.
 
 ## Ranh giới production
 

@@ -215,6 +215,25 @@ def enforce_proposal_distribution(manifest: list[dict]) -> None:
     courses = Counter(row["course_id"] for row in manifest)
     if len(courses) != 2 or sorted(courses.values()) != [150, 150]:
         raise EvaluationError(f"strict proposal check: expected two courses with 150 items each, found {dict(courses)}")
+
+    # Table 4.1 specifies the primary-group quota per course, not only 150 items
+    # per course. Course IDs are intentionally opaque, so either assignment of
+    # the two table columns to the IDs is accepted.
+    course_group_counts = {
+        course_id: Counter(row["sampling_group"] for row in manifest if row["course_id"] == course_id)
+        for course_id in courses
+    }
+    course_one = Counter({"clean": 45, "spelling": 22, "grammar": 23, "logic": 30, "distractor": 30})
+    course_two = Counter({"clean": 45, "spelling": 23, "grammar": 22, "logic": 30, "distractor": 30})
+    profiles = list(course_group_counts.values())
+    if not (profiles[0] == course_one and profiles[1] == course_two
+            or profiles[0] == course_two and profiles[1] == course_one):
+        actual = {course_id: dict(counts) for course_id, counts in course_group_counts.items()}
+        raise EvaluationError(
+            "strict proposal check: course-by-primary-group quotas differ from Table 4.1 "
+            f"(expected profiles {dict(course_one)} and {dict(course_two)} in either course-ID order, found {actual})"
+        )
+
     sources = Counter((row["sampling_group"], row["source_kind"]) for row in manifest)
     expected_sources = Counter({
         ("clean", "natural"): 90,
@@ -451,6 +470,10 @@ def evaluate(manifest_path: Path, annotator_a_path: Path, annotator_b_path: Path
             "split_counts": dict(Counter(row["split"] for row in manifest)),
             "primary_group_counts": dict(Counter(row["sampling_group"] for row in manifest)),
             "course_counts": dict(Counter(row["course_id"] for row in manifest)),
+            "course_by_primary_group": {
+                course_id: dict(Counter(row["sampling_group"] for row in manifest if row["course_id"] == course_id))
+                for course_id in sorted({row["course_id"] for row in manifest})
+            },
             "scored_split": selected_split,
             "scored_item_count": len(selected_ids),
             "source_kind_counts_in_scored_split": dict(Counter(manifest_by_id[item]["source_kind"] for item in selected_ids)),
@@ -496,7 +519,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--bootstrap-iterations", type=int, default=1000)
     parser.add_argument("--seed", type=int, default=42)
     parser.add_argument("--strict-proposal", action="store_true",
-                        help="require 300 items, 100 DEV/200 TEST, and proposal primary-group quotas")
+                        help="require all Table 4.1 quotas, including course × group, split × group, and source-kind cells")
     parser.add_argument("--out", type=Path, required=True)
     args = parser.parse_args(argv)
     if args.bootstrap_iterations < 1:

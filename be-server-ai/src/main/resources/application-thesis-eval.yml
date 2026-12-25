@@ -1,0 +1,21 @@
+# Explicit profile for controlled thesis comparisons. It intentionally disables
+# production E1 guards so E2/E3/E4 predictions measure only their configured prompt.
+# Few-shot runs must supply an expert-curated file prepared from DEV; no fallback to
+# the built-in production examples is permitted in this profile.
+ai:
+  llm:
+    question-check-mode: ${AI_LLM_QUESTION_CHECK_MODE:zero}
+    few-shot-count: ${AI_LLM_FEW_SHOT_COUNT:3}
+    few-shot-source: ${AI_LLM_FEW_SHOT_SOURCE:dev-file}
+    few-shot-examples-file: ${AI_LLM_FEW_SHOT_FILE:}
+    rule-preflight: false
+    question-check:
+      num-ctx: ${AI_OLLAMA_NUM_CTX:4096}
+      temperature: ${AI_LLM_TEMPERATURE:0.0}
+      seed: ${AI_LLM_SEED:42}
+      num-predict: ${AI_LLM_NUM_PREDICT:700}
+    nl-search:
+      num-ctx: ${AI_OLLAMA_NUM_CTX:4096}
+      temperature: ${AI_LLM_TEMPERATURE:0.0}
+      seed: ${AI_LLM_SEED:42}
+      num-predict: ${AI_NL_SEARCH_NUM_PREDICT:350}
