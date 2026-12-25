@@ -12,9 +12,15 @@ import java.util.Collection;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.time.Duration;
+import java.time.Instant;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.Executors;
+import java.util.concurrent.ScheduledExecutorService;
+import java.util.concurrent.ScheduledFuture;
+import java.util.concurrent.TimeUnit;
 
 /**
  * Bản đồ adminId -> các kết nối đang mở (web và điện thoại cùng lúc). Nằm trong bộ nhớ nên chỉ đúng khi chạy MỘT
@@ -30,10 +36,18 @@ public class ChatSessionRegistry {
     public static final CloseStatus BAD_FRAME = new CloseStatus(4002, "bad frame");
     /** Server gửi không kịp cho client này. */
     public static final CloseStatus SLOW_CONSUMER = new CloseStatus(4003, "slow consumer");
-    /** Không thấy khung nào quá hạn. */
+    /** No client frame observed before the idle timeout. */
     public static final CloseStatus IDLE_TIMEOUT = new CloseStatus(4000, "idle timeout");
+    /** The ACCESS token used to open this socket has expired. */
+    public static final CloseStatus ACCESS_TOKEN_EXPIRED = new CloseStatus(4004, "access token expired");
 
     private final Map<Long, CopyOnWriteArrayList<ChatConnection>> byAdmin = new ConcurrentHashMap<>();
+    private final Map<ChatConnection, ScheduledFuture<?>> accessExpiryTasks = new ConcurrentHashMap<>();
+    private final ScheduledExecutorService expiryScheduler = Executors.newSingleThreadScheduledExecutor(runnable -> {
+        Thread thread = new Thread(runnable, "chat-access-expiry");
+        thread.setDaemon(true);
+        return thread;
+    });
     private final ChatProperties properties;
     private final AuthSessionStore sessions;
 
@@ -63,14 +77,49 @@ public class ChatSessionRegistry {
             }
             return current.isEmpty() ? null : current;
         });
+        if (added[0]) scheduleAccessExpiry(connection);
         return added[0];
     }
 
     public void unregister(ChatConnection connection) {
+        ScheduledFuture<?> expiryTask = accessExpiryTasks.remove(connection);
+        if (expiryTask != null) expiryTask.cancel(false);
         byAdmin.computeIfPresent(connection.adminId(), (id, list) -> {
             list.remove(connection);
             return list.isEmpty() ? null : list;
         });
+    }
+
+    private void scheduleAccessExpiry(ChatConnection connection) {
+        if (expiryScheduler.isShutdown()) return;
+        Instant expiry = connection.accessExpiresAt();
+        if (!expiry.isAfter(Instant.now())) {
+            unregister(connection);
+            connection.close(ACCESS_TOKEN_EXPIRED);
+            return;
+        }
+        long delayMillis = Math.max(1L, Duration.between(Instant.now(), expiry).toMillis());
+        ScheduledFuture<?> task = expiryScheduler.schedule(() -> {
+            accessExpiryTasks.remove(connection);
+            if (!expiry.isAfter(Instant.now())) {
+                unregister(connection);
+                connection.close(ACCESS_TOKEN_EXPIRED);
+            } else {
+                // If the system clock moved backwards, wait only for the remaining lifetime.
+                scheduleAccessExpiry(connection);
+            }
+        }, delayMillis, TimeUnit.MILLISECONDS);
+        accessExpiryTasks.put(connection, task);
+        // The connection may have closed between registration and task installation.
+        if (!connection.isOpen() || !isRegistered(connection)) {
+            ScheduledFuture<?> installed = accessExpiryTasks.remove(connection);
+            if (installed != null) installed.cancel(false);
+        }
+    }
+
+    private boolean isRegistered(ChatConnection connection) {
+        List<ChatConnection> list = byAdmin.get(connection.adminId());
+        return list != null && list.contains(connection);
     }
 
     /** Gửi cùng một chuỗi JSON tới mọi kết nối của các admin trong danh sách (chuyển JSON một lần, dùng cho mọi phiên). */
@@ -106,8 +155,13 @@ public class ChatSessionRegistry {
         }
     }
 
-    /** Revalidate before every outbound frame and on each sweep, even across instances. */
+    /** Revalidate token expiry and server-side session before every outbound frame and on each sweep. */
     public boolean enforceSession(ChatConnection connection) {
+        if (!connection.accessExpiresAt().isAfter(java.time.Instant.now())) {
+            unregister(connection);
+            connection.close(ACCESS_TOKEN_EXPIRED);
+            return false;
+        }
         AuthSessionStore.State state = sessions.state(connection.identity());
         if (state == AuthSessionStore.State.ACTIVE) return true;
         unregister(connection);
@@ -143,6 +197,9 @@ public class ChatSessionRegistry {
 
     @PreDestroy
     void closeEverything() {
+        expiryScheduler.shutdownNow();
+        accessExpiryTasks.values().forEach(task -> task.cancel(false));
+        accessExpiryTasks.clear();
         for (ChatConnection connection : snapshot()) {
             connection.close(CloseStatus.GOING_AWAY);
         }

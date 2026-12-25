@@ -336,19 +336,36 @@ app = Starlette(lifespan=lifespan, routes=[
 
 
 def load_token():
-    """Ưu tiên Colab Secrets → token không đổi giữa các phiên, chỉ URL phải cập nhật."""
+    """Ưu tiên Colab Secrets; mọi token cấu hình phải có tối thiểu 32 byte UTF-8."""
     try:
         from google.colab import userdata
-        t = (userdata.get(TOKEN_SECRET) or "").strip()
-        if len(t) >= 16:
-            return t, "Colab Secrets, cố định giữa các phiên"
     except Exception:
-        pass
+        userdata = None
+    if userdata is not None:
+        try:
+            configured = userdata.get(TOKEN_SECRET)
+        except Exception:
+            configured = None
+        t = (configured or "").strip()
+        if t:
+            if len(t.encode("utf-8")) < 32:
+                raise ValueError(f"{TOKEN_SECRET} phải dài tối thiểu 32 byte UTF-8.")
+            return t, "Colab Secrets, cố định giữa các phiên"
+
     path = os.path.join(WORKDIR, ".token")
     if os.path.exists(path):
-        return open(path).read().strip(), "giữ nguyên khi chạy lại cell trong phiên này"
-    t = secrets.token_urlsafe(24)
-    open(path, "w").write(t)
+        with open(path, encoding="utf-8") as token_file:
+            t = token_file.read().strip()
+        if t:
+            if len(t.encode("utf-8")) < 32:
+                raise ValueError("Token trong .token phải dài tối thiểu 32 byte UTF-8.")
+            return t, "giữ nguyên khi chạy lại cell trong phiên này"
+
+    t = secrets.token_urlsafe(32)
+    if len(t.encode("utf-8")) < 32:
+        raise RuntimeError("Token ngẫu nhiên được tạo không đạt tối thiểu 32 byte UTF-8.")
+    with open(path, "w", encoding="utf-8") as token_file:
+        token_file.write(t)
     return t, "ngẫu nhiên, sẽ đổi khi Colab cấp máy ảo mới"
 
 

@@ -32,9 +32,9 @@ class LatestSuggestionsAccessTest {
         AiTask task = new AiTask(); task.setTaskId("task"); task.setCreatedBy(1L);
         when(questions.findById(10L)).thenReturn(Optional.of(new Question()));
         when(tasks.findTopByQuestionIdAndTaskTypeOrderByCreatedAtDesc(10L, TaskTypeD.QUESTION_CHECK)).thenReturn(Optional.of(task));
-        Admin owner = new Admin(); owner.setRole(Role.LECTURER);
-        Admin other = new Admin(); other.setRole(Role.LECTURER);
-        Admin admin = new Admin(); admin.setRole(Role.ADMIN);
+        Admin owner = new Admin(); owner.setRole(Role.LECTURER); owner.setAccountStatus(AccountStatus.ACTIVE);
+        Admin other = new Admin(); other.setRole(Role.LECTURER); other.setAccountStatus(AccountStatus.ACTIVE);
+        Admin admin = new Admin(); admin.setRole(Role.ADMIN); admin.setAccountStatus(AccountStatus.ACTIVE);
         Admin disabled = new Admin(); disabled.setRole(Role.ADMIN); disabled.setAccountStatus(AccountStatus.DISABLED);
         when(admins.findAdminByAdminId(1L)).thenReturn(owner);
         when(admins.findAdminByAdminId(2L)).thenReturn(other);

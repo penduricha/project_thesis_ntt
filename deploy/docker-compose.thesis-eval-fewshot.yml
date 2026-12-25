@@ -1,0 +1,16 @@
+# Opt-in, development-only overlay for E3/E4 few-shot runs.
+# Keep the selected DEV prompt file outside Git and mount it read-only.
+# Example: AI_LLM_FEW_SHOT_HOST_FILE=/absolute/private/path/dev-few-shot.json
+services:
+  ai_worker:
+    environment:
+      SPRING_PROFILES_ACTIVE: thesis-eval
+      AI_LLM_QUESTION_CHECK_MODE: ${AI_LLM_QUESTION_CHECK_MODE:-few}
+      AI_LLM_FEW_SHOT_COUNT: ${AI_LLM_FEW_SHOT_COUNT:-3}
+      AI_LLM_FEW_SHOT_SOURCE: dev-file
+      AI_LLM_FEW_SHOT_FILE: /run/ai-eval/dev-few-shot.json
+      AI_OLLAMA_NUM_CTX: ${AI_OLLAMA_NUM_CTX:-4096}
+      AI_LLM_TEMPERATURE: ${AI_LLM_TEMPERATURE:-0.0}
+      AI_LLM_SEED: ${AI_LLM_SEED:-42}
+    volumes:
+      - ${AI_LLM_FEW_SHOT_HOST_FILE:?Set AI_LLM_FEW_SHOT_HOST_FILE to the approved private DEV examples file}:/run/ai-eval/dev-few-shot.json:ro

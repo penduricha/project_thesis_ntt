@@ -8,9 +8,9 @@ import { suggestionReplacement } from '../api/mappers.js'
 import { t } from '../i18n/index.js'
 
 const router = useRouter()
-// Keep the original category values for filtering and the API payload; only translate labels.
-const types = ['all', 'Chính tả', 'Ngữ pháp', 'Logic', 'Phương án nhiễu']
-const issueKeys = { 'Chính tả': 'issue.spelling', 'Ngữ pháp': 'issue.grammar', 'Logic': 'issue.logic', 'Phương án nhiễu': 'issue.distractor' }
+// Use canonical issue codes for filtering so legacy `presentation` data reads as `grammar`.
+const types = ['all', 'spelling', 'grammar', 'logic', 'distractor']
+const issueKeys = { spelling: 'issue.spelling', grammar: 'issue.grammar', logic: 'issue.logic', distractor: 'issue.distractor' }
 const issueLabel = value => Object.prototype.hasOwnProperty.call(issueKeys, value) ? t(issueKeys[value]) : value
 const severityKeys = { 'Cao': 'severity.high', 'Trung bình': 'severity.medium', 'Thấp': 'severity.low' }
 const severityLabel = value => Object.prototype.hasOwnProperty.call(severityKeys, value) ? t(severityKeys[value]) : value

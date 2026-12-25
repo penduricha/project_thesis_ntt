@@ -13,6 +13,7 @@ import { sessionIdentity } from './auth/sessionIdentity.js'
 import { EnrollmentRepository } from './auth/EnrollmentRepository.js'
 import { rememberEnrollment, readEnrollments, forgetEnrollment } from './auth/enrollmentRecovery.js'
 import { t as tr } from './i18n/index.js'
+import { loadUiPreferences, saveUiPreferences } from './services/uiPreferences.js'
 
 /* Danh sách môn học dạng reactive để thêm/sửa/xóa là giao diện tự cập nhật */
 const DEMO_COURSES = RAW_COURSES.map(c => ({ ...c, topics: [...c.topics], topicIds: [...c.topicIds] }))
@@ -29,9 +30,10 @@ function lmInit() {
 export const blankF = (hideAns = false) => ({ q: '', c: '', tp: '', l: '', s: '', sort: 'id', page: 1, hideAns })
 const initialUsers = () => USERS.map((u, i) => ({ ...u, idCard: u.adminId === MY_ADMIN_ID ? '060203000027' : '0792010' + String(10000 + i),
     subjects: ({ 'Giảng viên A': ['INT3306', 'INT3202'], 'Giảng viên B': ['INT3304', 'INT3401'], 'Giảng viên C': ['INT3306'] })[u.name] || [] }))
+const savedUiPreferences = loadUiPreferences()
 export const S = reactive({
   ci: 0, n: 12, cq: '', rf: 'all', tf: 'all', rsel: new Set(),
-  notifyTasks: true, confirmDelete: true, nl: '', nlKw: '', imp: { c: 0, tp: 0, l: 1 }, xmlName: '', xml: '',
+  notifyTasks: savedUiPreferences.notifyTasks, confirmDelete: savedUiPreferences.confirmDelete, nl: '', nlKw: '', imp: { c: 0, tp: 0, l: 1 }, xmlName: '', xml: '',
   asId: null, userQuery: '', userStatus: '', meReady: false, idShow: false,
   tfa: { st: 'NOT_ENABLED', until: 0 }, tfaSec: '', tfaGeneration: null, tfaRecoveryGeneration: null, tfaPeriod: 30, tfaKeyExpiresAt: 0, tfaBusy: false, now: Date.now(),
   users: initialUsers(),
@@ -39,7 +41,8 @@ export const S = reactive({
   lm: lmInit(), dlg: { kind: null, props: {}, n: 0 }, role: null, name: '', colab: true, tn: 1, status: 'idle',
   q: [], sug: [], tasks: [], sel: new Set(), f: blankF(),
   // Chế độ dữ liệu: 'real' = gọi Spring Boot, 'mock' = dữ liệu mẫu (demo hoặc backend chưa sẵn sàng).
-  dataMode: 'unavailable', dashboard: null, activity: [], suggestionsStatus: 'idle',
+  dataMode: 'unavailable', dashboard: null, dashboardStatus: 'idle', dashboardError: '',
+  activity: [], activityStatus: 'idle', activityError: '', activityUpdatedAt: 0, dashboardUpdatedAt: 0, suggestionsStatus: 'idle',
   log: [['09:45:12', { key: 'activity.initial', params: {} }, 'ok']],
   toast: { on: false, msg: '', tone: '', label: '', cb: null },
 })
@@ -56,6 +59,13 @@ export function log(m, tone = 'info') { S.log.unshift([new Date().toLocaleTimeSt
 // Existing plain strings (including any server-provided text) remain untouched.
 export function logKey(key, params = {}, tone = 'info') { log({ key, params }, tone) }
 export const logText = value => value && typeof value === 'object' && typeof value.key === 'string' ? tr(value.key, value.params) : value
+
+/** Save small display preferences in this browser; these are not account/server settings. */
+export function setUiPreference(key, value) {
+  if (!['notifyTasks', 'confirmDelete'].includes(key) || typeof value !== 'boolean') return false
+  S[key] = value
+  return saveUiPreferences({ notifyTasks: S.notifyTasks, confirmDelete: S.confirmDelete })
+}
 
 let th
 const arm = ms => { clearTimeout(th); th = setTimeout(() => { S.toast.on = false }, ms) }
@@ -100,6 +110,8 @@ const hasCurrentWrites = () => [...activeWrites].some(key => key.startsWith(`${s
 function invalidateQuestionReads() {
   questionGeneration++; suggestionGeneration++; dashboardGeneration++
   if (S.suggestionsStatus === 'loading') S.suggestionsStatus = 'idle'
+  if (S.dashboardStatus === 'loading') S.dashboardStatus = S.dashboard ? 'ready' : 'idle'
+  if (S.activityStatus === 'loading') S.activityStatus = S.activity.length ? 'ready' : 'idle'
   questionController?.abort()
   questionController = null
   if (S.status === 'loading') S.status = S.dataMode === 'real' ? 'ready' : 'idle'
@@ -115,7 +127,8 @@ export function resetQuestionSession() {
   uncertainSubjects.clear(); uncertainTopics.clear()
   invalidateQuestionReads()
   dashboardGeneration++; suggestionGeneration++
-  S.q = []; S.sug = []; S.tasks = []; S.dashboard = null; S.activity = []
+  S.q = []; S.sug = []; S.tasks = []; S.dashboard = null; S.dashboardStatus = 'idle'; S.dashboardError = ''
+  S.activity = []; S.activityStatus = 'idle'; S.activityError = ''; S.activityUpdatedAt = 0; S.dashboardUpdatedAt = 0
   // These can contain questions, names, identifiers or demo node credentials.
   S.xml = ''; S.xmlName = ''; S.log = []; S.name = ''; S.nl = ''; S.nlKw = ''; S.cq = ''
   S.users = initialUsers(); S.rf = 'all'; S.tf = 'all'; S.imp.l = 1; S.colab = true; S.tn = 1
@@ -154,15 +167,37 @@ export async function loadDashboard(options = {}) {
   if (!useRealApi()) return
   options = { signal: sessionController.signal, ...options }
   const stamp = sessionStamp(), generation = ++dashboardGeneration
-  try {
-    const [summary, activity] = await Promise.all([
-      qbankApi.dashboardSummary(undefined, options), qbankApi.dashboardActivity(10, options),
-    ])
-    if (!sessionCurrent(stamp) || generation !== dashboardGeneration || options.signal?.aborted) return
-    S.dashboard = summary
-    S.activity = Array.isArray(activity) ? activity : []
-  } catch (e) {
-    if (!options.signal?.aborted) console.warn('[qbank] loadDashboard failed:', e?.message)
+  S.dashboardStatus = 'loading'; S.dashboardError = ''
+  S.activityStatus = 'loading'; S.activityError = ''
+
+  const [summaryResult, activityResult] = await Promise.allSettled([
+    qbankApi.dashboardSummary(undefined, options), qbankApi.dashboardActivity(10, options),
+  ])
+  if (!sessionCurrent(stamp) || generation !== dashboardGeneration || options.signal?.aborted) return
+
+  const loadedAt = Date.now()
+  if (summaryResult.status === 'fulfilled') {
+    S.dashboard = summaryResult.value || null
+    S.dashboardStatus = 'ready'
+    S.dashboardError = ''
+    S.dashboardUpdatedAt = summaryResult.value?.generatedAt || loadedAt
+  } else {
+    S.dashboardStatus = 'error'
+    S.dashboardError = apiErrorMessage(summaryResult.reason, tr('dash.summaryLoadFailed'))
+    S.dashboardUpdatedAt = 0
+    console.warn('[qbank] loadDashboard summary failed:', summaryResult.reason?.message)
+  }
+
+  if (activityResult.status === 'fulfilled') {
+    S.activity = Array.isArray(activityResult.value) ? activityResult.value : []
+    S.activityStatus = 'ready'
+    S.activityError = ''
+    S.activityUpdatedAt = loadedAt
+  } else {
+    S.activityStatus = 'error'
+    S.activityError = apiErrorMessage(activityResult.reason, tr('dash.activityLoadFailed'))
+    S.activityUpdatedAt = 0
+    console.warn('[qbank] loadDashboard activity failed:', activityResult.reason?.message)
   }
 }
 
@@ -867,10 +902,11 @@ export function removeUser(id) {
      POST /2fa/enrollment            -> khóa Base32, Redis TTL 5 phút
      POST /2fa/enrollment/activate   -> ghi ntt_totp_credentials (pending), chờ Flutter xác nhận
      GET  /2fa/status                -> { totpEnabled, pending, expiresInSeconds, periodSeconds }
-     DELETE /2fa/enrollment/pending  -> hủy chờ
-     GET  /2fa/events (SSE)          -> server báo ngay khi mobile xác nhận
-   Poll 3s chỉ là lưới an toàn cho trường hợp SSE bị proxy chặn. */
-let tt, stopSse = null, tfaStatusGeneration = 0, tfaOwner = null
+     DELETE /2fa/enrollment/pending -> hủy chờ
+     POST /2fa/events/ws-ticket + WebSocket -> backend báo đổi trạng thái sau khi Flutter xác nhận/gỡ 2FA
+   Giữ socket khi đã ENABLED: nếu dừng nghe ở trạng thái này, web sẽ bỏ lỡ sự kiện Flutter gỡ 2FA.
+   Poll 3s chỉ là lưới an toàn cho trạng thái PENDING khi realtime socket chưa nối được. */
+let tt, stopStatusSocket = null, tfaStatusGeneration = 0, tfaOwner = null
 const enrollmentRepo = new EnrollmentRepository()
 const currentTokens = () => TRANSACTIONAL_AUTH ? currentIdentity() : new TokenLogin()
 const tfaStamp = () => ({ generation: sessionStamp(), identity: TRANSACTIONAL_AUTH ? currentIdentity() : sessionIdentity(localStorage.getItem('accessToken')) })
@@ -883,10 +919,17 @@ const tfaCurrent = async stamp => {
   } catch { return false }
 }
 const focusTfa = () => nextTick(() => setTimeout(() => { const h = document.getElementById('tfa-t'); if (h) { h.tabIndex = -1; h.focus({ preventScroll: true }) } }, 60))
-function stopTfaWatch() { clearInterval(tt); tt = null; if (stopSse) { stopSse(); stopSse = null } }
+function stopTfaWatch() {
+  clearInterval(tt)
+  tt = null
+  if (stopStatusSocket) {
+    stopStatusSocket()
+    stopStatusSocket = null
+  }
+}
 function updateTfaRecovery() { S.tfaRecoveryGeneration = readEnrollments(auth.adminId)[0] ?? null }
 
-/** Đọc trạng thái 2FA hiện tại (mở trang Cài đặt, hoặc khi SSE báo đổi). */
+/** Đọc trạng thái 2FA hiện tại (mở trang Cài đặt, hoặc khi WebSocket báo đổi). */
 export async function loadTfaStatus() {
   if (!useRealApi()) return
   const stamp = tfaStamp(), sequence = ++tfaStatusGeneration
@@ -895,22 +938,38 @@ export async function loadTfaStatus() {
   if (!await tfaCurrent(stamp) || sequence !== tfaStatusGeneration || !res.success) return
   S.tfa = { st: res.status, until: res.status === 'PENDING' ? Date.now() + (res.pendingExpiresInSeconds || 0) * 1000 : 0, credentialId: res.credentialId ?? null }
   S.now = Date.now()
-  if (res.status === 'PENDING') watchTfaReal()
-  else stopTfaWatch()
+  watchTfaReal()
 }
 
 function watchTfaReal() {
-  clearInterval(tt)
-  tt = setInterval(async () => {
-    S.now = Date.now()
-    if (S.tfa.st !== 'PENDING') return stopTfaWatch()
-    if (S.tfa.until - S.now <= 0) { await loadTfaStatus(); return }
-    await loadTfaStatus()
-  }, 3000)
-  if (!stopSse) {
+  if (!useRealApi()) return stopTfaWatch()
+
+  // Poll only while enrollment is pending; always retain the authenticated push
+  // socket for ENABLED/NOT_ENABLED too so Flutter's disable event can update the
+  // settings badge without a manual page reload.
+  if (S.tfa.st === 'PENDING') {
+    if (!tt) {
+      tt = setInterval(async () => {
+        S.now = Date.now()
+        if (S.tfa.st !== 'PENDING') {
+          clearInterval(tt)
+          tt = null
+          return
+        }
+        await loadTfaStatus()
+      }, 3000)
+    }
+  } else {
+    clearInterval(tt)
+    tt = null
+  }
+
+  if (!stopStatusSocket) {
     const stamp = tfaStamp()
-    stopSse = enrollmentRepo.watchTwoFaStatus(currentTokens(), {
-      onChange: async () => { if (await tfaCurrent(stamp)) loadTfaStatus() },
+    stopStatusSocket = enrollmentRepo.watchTwoFaStatus(currentTokens(), {
+      onChange: async () => {
+        if (await tfaCurrent(stamp)) void loadTfaStatus()
+      },
     })
   }
 }

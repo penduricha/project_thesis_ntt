@@ -10,7 +10,7 @@ export MARIADB_PASSWORD='ci-db-only-34Fxa9'
 export REDIS_PASSWORD='ci-redis-only-a8DT2p'
 export JWT_SECRET='ci-only-jwt-secret-32-bytes-long-test-value'
 export TOTP_MASTER_KEY_V2='Y2ktb25seS0zMi1ieXRlLWtleS0wMDAwMDAwMDAwMDA='
-export AI_INTERNAL_TOKEN='ci-only-internal-token-not-a-secret'
+export AI_INTERNAL_TOKEN='ci-only-internal-token-not-a-secret-32-byte-test-value'
 export MOODLE_WWWROOT='http://moodle.local:8001'
 export MOODLE_UID="$(id -u)" MOODLE_GID="$(id -g)"
 compose=(docker compose -f deploy/docker-compose.yml)
@@ -42,6 +42,54 @@ export MOODLE_CI_COURSE_ID="$("${compose[@]}" exec -T -u www-data moodle_php php
     echo $course->id;
 ')"
 [[ "$MOODLE_CI_COURSE_ID" =~ ^[0-9]+$ ]] || { echo 'Unexpected course id' >&2; exit 1; }
+# Exercise Moodle's real qformat_xml import pipeline against this disposable course/DB.
+# The fixture has one synthetic four-option, single-answer question; it is not thesis data.
+docker cp deploy/tests/fixtures/moodle-multichoice-smoke.xml ntt_moodle_php:/tmp/ntt-ci-multichoice.xml
+"${compose[@]}" exec -T -u www-data moodle_php php -r '
+    define("CLI_SCRIPT", true);
+    require "/var/www/moodle/config.php";
+    require_once($CFG->dirroot . "/lib/testing/generator/lib.php");
+    require_once($CFG->dirroot . "/lib/questionlib.php");
+    require_once($CFG->dirroot . "/question/format.php");
+    require_once($CFG->dirroot . "/question/format/xml/format.php");
+    \core\session\manager::set_user(get_admin());
+    $course = $DB->get_record("course", ["shortname" => "CI-Drawer"], "*", MUST_EXIST);
+    $generator = new testing_data_generator();
+    $bank = $generator->create_module("qbank", ["course" => $course->id, "name" => "CI Import Bank"]);
+    $context = context_module::instance((int)$bank->cmid);
+    $category = question_get_default_category($context->id, true);
+    if (!$category) { throw new RuntimeException("Could not create disposable qbank question category"); }
+    $format = new qformat_xml();
+    $format->setCategory($category);
+    $format->setContexts([$context]);
+    $format->setCourse($course);
+    $format->setFilename("/tmp/ntt-ci-multichoice.xml");
+    $format->setRealfilename("ntt-ci-multichoice.xml");
+    $format->setMatchgrades("error");
+    $format->setCatfromfile(false);
+    $format->setContextfromfile(false);
+    $format->setStoponerror(true);
+    $format->set_display_progress(false);
+    if (!$format->importpreprocess() || !$format->importprocess() || !$format->importpostprocess()) {
+        throw new RuntimeException("Moodle qformat_xml import pipeline returned false");
+    }
+    $question = $DB->get_record_sql(
+        "SELECT q.*, qbe.questioncategoryid AS importedcategory
+           FROM {question} q
+           JOIN {question_versions} qv ON qv.questionid = q.id
+           JOIN {question_bank_entries} qbe ON qbe.id = qv.questionbankentryid
+          WHERE q.name = :name",
+        ["name" => "NTT CI Moodle XML Import Smoke"], MUST_EXIST);
+    if ($question->qtype !== "multichoice" || (int)$question->importedcategory !== (int)$category->id) {
+        throw new RuntimeException("Imported question type/category did not match the disposable target");
+    }
+    $answers = $DB->get_records("question_answers", ["question" => $question->id]);
+    $correct = count(array_filter($answers, fn($answer) => abs((float)$answer->fraction - 1.0) < 0.000001));
+    if (count($answers) !== 4 || $correct !== 1) {
+        throw new RuntimeException("Imported question did not retain four answers and exactly one 100-percent answer");
+    }
+    echo "PASS: disposable Moodle qformat_xml import persisted one multichoice question with four options and one correct answer\n";
+'
 # Create only a disposable empty quiz and a teacher enrolment for UI checks.
 export MOODLE_CI_QUIZ_CMID="$("${compose[@]}" exec -T -u www-data moodle_php php -r '
     define("CLI_SCRIPT", true);

@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<quiz>
+  <question type="multichoice">
+    <name><text>NTT CI Moodle XML Import Smoke</text></name>
+    <questiontext format="html"><text><![CDATA[<p>Which option is marked correct for the disposable import smoke test?</p>]]></text></questiontext>
+    <generalfeedback format="html"><text></text></generalfeedback>
+    <defaultgrade>1.0000000</defaultgrade>
+    <penalty>0.3333333</penalty>
+    <hidden>0</hidden>
+    <single>true</single>
+    <shuffleanswers>false</shuffleanswers>
+    <answernumbering>ABCD</answernumbering>
+    <correctfeedback format="html"><text></text></correctfeedback>
+    <partiallycorrectfeedback format="html"><text></text></partiallycorrectfeedback>
+    <incorrectfeedback format="html"><text></text></incorrectfeedback>
+    <answer fraction="100" format="html"><text>Approved answer</text><feedback format="html"><text></text></feedback></answer>
+    <answer fraction="0" format="html"><text>Distractor B</text><feedback format="html"><text></text></feedback></answer>
+    <answer fraction="0" format="html"><text>Distractor C</text><feedback format="html"><text></text></feedback></answer>
+    <answer fraction="0" format="html"><text>Distractor D</text><feedback format="html"><text></text></feedback></answer>
+  </question>
+</quiz>

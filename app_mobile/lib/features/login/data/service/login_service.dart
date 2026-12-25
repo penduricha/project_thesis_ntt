@@ -100,19 +100,23 @@ class LoginService {
       final accessToken = _readString(data['accessToken']);
       final refreshToken = _readString(data['refreshToken']);
       if (accessToken != null && refreshToken != null) {
-        // Ưu tiên adminId server trả về; thiếu thì dùng adminId đã gửi lên.
-        final adminIdFromServer = data['adminId'];
-        final adminId =
-        adminIdFromServer is num ? adminIdFromServer.toInt() : requestedAdminId;
-
-        return LoginSuccess(
-          AuthSession(
-            adminId: adminId,
-            accessToken: accessToken,
-            refreshToken: refreshToken,
-            adminName: _readString(data['adminName']),
-          ),
+        final adminIdFromServer = _parseAdminId(data['adminId']);
+        if (adminIdFromServer == null || adminIdFromServer != requestedAdminId) {
+          return const LoginFailure('Invalid login response from server.');
+        }
+        // Do not infer account identity from unverified client-side JWT claims;
+        // the response must explicitly bind the issued pair to the requested account.
+        final adminId = adminIdFromServer;
+        final session = AuthSession(
+          adminId: adminId,
+          accessToken: accessToken,
+          refreshToken: refreshToken,
+          adminName: _readString(data['adminName']),
         );
+        if (!session.hasCorrelatedTokenPair) {
+          return const LoginFailure('Invalid login response from server.');
+        }
+        return LoginSuccess(session);
       }
     }
     return const LoginFailure('Invalid login response from server.');
@@ -143,6 +147,15 @@ class LoginService {
       'Server error (${error.response?.statusCode}).\nPlease try again later.',
       _ => 'Something went wrong.\nPlease try again.',
     };
+  }
+
+  static int? _parseAdminId(Object? value) {
+    if (value is int) return value > 0 ? value : null;
+    if (value is String) {
+      final parsed = int.tryParse(value);
+      return parsed != null && parsed > 0 && parsed.toString() == value ? parsed : null;
+    }
+    return null;
   }
 
   static String? _readString(Object? value) {

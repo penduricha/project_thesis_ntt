@@ -6,6 +6,7 @@ import com.example.be_web_qbank.dto.qbank.SubjectCreateRequest;
 import com.example.be_web_qbank.dto.qbank.SubjectUpdateRequest;
 import com.example.be_web_qbank.dto.qbank.SubjectArchiveRequest;
 import com.example.be_web_qbank.exception.qbank.QBankException;
+import com.example.be_web_qbank.model.jpa.ai.IssueType;
 import com.example.be_web_qbank.model.jpa.qbank.Subject;
 import com.example.be_web_qbank.model.jpa.qbank.Topic;
 import com.example.be_web_qbank.dto.qbank.TopicView;
@@ -19,7 +20,10 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.util.List;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.HashSet;
+import java.util.LinkedHashMap;
+import java.util.Map;
 import java.util.Locale;
 import java.util.Set;
 import java.util.Objects;
@@ -241,9 +245,32 @@ public class CatalogService {
 
     @Transactional(readOnly = true)
     public List<IssueTypeView> issueTypes() {
-        return issueTypes.findAllByOrderBySortOrderAsc().stream()
-                .map(it -> new IssueTypeView(it.getIssueType(), it.getLabelVi(),
-                        Boolean.TRUE.equals(it.getIsEvaluated()), it.getSortOrder()))
+        Map<String, IssueTypeView> canonicalViews = new LinkedHashMap<>();
+        Set<String> canonicalSources = new HashSet<>();
+        for (IssueType issueType : issueTypes.findAllByOrderBySortOrderAsc()) {
+            String storedCode = issueType.getIssueType();
+            String code = IssueTypeTaxonomy.canonicalCode(storedCode);
+            if (code == null || code.isBlank()) {
+                continue;
+            }
+
+            boolean canonicalSource = code.equals(storedCode.trim().toLowerCase(Locale.ROOT));
+            if (canonicalViews.containsKey(code)
+                    && (!canonicalSource || canonicalSources.contains(code))) {
+                continue;
+            }
+            canonicalViews.put(code, new IssueTypeView(
+                    code,
+                    IssueTypeTaxonomy.displayLabel(code, issueType.getLabelVi()),
+                    IssueTypeTaxonomy.isEvaluated(code, issueType.getIsEvaluated()),
+                    issueType.getSortOrder()));
+            if (canonicalSource) {
+                canonicalSources.add(code);
+            }
+        }
+        return canonicalViews.values().stream()
+                .sorted(Comparator.comparing(IssueTypeView::sortOrder,
+                        Comparator.nullsLast(Comparator.naturalOrder())))
                 .toList();
     }
 }

@@ -7,7 +7,7 @@ import Ico from './components/Ico.vue'
 import { COURSES, S, act, busy, list, toast, notYet, isUiAdmin, loadQuestions, resetQuestionSession, runAI, removeQuestions, editQuestion, openDialog, askDeleteCourse, toastHold, toastRelease } from './store.js'
 import { auth, logout } from './auth/authStore.js'
 import { REQUEST_STATUS } from './auth/AdminRepository.js'
-import { net, isOffline, watchBrowserNetwork, startHealthCheck, probe } from './netStatus.js'
+import { isOffline, net, startHealthCheck, probe } from './netStatus.js'
 import { t as tr } from './i18n/index.js'
 
 const route = useRoute(), router = useRouter()
@@ -31,8 +31,11 @@ const navKey = k => k === 'dash' ? 'dashboard' : k
 const groupKey = k => ({ bank: 'questions', courses: 'questions', search: 'questions', review: 'ai', tasks: 'ai', moodle: 'integration', admin: 'admin', llm: 'admin' })[k]
 const title = computed(() => page.value === 'course' && crs.value ? `${crs.value.id} – ${crs.value.name}` : cur.value ? tr('nav.' + navKey(page.value)) : '')
 const subtitle = computed(() => page.value === 'courses' ? tr('page.coursesCount', { n: COURSES.length })
-  : page.value === 'course' && crs.value ? tr('page.courseScope', { dept: crs.value.dept || tr('page.noDescription'), n: crs.value.topics.length }) : SUB[page.value] ? tr('page.' + page.value) : '')
+  : page.value === 'course' && crs.value ? tr('page.courseScope', { dept: crs.value.dept || tr('page.noDescription'), n: crs.value.topics.length })
+    : page.value === 'admin' && auth.isAuthenticated && !auth.isDemo ? tr('admin.realUnavailable')
+      : SUB[page.value] ? tr('page.' + page.value) : '')
 const menu = computed(() => NAV.filter(n => !/^(admin|llm)$/.test(n[0]) || isUiAdmin()))
+const showAdminUnavailableHint = computed(() => auth.isAuthenticated && !auth.isDemo)
 const badge = k => (k === 'review' ? S.sug.length : k === 'tasks' ? act() : 0)
 const ini = computed(() => { const w = S.name.split(' '); return (w.length > 1 ? w[0][0] + w[w.length - 1][0] : S.name.slice(0, 2)).toUpperCase() })
 const shown = computed(() => (onBank.value ? list(page.value === 'course').length : 0))
@@ -46,9 +49,18 @@ const focusView = () => { const v = document.getElementById('view'); if (v) { v.
 const showSel = computed(() => onBank.value && S.sel.size > 0)
 /* v10: thanh chọn không che hàng cuối – body.has-sel + biến --sideBar-h */
 function fitSel() {
-  const sb = sideBar.value; if (!sb) return
-  document.body.classList.toggle('has-sel', !sb.hidden)
-  if (!sb.hidden) document.documentElement.style.setProperty('--sideBar-h', sb.offsetHeight + 'px')
+  const sb = sideBar.value
+  if (!sb) {
+    // The bare login/404 routes unmount the shell (and this ref) while S.sel may be reset.
+    // Do not leave the body-level layout class/padding behind for the next authenticated route.
+    document.body.classList.remove('has-sel')
+    document.documentElement.style.removeProperty('--sideBar-h')
+    return
+  }
+  const visible = !sb.hidden
+  document.body.classList.toggle('has-sel', visible)
+  if (visible) document.documentElement.style.setProperty('--sideBar-h', sb.offsetHeight + 'px')
+  else document.documentElement.style.removeProperty('--sideBar-h')
 }
 watch(showSel, () => nextTick(fitSel))
 watch(amOpen, v => { if (v) nextTick(() => document.querySelector('#am .acct__item')?.focus()) })
@@ -126,15 +138,23 @@ const onKey = e => {
     else if (e.key === 'n' && onBank.value) { e.preventDefault(); editQuestion(0, page.value === 'course' ? { c: S.ci, tp: S.f.tp !== '' ? +S.f.tp : 0, courseScoped: true } : {}) }
   }
 }
-/* ---------- Theo dõi kết nối mạng ----------
-   Hai nguồn tín hiệu bổ sung nhau (xem netStatus.js): trạng thái mạng của trình duyệt và
-   kết quả request thật. Server sống lại thì banner tự tắt, không cần người dùng tải lại trang. */
+/* ---------- Theo dõi Spring bằng WebSocket ----------
+   Socket heartbeat đi qua API_BASE và giữ kết nối tới backend cả ở trang login;
+   banner chỉ đổi trạng thái khi nhận ready/pong hoặc socket bị đứt, không dựa vào HTTP polling. */
 let stopHealth = null, resizeObserver = null
+watch(sideBar, sb => {
+  // The shell is absent on login/unauthenticated 404 routes, so observe the bar when it is mounted later too.
+  resizeObserver?.disconnect()
+  resizeObserver = null
+  if (window.ResizeObserver && sb) {
+    resizeObserver = new ResizeObserver(fitSel)
+    resizeObserver.observe(sb)
+  }
+  nextTick(fitSel)
+}, { flush: 'post' })
 onMounted(() => {
   document.addEventListener('click', onDoc); document.addEventListener('keydown', onKey); mq.addEventListener('change', onMq)
-  if (window.ResizeObserver && sideBar.value) { resizeObserver = new ResizeObserver(fitSel); resizeObserver.observe(sideBar.value) }
-  watchBrowserNetwork()
-  stopHealth = startHealthCheck(30000)
+  stopHealth = startHealthCheck()
 })
 
 // Chỉ tải dữ liệu sau khi biết chắc đã đăng nhập (đừng gọi API qbank khi còn ở trang /login),
@@ -152,6 +172,8 @@ onBeforeUnmount(() => {
   document.removeEventListener('click', onDoc); document.removeEventListener('keydown', onKey); mq.removeEventListener('change', onMq)
   stopHealth?.()
   resizeObserver?.disconnect()
+  document.body.classList.remove('has-sel')
+  document.documentElement.style.removeProperty('--sideBar-h')
 })
 
 /* Nút "Thử lại": kiểm tra lại ngay thay vì đợi nhịp 30 giây, rồi nạp lại dữ liệu
@@ -162,29 +184,29 @@ async function retryConnection() {
   retrying.value = true
   try {
     await probe()
-    if (!isOffline.value) {
-      if (await loadQuestions()) toast(tr('net.backOnline'), 'ok')
-    }
+    if (!isOffline.value && auth.isAuthenticated) await loadQuestions()
   } finally { retrying.value = false }
 }
 </script>
 
 <template>
+  <!-- Keep the backend outage notice visible on login/404 pages too; Spring may stop
+       before the authenticated QBank shell has mounted. -->
+  <Transition name="net-banner">
+    <div v-if="isOffline || net.showRecoveryNotice" class="net-banner" :inert="S.dlg.kind ? '' : undefined"
+      :class="{ 'net-banner--success': !isOffline }" :role="isOffline ? 'alert' : 'status'">
+      <span class="net-banner__dot" aria-hidden="true"></span>
+      <b>{{ isOffline ? $t('net.offline') : $t('net.backOnline') }}</b>
+      <span v-if="isOffline" class="net-banner__hint">{{ $t('net.offlineHint') }}</span>
+      <button v-if="isOffline" type="button" class="btn sm net-banner__btn" :disabled="retrying" @click="retryConnection">
+        {{ retrying ? $t('net.retrying') : $t('common.retry') }}
+      </button>
+    </div>
+  </Transition>
   <RouterView v-if="isBarePage" />
   <template v-else>
-  <a href="#view" class="skip" @click.prevent="focusView">{{ $t('common.skipNav') }}</a>
+  <a href="#view" class="skip" :inert="S.dlg.kind ? '' : undefined" @click.prevent="focusView">{{ $t('common.skipNav') }}</a>
   <div v-if="auth.isDemo" class="demo-banner" role="status">{{ $t('brand.demoBanner') }}</div>
-  <!-- Banner mất kết nối: dùng role="alert" (không phải "status") vì đây là sự cố người dùng
-       phải biết ngay; trình đọc màn hình sẽ đọc ngay thay vì xếp hàng sau thông báo khác.
-       Nút Thử lại cho phép phục hồi tại chỗ, không phải F5. -->
-  <div v-if="isOffline" class="net-banner" role="alert">
-    <span class="net-banner__dot" aria-hidden="true"></span>
-    <b>{{ $t('net.offline') }}</b>
-    <span class="net-banner__hint">{{ $t('net.offlineHint') }}</span>
-    <button type="button" class="btn sm net-banner__btn" :disabled="retrying" @click="retryConnection">
-      {{ retrying ? $t('net.retrying') : $t('common.retry') }}
-    </button>
-  </div>
   <div id="app" class="shell" :data-nav="nav" :inert="S.dlg.kind ? '' : undefined">
     <header class="topbar">
       <button class="topbar__toggle" id="mt" :aria-label="$t('dialog.openMenu')" :aria-expanded="String(nav === 'open')" aria-controls="side" @click="toggleNav">
@@ -219,7 +241,8 @@ async function retryConnection() {
         <template v-for="([k, g], i) in menu" :key="k">
           <p v-if="i && g !== menu[i - 1][1]" class="nav-group">{{ $t('nav.group.' + groupKey(k)) }}</p>
           <button type="button" class="nv" :class="{ on: k === page || (k === 'courses' && page === 'course') }" @click="go(k)">
-            <Ico :d="ICO[k]" /><span>{{ $t('nav.' + navKey(k)) }}</span>
+            <Ico :d="ICO[k]" />
+            <span class="nv__label"><span>{{ $t('nav.' + navKey(k)) }}</span><small v-if="k === 'admin' && showAdminUnavailableHint" class="nv__hint">{{ $t('admin.unavailableShort') }}</small></span>
             <em v-if="badge(k)" :aria-label="badge(k) + $t('common.newCount')">{{ badge(k) }}</em>
           </button>
         </template>
@@ -266,7 +289,7 @@ async function retryConnection() {
 
   <ModalHost />
 
-  <div id="toast" role="status" aria-live="polite" :class="S.toast.on ? ['on', S.toast.tone] : ''" @click="S.toast.on = false" @mouseenter="toastHold" @focusin="toastHold" @mouseleave="toastRelease" @focusout="toastRelease">
+  <div id="toast" role="status" aria-live="polite" :inert="S.dlg.kind ? '' : undefined" :class="S.toast.on ? ['on', S.toast.tone] : ''" @click="S.toast.on = false" @mouseenter="toastHold" @focusin="toastHold" @mouseleave="toastRelease" @focusout="toastRelease">
     <span>{{ S.toast.msg }}</span>
     <button v-if="S.toast.label && S.toast.cb" type="button" title="Ctrl+Z" aria-keyshortcuts="Control+Z" @click.stop="undo">{{ S.toast.label }}</button>
   </div>

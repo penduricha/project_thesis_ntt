@@ -282,6 +282,7 @@ public class AiTaskProcessor {
             if (type == AiTaskType.QUESTION_CHECK) {
                 n.put("mode", props.getLlm().getQuestionCheckMode());
                 n.put("rule_preflight", props.getLlm().isRulePreflight());
+                n.set("prompt_provenance", json.valueToTree(spec.provenance()));
             }
             n.put("prompt_version", props.getLlm().getPromptVersion());
             return json.writeValueAsString(n);

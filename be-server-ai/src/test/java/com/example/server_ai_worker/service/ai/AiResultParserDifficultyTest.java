@@ -16,16 +16,8 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 
 /**
- * Hai hành vi của {@code AiResultParser} dễ bị hiểu sai khi đọc code:
- *
- * <ol>
- *   <li>Gợi ý độ khó chỉ gắn vào ĐÚNG MỘT đề xuất. Nhìn {@code accepted.isEmpty() ? d : null} nằm
- *       trong {@code accepted.add(...)} rất dễ tưởng là bug "luôn true", nhưng Java đánh giá đối
- *       số TRƯỚC khi gọi {@code add()}, nên nó đúng một lần. Test này ghim hành vi đó.</li>
- *   <li>Lỗi do tiền kiểm tất định bắt được thì LLM báo lại KHÔNG sinh thêm dòng thứ hai. Trước bản
- *       vá hai nhánh dùng khuôn khoá khác nhau ({@code field|issue} và {@code field|issue|span})
- *       nên không bao giờ trùng ⇒ người duyệt thấy 2 dòng cho cùng một lỗi.</li>
- * </ol>
+ * Regression tests for difficulty assignment after merging deterministic preflight and LLM suggestions,
+ * plus deduplication when both sources report the same issue.
  */
 class AiResultParserDifficultyTest {
 
@@ -99,8 +91,81 @@ class AiResultParserDifficultyTest {
         assertTrue(list.size() >= 2, "cần ít nhất 2 đề xuất để phép thử có nghĩa");
         long withDifficulty = list.stream().filter(s -> s.getSuggestedDifficulty() != null).count();
         assertEquals(1, withDifficulty,
-                "gợi ý độ khó phải gắn vào đúng MỘT đề xuất (add() nhận đối số đã đánh giá xong)");
+                "gợi ý độ khó phải gắn vào đúng MỘT đề xuất sau khi gộp mọi nguồn");
         assertEquals(4, list.get(0).getSuggestedDifficulty());
+    }
+
+    @Test
+    void modelFindingsPrecedePreflightAndReceiveDifficultyBeforeHeuristicWarnings() {
+        ObjectNode input = cleanInput();
+        input.put("option_b", ""); // Production preflight also adds an option_b/logic suggestion.
+        String llmJson = chat(
+                suggestion("grammar", "option_a", "Định danh duy nhất mỗi bản ghi",
+                        "Định danh duy nhất cho mỗi bản ghi", "Diễn đạt gọn hơn."),
+                "3");
+
+        CheckOutcome out = parser.parseQuestionCheck("T1-preflight", input, chatResult(llmJson));
+        assertTrue(out.suggestions().size() >= 2);
+        assertEquals(SuggestionTargetField.OPTION_A, out.suggestions().get(0).getTargetField(),
+                "model finding must not be displaced by deterministic heuristic warnings");
+        assertEquals(3, out.suggestions().get(0).getSuggestedDifficulty());
+        assertTrue(out.suggestions().stream().anyMatch(s -> s.getTargetField() == SuggestionTargetField.OPTION_B));
+        assertEquals(1, out.suggestions().stream()
+                .filter(s -> s.getSuggestedDifficulty() != null).count());
+    }
+
+    @Test
+    void disablingPreflightLeavesOnlyModelFindingsForThesisEvaluation() {
+        AiProperties evalProps = new AiProperties();
+        evalProps.getLlm().setRulePreflight(false);
+        AiResultParser modelOnlyParser = new AiResultParser(
+                evalProps, om, new RulePreflightChecker(), new SubjectCatalogResolver(evalProps));
+        ObjectNode input = cleanInput();
+        input.put("option_b", "");
+        String llmJson = chat(
+                suggestion("grammar", "option_a", "Định danh duy nhất mỗi bản ghi",
+                        "Định danh duy nhất cho mỗi bản ghi", "Diễn đạt gọn hơn."),
+                "null");
+
+        CheckOutcome out = modelOnlyParser.parseQuestionCheck("E2-model-only", input, chatResult(llmJson));
+
+        assertEquals(1, out.suggestions().size());
+        assertEquals(SuggestionTargetField.OPTION_A, out.suggestions().get(0).getTargetField());
+        assertEquals("grammar", out.suggestions().get(0).getIssueType());
+    }
+
+    @Test
+    void heuristicWarningsCannotConsumeTheEightSlotsBeforeModelFindings() {
+        ObjectNode input = om.createObjectNode();
+        input.put("stem", "Prompt alpha beta gamma delta epsilon zeta eta theta.");
+        input.put("option_a", "Alpha choice");
+        input.put("option_b", "");
+        input.put("option_c", "Gamma choice");
+        input.put("option_d", "Delta choice");
+        input.put("correct_label", "A");
+
+        ObjectNode payload = om.createObjectNode();
+        ObjectNode analysis = payload.putObject("analysis");
+        analysis.put("self_solve_reasoning", "Xét nội dung.");
+        analysis.put("predicted_answer", "A");
+        analysis.put("matches_correct_label", true);
+        payload.put("has_issue", true);
+        payload.putNull("suggested_difficulty");
+        var suggestions = payload.putArray("suggestions");
+        for (String word : List.of("alpha", "beta", "gamma", "delta", "epsilon", "zeta", "eta", "theta")) {
+            ObjectNode finding = suggestions.addObject();
+            finding.put("issue_type", "grammar");
+            finding.put("severity", "medium");
+            finding.put("target_field", "stem");
+            finding.put("original_text", word);
+            finding.put("proposed_text", word + " revised");
+            finding.put("explanation", "Model finding for " + word + ".");
+        }
+
+        CheckOutcome out = parser.parseQuestionCheck("hybrid-cap", input, chatResult(payload.toString()));
+
+        assertEquals(8, out.suggestions().size());
+        assertTrue(out.suggestions().stream().allMatch(s -> s.getTargetField() == SuggestionTargetField.STEM));
     }
 
     @Test

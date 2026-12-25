@@ -105,6 +105,38 @@ class AiResultParserTest {
     }
 
     @Test
+    void mapsLegacyPresentationSuggestionToGrammar() throws Exception {
+        ObjectNode input = om.createObjectNode();
+        input.put("stem", "Khóa chính dùng để làm gì?");
+        input.put("option_a", "Định danh duy nhất mỗi bản ghi");
+        input.put("option_b", "Lưu mật khẩu người dùng");
+        input.put("option_c", "Tạo chỉ mục toàn văn");
+        input.put("option_d", "Xóa toàn bộ bảng");
+        input.put("correct_label", "A");
+        String llmJson = """
+                {
+                  "analysis": {"self_solve_reasoning": "Xét câu hỏi.", "predicted_answer": "A", "matches_correct_label": true},
+                  "suggestions": [{
+                    "issue_type": "presentation",
+                    "severity": "medium",
+                    "target_field": "stem",
+                    "original_text": "dùng để làm gì",
+                    "proposed_text": "được dùng để làm gì",
+                    "explanation": "Diễn đạt cần rõ hơn."
+                  }]
+                }""";
+        ChatResult chat = new ChatResult(llmJson, llmJson, "qwen", null, null,
+                20, 100L, 30, 150L, "stop", 150L);
+
+        CheckOutcome outcome = parser.parseQuestionCheck("legacy-presentation", input, chat);
+
+        assertEquals(1, outcome.suggestions().size());
+        assertEquals("grammar", outcome.suggestions().get(0).getIssueType());
+        assertEquals("grammar", om.readTree(outcome.resultJson())
+                .path("suggestions").get(0).path("issue_type").asText());
+    }
+
+    @Test
     void rejectsAttemptToModifyCorrectLabel() {
         ObjectNode input = om.createObjectNode();
         input.put("stem", "Câu hỏi mẫu?");

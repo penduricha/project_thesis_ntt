@@ -47,6 +47,8 @@ public class AiProperties {
         private String promptVersion = "v2";
         private String questionCheckMode = "few_cot";
         private int fewShotCount = 3;
+        private String fewShotSource = "builtin";
+        private String fewShotExamplesFile = "";
         private boolean rulePreflight = true;
         private boolean suggestDifficulty = false;
         private Duration connectTimeout = Duration.ofSeconds(5);
@@ -88,6 +90,22 @@ public class AiProperties {
 
         public void setFewShotCount(int fewShotCount) {
             this.fewShotCount = fewShotCount;
+        }
+
+        public String getFewShotSource() {
+            return fewShotSource;
+        }
+
+        public void setFewShotSource(String fewShotSource) {
+            this.fewShotSource = fewShotSource;
+        }
+
+        public String getFewShotExamplesFile() {
+            return fewShotExamplesFile;
+        }
+
+        public void setFewShotExamplesFile(String fewShotExamplesFile) {
+            this.fewShotExamplesFile = fewShotExamplesFile;
         }
 
         public boolean isRulePreflight() {

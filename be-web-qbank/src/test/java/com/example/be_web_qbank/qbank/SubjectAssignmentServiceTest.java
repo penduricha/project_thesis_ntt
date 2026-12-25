@@ -1,5 +1,6 @@
 package com.example.be_web_qbank.qbank;
 
+import com.example.be_web_qbank.enums.AccountStatus;
 import com.example.be_web_qbank.enums.Role;
 import com.example.be_web_qbank.exception.qbank.QBankException;
 import com.example.be_web_qbank.model.jpa.Admin;
@@ -25,11 +26,25 @@ class SubjectAssignmentServiceTest {
     void grantUsesLockedLecturerAndAuthenticatedActor() {
         Admin lecturer = new Admin();
         lecturer.setRole(Role.LECTURER);
+        lecturer.setAccountStatus(AccountStatus.ACTIVE);
         when(admins.findForAssignmentUpdate(7L)).thenReturn(lecturer);
         when(subjects.existsById(8L)).thenReturn(true);
         service.assign(7L, 8L, 1L);
         verify(admins).findForAssignmentUpdate(7L);
         verify(jdbc).update(contains("ON DUPLICATE KEY"), eq(7L), eq(8L), eq(1L));
+    }
+
+    @Test
+    void pendingOrLegacyStatusCannotReceiveSubjectAssignments() {
+        Admin account = new Admin();
+        account.setRole(Role.LECTURER);
+        when(admins.findForAssignmentUpdate(7L)).thenReturn(account);
+        assertEquals("LECTURER_INACTIVE", assertThrows(QBankException.class,
+                () -> service.assign(7L, 8L, 1L)).getCode());
+        account.setAccountStatus(null);
+        assertEquals("LECTURER_INACTIVE", assertThrows(QBankException.class,
+                () -> service.assign(7L, 8L, 1L)).getCode());
+        verifyNoInteractions(jdbc);
     }
 
     @Test
@@ -39,6 +54,7 @@ class SubjectAssignmentServiceTest {
         when(admins.findForAssignmentUpdate(7L)).thenReturn(account);
         assertEquals("NOT_LECTURER", assertThrows(QBankException.class, () -> service.assign(7L, 8L, 1L)).getCode());
         account.setRole(Role.LECTURER);
+        account.setAccountStatus(AccountStatus.ACTIVE);
         assertEquals("SUBJECT_NOT_FOUND", assertThrows(QBankException.class, () -> service.assign(7L, 8L, 1L)).getCode());
         assertEquals("INVALID_ID", assertThrows(QBankException.class, () -> service.assign(0L, 8L, 1L)).getCode());
         verifyNoInteractions(jdbc);

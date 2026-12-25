@@ -161,9 +161,7 @@ giải mã secret TOTP được ghi audit thay vì lộ stack trace ra ngoài.
 ## 4. Điều kiện chạy & việc còn lại
 
 ### Phải làm trước khi chạy
-1. Tạo `be-web-admin/.env` từ `.env.example`; **bắt buộc** đặt `JWT_SECRET` (≥ 32 ký tự) và
-   `TOTP_MASTER_KEY_V2`. Chạy với profile không phải `dev/test/local` mà vẫn dùng khóa mặc định thì ứng dụng
-   **không khởi động** (`JwtSecretGuard`).
+1. Tạo `be-web-admin/.env` từ `.env.example`; **bắt buộc ở mọi profile** đặt `JWT_SECRET` (tối thiểu 32 byte UTF-8, tạo bằng `openssl rand -base64 48`) và `TOTP_MASTER_KEY_V2`. Secret bị thiếu/ngắn hoặc trùng khóa JWT cũ đã lộ sẽ làm ứng dụng **fail-fast**; không có khóa tạm cho dev/test/local. Sau khi đổi secret, kiểm soát session hiện hữu theo kế hoạch rollout.
 2. Dữ liệu cũ: tài khoản nào đang ở `account_status = PENDING` mà thực tế đã dùng được thì cần cập nhật `ACTIVE`
    trước khi bật `app.login.require-active-account` (mặc định đã bật).
 3. `spring.jpa.hibernate.ddl-auto` đang là `update`: các cột mới của tài liệu SQL 01–04 phải được áp bằng script,

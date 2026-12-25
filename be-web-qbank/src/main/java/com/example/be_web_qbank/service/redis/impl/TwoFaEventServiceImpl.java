@@ -1,6 +1,7 @@
 package com.example.be_web_qbank.service.redis.impl;
 
 import jakarta.annotation.PostConstruct;
+import lombok.extern.slf4j.Slf4j;
 import jakarta.annotation.PreDestroy;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.MediaType;
@@ -18,7 +19,8 @@ import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.TimeUnit;
 import java.util.function.BooleanSupplier;
 
-/** Local-only, best-effort notifications; consumers must reload authoritative state. */
+/** Local-instance, best-effort WebSocket/SSE invalidations; consumers must reload authoritative state. */
+@Slf4j
 @Service
 public class TwoFaEventServiceImpl {
     public static final String PENDING = "PENDING";
@@ -37,11 +39,16 @@ public class TwoFaEventServiceImpl {
     // Validator is scoped to the original access token/session. Never log it or its closure.
     private record Stream(SseEmitter emitter, BooleanSupplier authorized) {}
     private final Map<Long, List<Stream>> streams = new ConcurrentHashMap<>();
+    private final TwoFaWebSocketRegistry webSocketRegistry;
     private final ScheduledExecutorService heartbeat = Executors.newSingleThreadScheduledExecutor(r -> {
         Thread t = new Thread(r, "2fa-sse-heartbeat");
         t.setDaemon(true);
         return t;
     });
+
+    public TwoFaEventServiceImpl(TwoFaWebSocketRegistry webSocketRegistry) {
+        this.webSocketRegistry = webSocketRegistry;
+    }
 
     @PostConstruct
     void startHeartbeat() {
@@ -83,6 +90,14 @@ public class TwoFaEventServiceImpl {
 
     /** Publish only after the business transaction commits; delivery is best-effort. */
     public void publish(Long adminId, String status) {
+        if (adminId == null) return;
+        try {
+            // Socket payload is an invalidation only; the authenticated web client reloads authoritative status.
+            webSocketRegistry.publishStatusChanged(adminId);
+        } catch (RuntimeException e) {
+            // Notifications are best effort and must never roll back or fail the completed 2FA operation.
+            log.debug("2FA WebSocket invalidation could not be delivered for adminId={}", adminId);
+        }
         List<Stream> list = streams.get(adminId);
         if (list == null) return;
         for (Stream stream : list) {
