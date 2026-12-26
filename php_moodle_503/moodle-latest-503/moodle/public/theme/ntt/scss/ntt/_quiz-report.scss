@@ -1,0 +1,1088 @@
+// Quiz > Results > Grades (mod/quiz/report.php?mode=overview).
+//
+// Hai phần, cả hai chỉ là trình bày (không đổi dữ liệu, form hay logic của Moodle):
+//   1. Bảng điều khiển React (theme_ntt/QuizReportDashboard): thẻ tổng quan + biểu đồ cột / đường / tròn, các lớp .ntt-qr-*.
+//   2. Làm gọn form tuỳ chọn và bảng điểm gốc của Moodle (form.mform, table#attempts). Phần này chạy cả khi không có JS.
+//
+// Khi React đã chạy, <body> có lớp ntt-qr-on: dòng "Attempts: N" và biểu đồ Chart.js cũ ẩn đi (đã có thẻ tổng quan và biểu
+// đồ mới), form tuỳ chọn gập lại sau nút "Tùy chọn báo cáo". Không có React thì không lớp nào được thêm, trang vẫn đủ như cũ.
+//
+// Màu biểu đồ nằm trong quizReportCharts.tsx (bảng màu đã kiểm tra bằng bộ kiểm tra bảng màu của dataviz); ở đây chỉ có màu chữ,
+// nền và viền lấy từ token của theme.
+
+body#page-mod-quiz-report {
+    // Chữ phụ đủ tương phản (AA) ở cả hai chế độ; --ntt-text-muted của chế độ tối chỉ đạt ~3,3:1 nên không dùng cho chữ nhỏ.
+    --ntt-qr-muted: #5b6b82;
+    --ntt-qr-head: #f4f7fb;
+    --ntt-qr-line: #e3ebf5;
+    --ntt-qr-tint: #f0f6fc;
+    // Màu nhấn cho thanh nhỏ, gạch chân tab, vòng focus: xanh của theme trên nền sáng; trên nền tối dùng đúng màu cột của biểu đồ.
+    --ntt-qr-accent: var(--ntt-primary);
+}
+
+@include color-mode(dark) {
+    body#page-mod-quiz-report {
+        --ntt-qr-muted: #a3abb5;
+        --ntt-qr-head: #22324a;
+        --ntt-qr-line: #2d3e57;
+        --ntt-qr-tint: #203955;
+        --ntt-qr-accent: #6fa4d3;
+    }
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
+// 0. Trong lúc React đang nạp: ẩn phần báo cáo bên dưới thanh điều hướng để trang không nhảy bố cục.
+//    Script trong hook_callbacks.php tự gỡ lớp này sau 1,5 giây nếu React không chạy.
+// ---------------------------------------------------------------------------------------------------------------------
+body.ntt-qr-pending [role="main"] > :not(.tertiary-navigation) {
+    visibility: hidden;
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
+// 1. Bố cục trang: bảng điều khiển → tuỳ chọn → ghi chú + công cụ bảng → bảng.
+// ---------------------------------------------------------------------------------------------------------------------
+body#page-mod-quiz-report.ntt-qr-on {
+    [role="main"] {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        column-gap: .75rem;
+
+        > * {
+            flex: 0 0 100%;
+            min-width: 0;
+        }
+
+        // Thứ tự hiển thị (DOM giữ nguyên): thanh điều hướng, bảng điều khiển, form tuỳ chọn, ghi chú, công cụ bảng, bảng.
+        > .tertiary-navigation {
+            order: 0;
+        }
+
+        // Thẻ tổng quan thay cho dòng "Attempts: N" và cho biểu đồ Chart.js (tiêu đề h3 + khối .graph) ở cuối trang.
+        > .quizattemptcounts:not(.mt-3),
+        > h3,
+        > .graph {
+            display: none;
+        }
+    }
+
+    // Form tuỳ chọn chỉ hiện khi bấm nút "Tùy chọn báo cáo" (lớp ntt-qr-open do React thêm).
+    [role="main"] > form.mform {
+        order: 2;
+    }
+
+    [role="main"] > form.mform:not(.ntt-qr-open) {
+        display: none;
+    }
+
+    // Ghi chú cách chấm điểm, rồi hàng công cụ của bảng: phân trang | tải xuống | đặt lại; bảng ở dưới cùng.
+    .quizattemptcounts.mt-3 {
+        order: 10;
+    }
+
+    nav.pagination:first-of-type {
+        order: 12;
+        flex: 1 1 auto;
+        margin-inline-end: auto;
+        justify-content: flex-start !important; // stylelint-disable-line declaration-no-important
+    }
+
+    // Được thu nhỏ và xuống dòng trên màn hình hẹp (nhãn, ô chọn định dạng, nút), nếu không sẽ làm cả trang tràn ngang.
+    form.dataformatselector {
+        order: 13;
+        flex: 0 1 auto;
+        max-width: 100%;
+        margin: 0 !important; // stylelint-disable-line declaration-no-important
+    }
+
+    .resettable {
+        order: 14;
+        flex: 0 0 auto;
+        margin-inline-start: .5rem;
+    }
+
+    #tablecontainer {
+        order: 20;
+    }
+
+    nav.pagination:last-of-type {
+        order: 30;
+    }
+}
+
+// Khung chứa React và phần tử bao ngoài không tạo hộp: tiêu đề, thẻ số liệu và thẻ biểu đồ nằm thẳng trong cột flex của
+// [role="main"], nên form tuỳ chọn gốc của Moodle (không bị di chuyển trong DOM) chen được vào ngay dưới tiêu đề khi mở.
+.ntt-qr-slot,
+.ntt-qr {
+    display: contents;
+}
+
+body#page-mod-quiz-report.ntt-qr-on [role="main"] {
+    .ntt-qr-head,
+    .ntt-qr-kpis,
+    .ntt-qr-card {
+        flex: 0 0 100%;
+        min-width: 0;
+    }
+
+    .ntt-qr-head {
+        order: 1;
+    }
+
+    .ntt-qr-kpis {
+        order: 3;
+    }
+
+    .ntt-qr-card {
+        order: 4;
+    }
+}
+
+// Ghi chú "Showing graded and ungraded attempts… The grading method for this quiz is Highest grade." (khối có thẻ <p>, ở mọi chế
+// độ báo cáo): chữ nhỏ, màu phụ; cụm "Highest grade" thành nhãn nhỏ.
+body#page-mod-quiz-report .quizattemptcounts {
+    p {
+        margin: 0;
+        font-size: .8125rem;
+        font-weight: 400;
+        color: var(--ntt-qr-muted);
+    }
+
+    .gradedattempt {
+        padding: .05rem .4rem;
+        border-radius: .3rem;
+        background-color: var(--ntt-primary-soft);
+        color: var(--ntt-on-primary-soft);
+        font-weight: 600;
+    }
+}
+
+// Chế độ Overview: Moodle thêm lớp mt-3 cho khối ghi chú; khoảng cách riêng để nằm giữa thẻ biểu đồ và hàng công cụ của bảng.
+body#page-mod-quiz-report .quizattemptcounts.mt-3 {
+    margin: 1.25rem 0 .75rem !important; // stylelint-disable-line declaration-no-important
+}
+
+// Không có React: dòng "Attempts: N" vẫn đọc được như một nhãn gọn.
+body#page-mod-quiz-report:not(.ntt-qr-on) .quizattemptcounts:not(.mt-3) {
+    margin: 1rem 0 .5rem;
+    font-weight: 600;
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
+// 2. Form tuỳ chọn gốc của Moodle: một thẻ gọn, nhãn nằm trên ô nhập, hai cột trên màn hình rộng.
+// ---------------------------------------------------------------------------------------------------------------------
+body#page-mod-quiz-report [role="main"] > form.mform {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 1.25rem 2.5rem;
+    margin: 0 0 1rem;
+    padding: 1.25rem 1.5rem;
+    border: 1px solid var(--ntt-border);
+    border-radius: $ntt-radius-card;
+    background-color: var(--ntt-surface);
+
+    @include media-breakpoint-up(lg) {
+        grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);
+        align-items: start;
+    }
+
+    // Các thẻ ẩn của form (hidden input) không được thành ô lưới.
+    > div[style*="display: none"] {
+        display: none;
+    }
+
+    // Mỗi phần luôn mở: nút gập từng phần thừa vì cả form đã gập được bằng một nút. Ép mở để một phần đã gập từ trước
+    // (Moodle nhớ trạng thái trong tuỳ chọn người dùng) không biến mất mà không có nút mở lại.
+    .collapsible-actions,
+    .ftoggler {
+        display: none;
+    }
+
+    .fcontainer.collapse {
+        display: block !important; // stylelint-disable-line declaration-no-important
+        height: auto !important; // stylelint-disable-line declaration-no-important
+    }
+
+    fieldset.collapsible {
+        min-width: 0;
+        margin: 0;
+        padding: 0;
+        border: 0;
+
+        > .d-flex {
+            margin: 0 0 .75rem !important; // stylelint-disable-line declaration-no-important
+        }
+
+        h3 {
+            margin: 0;
+            font-size: .75rem;
+            font-weight: 700;
+            letter-spacing: .04em;
+            text-transform: uppercase;
+            color: var(--ntt-qr-muted);
+        }
+    }
+
+    // Hàng nhãn + ô nhập: nhãn trên, ô nhập dưới, cả hai chiếm hết bề ngang.
+    .fitem.row {
+        display: block;
+        margin: 0 0 1rem;
+
+        > [class*="col-md-"] {
+            width: 100%;
+            max-width: 100%;
+            padding: 0;
+        }
+
+        > .col-form-label {
+            padding: 0 0 .3rem;
+            font-size: .8125rem;
+            font-weight: 600;
+            color: var(--ntt-text);
+        }
+
+        .felement {
+            display: flex;
+            flex-wrap: wrap;
+        }
+    }
+
+    .form-select,
+    input[type="text"].form-control {
+        max-width: 28rem;
+    }
+
+    // Nhãn trống của hàng "Show at most one finished attempt…" không chiếm chỗ.
+    .fitem.row > .col-form-label:not(:has(label, p)) {
+        display: none;
+    }
+
+    // Sáu ô chọn trạng thái xếp thành một hàng, xuống dòng gọn.
+    fieldset.w-100 .d-flex {
+        gap: .35rem 1.1rem;
+    }
+
+    .form-check-inline {
+        margin-inline-end: 0;
+    }
+
+    // Nút "Show report" nằm cuối cột phải.
+    .fitem.femptylabel {
+        margin-top: 1.25rem;
+        margin-bottom: 0;
+    }
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
+// 3. Công cụ phía trên bảng: tải xuống, đặt lại tuỳ chọn bảng.
+// ---------------------------------------------------------------------------------------------------------------------
+body#page-mod-quiz-report form.dataformatselector {
+    margin: 0;
+
+    .d-flex {
+        gap: .5rem;
+        align-items: center !important; // stylelint-disable-line declaration-no-important
+    }
+
+    label {
+        margin: 0;
+        font-size: .8125rem;
+        color: var(--ntt-qr-muted);
+    }
+
+    .form-select {
+        width: auto;
+        max-width: 14rem;
+        padding-block: .3rem;
+        font-size: .8125rem;
+    }
+
+    // Nút viền mảnh như các nút phụ khác của báo cáo (chế độ tối của Boost tô xám đặc nút .btn-secondary).
+    .btn {
+        padding: .35rem .8rem;
+        border-color: var(--ntt-border-strong);
+        background-color: var(--ntt-surface);
+        font-size: .8125rem;
+        font-weight: 600;
+        color: var(--ntt-text);
+
+        &:hover {
+            background-color: var(--ntt-surface-hover);
+        }
+    }
+}
+
+body#page-mod-quiz-report .resettable {
+    margin: 0;
+    font-size: .8125rem;
+    text-align: end;
+}
+
+body#page-mod-quiz-report nav.pagination {
+    margin: 0;
+
+    .pagination {
+        margin: 0 !important; // stylelint-disable-line declaration-no-important
+    }
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
+// 4. Bảng điểm gốc (table#attempts): gọn, không xuống dòng lung tung, cột cố định, hàng đã chấm nổi bật nhẹ.
+// ---------------------------------------------------------------------------------------------------------------------
+body#page-mod-quiz-report #tablecontainer {
+    margin-top: .5rem;
+
+    .table-responsive {
+        border: 1px solid var(--ntt-border);
+        border-radius: $ntt-radius-card;
+        background-color: var(--ntt-surface);
+    }
+}
+
+body#page-mod-quiz-report table#attempts {
+    --#{$prefix}table-bg: transparent;
+    --#{$prefix}table-striped-bg: transparent;
+    --#{$prefix}table-hover-bg: var(--ntt-qr-tint);
+    margin: 0;
+    font-size: .8125rem;
+    border-collapse: separate;
+    border-spacing: 0;
+
+    > thead > tr > th {
+        padding: .65rem .75rem;
+        border-inline: 0; // Moodle core vẽ viền dọc xanh ở mọi ô: bỏ.
+        border-bottom: 1px solid var(--ntt-border-strong);
+        white-space: nowrap;
+        background-color: var(--ntt-qr-head);
+        font-size: .75rem;
+        font-weight: 700;
+        line-height: 1.25;
+        color: var(--ntt-qr-muted);
+        vertical-align: bottom;
+
+        a {
+            color: inherit;
+            text-decoration: none;
+
+            &:hover {
+                color: var(--ntt-qr-accent);
+            }
+        }
+    }
+
+    > tbody > tr > td {
+        padding: .55rem .75rem;
+        border-inline: 0;
+        border-bottom: 1px solid var(--ntt-qr-line);
+        background-color: var(--ntt-surface);
+        vertical-align: middle;
+    }
+
+    > tbody > tr:hover > td {
+        background-color: var(--ntt-qr-tint);
+    }
+
+    // Hàng lượt làm được tính điểm (Moodle thêm .gradedattempt): nền xanh nhạt + vạch trái, thay cho hai viền 2px.
+    > tbody > tr.gradedattempt > td {
+        border-top: 0;
+        border-bottom: 1px solid var(--ntt-qr-line);
+        background-color: var(--ntt-qr-tint);
+    }
+
+    > tbody > tr.gradedattempt > td:first-child {
+        box-shadow: inset 3px 0 0 var(--ntt-qr-accent);
+    }
+
+    // Liên kết đứng một mình trong ô (tên, điểm, tiêu đề cột) không gạch chân, kể cả chế độ tối: Boost chỉ gạch chân liên kết nằm
+    // giữa đoạn chữ (WCAG 1.4.1), còn ở đây chúng đã khác chữ thường nhờ chữ đậm và vị trí.
+    a:not(.btn) {
+        text-decoration: none;
+    }
+
+    // Cột chọn và ảnh đại diện: hẹp.
+    [data-ntt-col="select"],
+    [data-ntt-col="picture"] {
+        width: 1%;
+        padding-inline: .5rem;
+        text-align: center;
+    }
+
+    [data-ntt-col="picture"] .userinitials,
+    [data-ntt-col="picture"] .userpicture {
+        width: 2rem;
+        height: 2rem;
+        font-size: .75rem;
+    }
+
+    // Tên: một dòng, kèm liên kết "Review attempt" nhỏ bên dưới; cột này dính khi cuộn ngang.
+    [data-ntt-col="name"] {
+        min-width: 10.5rem;
+        white-space: nowrap;
+    }
+
+    td[data-ntt-col="name"] {
+        > a:not(.reviewlink) {
+            font-weight: 600;
+        }
+
+        .reviewlink {
+            font-size: .75rem;
+            font-weight: 500;
+            color: var(--ntt-qr-muted);
+
+            &:hover {
+                color: var(--ntt-qr-accent);
+            }
+        }
+
+        br {
+            display: none;
+        }
+
+        > a {
+            display: block;
+        }
+    }
+
+    td.sticky-column,
+    th.sticky-column {
+        z-index: 1;
+        box-shadow: 1px 0 0 var(--ntt-qr-line);
+    }
+
+    > tbody > tr.gradedattempt > td.sticky-column {
+        box-shadow: inset 0 0 0 0 transparent, 1px 0 0 var(--ntt-qr-line);
+    }
+
+    [data-ntt-col="email"] {
+        max-width: 13rem;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+        color: var(--ntt-qr-muted);
+    }
+
+    // Ngày giờ: hai dòng (ngày / giờ; React tách thành .ntt-qr-day và .ntt-qr-time), số thẳng hàng.
+    [data-ntt-col="date"] {
+        width: 1%;
+        min-width: 7.5rem;
+        font-variant-numeric: tabular-nums;
+        color: var(--ntt-qr-muted);
+
+        .ntt-qr-day,
+        .ntt-qr-time {
+            display: block;
+            white-space: nowrap;
+        }
+
+        .ntt-qr-day {
+            color: var(--ntt-text);
+        }
+    }
+
+    [data-ntt-col="duration"] {
+        white-space: nowrap;
+        font-variant-numeric: tabular-nums;
+    }
+
+    // Trạng thái: chấm màu + chữ (chữ vẫn là nhãn của Moodle, màu không phải dấu hiệu duy nhất).
+    td[data-ntt-state] {
+        white-space: nowrap;
+
+        &::before {
+            content: "";
+            display: inline-block;
+            width: .5rem;
+            height: .5rem;
+            margin-inline-end: .45rem;
+            border-radius: 50%;
+            background-color: var(--ntt-qr-state, var(--ntt-border-strong));
+        }
+    }
+
+    td[data-ntt-state="finished"] {
+        --ntt-qr-state: var(--ntt-success);
+    }
+
+    td[data-ntt-state="submitted"],
+    td[data-ntt-state="inprogress"] {
+        --ntt-qr-state: var(--ntt-qr-accent);
+    }
+
+    td[data-ntt-state="overdue"] {
+        --ntt-qr-state: var(--ntt-warning-text);
+    }
+
+    td[data-ntt-state="abandoned"] {
+        --ntt-qr-state: var(--ntt-danger);
+    }
+
+    // Điểm: số đậm và một thanh nhỏ ngang bằng tỉ lệ điểm / điểm tối đa (--ntt-pct do React đặt, 0..100).
+    td[data-ntt-col="grade"] {
+        min-width: 5.5rem;
+        height: 3.5rem; // chỗ cho thanh nhỏ dưới số, số vẫn nằm giữa ô như các cột khác
+        font-weight: 700;
+        font-variant-numeric: tabular-nums;
+        background-image: linear-gradient(to right, var(--ntt-qr-accent) calc(var(--ntt-pct, 0) * 1%), var(--ntt-qr-line) 0);
+        background-repeat: no-repeat;
+        background-size: calc(100% - 1.5rem) 4px;
+        background-position: .75rem calc(100% - .45rem);
+
+        &:not([style*="--ntt-pct"]) {
+            background-image: none;
+        }
+
+        a {
+            color: inherit;
+            text-decoration: none;
+
+            &:hover {
+                color: var(--ntt-qr-accent);
+                text-decoration: underline;
+            }
+        }
+    }
+
+    th[data-ntt-col="grade"] {
+        white-space: nowrap;
+    }
+
+    // Từng câu: cột hẹp, biểu tượng đúng/sai + điểm câu thẳng hàng giữa.
+    [data-ntt-col="question"] {
+        min-width: 3.9rem;
+        padding-inline: .4rem;
+        text-align: center;
+        white-space: nowrap;
+        font-variant-numeric: tabular-nums;
+    }
+
+    th[data-ntt-col="question"] {
+        font-weight: 600;
+        line-height: 1.3;
+    }
+
+    td[data-ntt-col="question"] {
+        a {
+            color: inherit;
+            text-decoration: none;
+        }
+
+        .que {
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            gap: .25rem;
+        }
+
+        .icon {
+            width: .9rem;
+            height: .9rem;
+            margin: 0;
+            font-size: .85rem;
+        }
+
+        .questionflag {
+            color: var(--ntt-qr-muted);
+        }
+    }
+
+    // Hàng trung bình ở cuối bảng.
+    > tbody > tr[data-ntt-row="average"] > td {
+        border-top: 2px solid var(--ntt-border-strong);
+        border-bottom: 0;
+        background-color: var(--ntt-qr-head);
+        font-weight: 600;
+
+        .count {
+            font-size: .75rem;
+            font-weight: 500;
+            color: var(--ntt-qr-muted);
+        }
+    }
+
+    > tbody > tr[data-ntt-row="average"]:hover > td {
+        background-color: var(--ntt-qr-head);
+    }
+}
+
+// Nút thao tác hàng loạt dưới bảng (Delete selected attempts, Regrade).
+body#page-mod-quiz-report #attemptsform > div:last-child {
+    display: flex;
+    flex-wrap: wrap;
+    gap: .5rem;
+    margin-top: .75rem;
+
+    .btn {
+        margin: 0 !important; // stylelint-disable-line declaration-no-important
+    }
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
+// 5. Bảng điều khiển React.
+// ---------------------------------------------------------------------------------------------------------------------
+.ntt-qr {
+    color: var(--ntt-text);
+}
+
+.ntt-qr-head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: .5rem 1rem;
+    margin: .75rem 0 .9rem;
+}
+
+.ntt-qr-title {
+    margin: 0;
+    font-size: 1.25rem;
+    font-weight: 700;
+}
+
+.ntt-qr-options {
+    display: inline-flex;
+    align-items: center;
+    gap: .5rem;
+    padding: .4rem .8rem;
+    border: 1px solid var(--ntt-border-strong);
+    border-radius: .5rem;
+    background-color: var(--ntt-surface);
+    color: var(--ntt-text);
+    font-size: .8125rem;
+    font-weight: 600;
+    cursor: pointer;
+
+    &:hover {
+        background-color: var(--ntt-surface-hover);
+    }
+
+    &[aria-expanded="true"] {
+        border-color: var(--ntt-qr-accent);
+        background-color: var(--ntt-primary-soft);
+        color: var(--ntt-on-primary-soft);
+    }
+
+    .ntt-qr-icon:last-child {
+        transition: transform .15s ease;
+    }
+
+    &[aria-expanded="true"] .ntt-qr-icon:last-child {
+        transform: rotate(180deg);
+    }
+}
+
+.ntt-qr-icon {
+    flex: none;
+}
+
+// Thẻ tổng quan.
+.ntt-qr-kpis {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(10.5rem, 1fr));
+    gap: .75rem;
+    margin: 0 0 1rem;
+    padding: 0;
+    list-style: none;
+}
+
+.ntt-qr-kpi {
+    display: flex;
+    flex-direction: column;
+    gap: .15rem;
+    min-width: 0;
+    padding: .9rem 1rem;
+    border: 1px solid var(--ntt-border);
+    border-radius: .75rem;
+    background-color: var(--ntt-surface);
+    box-shadow: $ntt-shadow-card;
+}
+
+.ntt-qr-kpi-label {
+    font-size: .75rem;
+    font-weight: 600;
+    color: var(--ntt-qr-muted);
+}
+
+.ntt-qr-kpi-value {
+    font-size: 1.75rem;
+    font-weight: 700;
+    line-height: 1.2;
+    overflow-wrap: anywhere;
+
+    small {
+        margin-inline-start: .3rem;
+        font-size: .875rem;
+        font-weight: 500;
+        color: var(--ntt-qr-muted);
+    }
+}
+
+.ntt-qr-kpi-hint {
+    font-size: .75rem;
+    color: var(--ntt-qr-muted);
+}
+
+// Thẻ biểu đồ.
+.ntt-qr-card {
+    margin-bottom: 1.25rem;
+    border: 1px solid var(--ntt-border);
+    border-radius: .75rem;
+    background-color: var(--ntt-surface);
+    box-shadow: $ntt-shadow-card;
+}
+
+.ntt-qr-empty {
+    margin: 0;
+    padding: 2rem 1.25rem;
+    text-align: center;
+    color: var(--ntt-qr-muted);
+}
+
+.ntt-qr-toolbar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: .5rem 1rem;
+    padding: .6rem 1.25rem 0;
+    border-bottom: 1px solid var(--ntt-border);
+}
+
+.ntt-qr-tabs {
+    display: flex;
+    gap: 1.25rem;
+
+    button {
+        margin-bottom: -1px;
+        padding: .6rem .1rem;
+        border: 0;
+        border-bottom: 2px solid transparent;
+        background: none;
+        font-size: .875rem;
+        font-weight: 600;
+        color: var(--ntt-qr-muted);
+        cursor: pointer;
+
+        &:hover {
+            color: var(--ntt-text);
+        }
+
+        &[aria-selected="true"] {
+            border-bottom-color: var(--ntt-qr-accent);
+            color: var(--ntt-text);
+        }
+    }
+}
+
+.ntt-qr-tabs-single {
+    padding: .6rem 0;
+    font-size: .875rem;
+    font-weight: 600;
+}
+
+.ntt-qr-tools {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: .5rem;
+    padding-bottom: .6rem;
+}
+
+.ntt-qr-seg {
+    display: inline-flex;
+    overflow: hidden;
+    border: 1px solid var(--ntt-border-strong);
+    border-radius: .5rem;
+
+    button {
+        padding: .3rem .8rem;
+        border: 0;
+        border-inline-start: 1px solid var(--ntt-border-strong);
+        background-color: transparent;
+        color: var(--ntt-text);
+        font-size: .8125rem;
+        font-weight: 600;
+        cursor: pointer;
+
+        &:first-child {
+            border-inline-start: 0;
+        }
+
+        &:hover {
+            background-color: var(--ntt-surface-hover);
+        }
+
+        &[aria-pressed="true"] {
+            background-color: var(--ntt-primary);
+            color: #fff;
+        }
+    }
+}
+
+.ntt-qr-export {
+    display: inline-flex;
+    align-items: center;
+    gap: .35rem;
+    padding: .3rem .65rem;
+    border: 1px solid var(--ntt-border-strong);
+    border-radius: .5rem;
+    background-color: var(--ntt-surface);
+    color: var(--ntt-text);
+    font-size: .8125rem;
+    font-weight: 600;
+    cursor: pointer;
+
+    &:hover:not(:disabled) {
+        background-color: var(--ntt-surface-hover);
+    }
+
+    &:disabled {
+        opacity: .55;
+        cursor: progress;
+    }
+}
+
+.ntt-qr-figure {
+    padding: 1rem 1.25rem 1.25rem;
+}
+
+.ntt-qr-figure-title {
+    margin: 0;
+    font-size: 1rem;
+    font-weight: 700;
+}
+
+.ntt-qr-figure-sub {
+    margin: .15rem 0 .75rem;
+    font-size: .8125rem;
+    color: var(--ntt-qr-muted);
+}
+
+.ntt-qr-note {
+    margin: .5rem 0 0;
+    font-size: .75rem;
+    font-style: italic;
+    color: var(--ntt-qr-muted);
+}
+
+// Biểu đồ cột / đường.
+.ntt-qr-plot {
+    position: relative;
+    border-radius: .5rem;
+    outline-offset: 4px;
+    user-select: none;
+
+    &:focus-visible {
+        outline: 2px solid var(--ntt-qr-accent);
+    }
+
+    svg {
+        max-width: 100%;
+    }
+}
+
+.ntt-qr-tip {
+    position: absolute;
+    z-index: 3;
+    display: flex;
+    flex-direction: column;
+    gap: .1rem;
+    padding: .45rem .7rem;
+    border-radius: .5rem;
+    background-color: var(--ntt-text);
+    color: var(--ntt-surface);
+    font-size: .8125rem;
+    line-height: 1.35;
+    white-space: nowrap;
+    pointer-events: none;
+    box-shadow: $ntt-shadow-pop;
+    transform: translate(-50%, calc(-100% - 10px));
+
+    &.is-below {
+        transform: translate(-50%, 14px);
+    }
+
+    span {
+        opacity: .9;
+    }
+}
+
+// Biểu đồ tròn + chú giải.
+.ntt-qr-pie {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: center;
+    gap: 1.5rem 3rem;
+    padding: .5rem 0;
+    border-radius: .5rem;
+    outline-offset: 4px;
+
+    &:focus-visible {
+        outline: 2px solid var(--ntt-qr-accent);
+    }
+
+    &.is-stacked {
+        flex-direction: column;
+        align-items: stretch;
+    }
+}
+
+.ntt-qr-pie-plot {
+    position: relative;
+    flex: none;
+    align-self: center;
+}
+
+.ntt-qr-legend {
+    display: flex;
+    flex: 1 1 15rem;
+    flex-direction: column;
+    gap: .25rem;
+    max-width: 26rem;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+
+    li {
+        display: grid;
+        grid-template-columns: auto minmax(0, 1fr) auto;
+        align-items: center;
+        gap: .75rem;
+        padding: .5rem .75rem;
+        border-radius: .5rem;
+    }
+
+    li.is-active {
+        background-color: var(--ntt-surface-hover);
+    }
+
+    small {
+        display: block;
+        font-size: .75rem;
+        color: var(--ntt-qr-muted);
+    }
+}
+
+.ntt-qr-swatch {
+    width: .9rem;
+    height: .9rem;
+    border-radius: .25rem;
+}
+
+.ntt-qr-legend-name {
+    font-size: .875rem;
+    font-weight: 600;
+}
+
+.ntt-qr-legend-value {
+    text-align: end;
+    font-size: .875rem;
+    font-variant-numeric: tabular-nums;
+}
+
+// Bảng số liệu của biểu đồ (bản thay thế truy cập được).
+.ntt-qr-data {
+    padding: .6rem 1.25rem;
+    border-top: 1px solid var(--ntt-border);
+
+    summary {
+        display: inline-block;
+        font-size: .8125rem;
+        font-weight: 600;
+        color: var(--ntt-on-primary-soft);
+        cursor: pointer;
+    }
+
+    table {
+        width: 100%;
+        margin: .6rem 0 .25rem;
+        border-collapse: collapse;
+        font-size: .8125rem;
+        font-variant-numeric: tabular-nums;
+    }
+
+    th,
+    td {
+        padding: .35rem .6rem;
+        border-bottom: 1px solid var(--ntt-border);
+        text-align: end;
+    }
+
+    th:first-child,
+    th[scope="col"]:first-child {
+        text-align: start;
+    }
+
+    thead th {
+        font-size: .75rem;
+        color: var(--ntt-qr-muted);
+    }
+
+    tbody th {
+        font-weight: 500;
+    }
+}
+
+.ntt-qr-data-scroll {
+    max-height: 18rem;
+    overflow: auto;
+}
+
+@include media-breakpoint-down(md) {
+    .ntt-qr-title {
+        font-size: 1.125rem;
+    }
+
+    .ntt-qr-kpis {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+
+    // Số thẻ lẻ: thẻ cuối trải hết hàng thay vì để trống một nửa.
+    .ntt-qr-kpi:last-child:nth-child(odd) {
+        grid-column: 1 / -1;
+    }
+
+    .ntt-qr-kpi-value {
+        font-size: 1.4rem;
+    }
+
+    .ntt-qr-toolbar {
+        padding-inline: 1rem;
+    }
+
+    .ntt-qr-figure {
+        padding-inline: 1rem;
+    }
+
+    .ntt-qr-tools {
+        width: 100%;
+        justify-content: space-between;
+    }
+}
+
+// Điện thoại: nút chuyển kiểu biểu đồ và hai nút tải về gọn lại để nằm vừa một hàng 360-390px.
+@include media-breakpoint-down(sm) {
+    .ntt-qr-seg button {
+        padding-inline: .6rem;
+    }
+
+    .ntt-qr-export {
+        padding-inline: .5rem;
+    }
+}
+
+// In báo cáo: chỉ thẻ tổng quan, biểu đồ và bảng; bỏ nút và form.
+@media print {
+    .ntt-qr-options,
+    .ntt-qr-tools,
+    .ntt-qr-data {
+        display: none;
+    }
+
+    .ntt-qr-card,
+    .ntt-qr-kpi {
+        box-shadow: none;
+        break-inside: avoid;
+    }
+}

@@ -31,6 +31,9 @@
 // Đáp án trắc nghiệm của quiz: trung tính, kiểu đề thi TOEIC/IELTS (thay cho các khối cũ trong question/quiz/surfaces).
 @import "ntt/quiz-options";
 
+// Báo cáo quiz (Results > Grades): bảng điều khiển React, form tuỳ chọn và bảng điểm gọn. Sau surfaces (ghi đè hàng .gradedattempt).
+@import "ntt/quiz-report";
+
 // Grader presentation and the Private files header avatar.
 @import "ntt/grader";
 
