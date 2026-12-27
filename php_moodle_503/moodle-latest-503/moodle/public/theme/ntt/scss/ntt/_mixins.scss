@@ -27,6 +27,10 @@
     font-weight: 500;
     margin-inline-start: .25rem;
     padding: .35rem .85rem;
+    // Cao tối thiểu 28px như pill của Boost (trước đây chỉ 23,2px: dưới mức 24px của WCAG 2.2 SC 2.5.8). Trên màn hình nhỏ/cảm
+    // ứng được nâng lên 40px ở _page.scss. align-items căn chữ giữa khi pill cao hơn nội dung.
+    align-items: center;
+    min-height: 1.75rem;
     transition: background-color .15s ease, border-color .15s ease, color .15s ease;
 
     &:hover {

@@ -33,18 +33,21 @@
 
 // Lưới thẻ khoá học (Dashboard > Course overview, Khoá học của tôi, Khoá học đã xem gần đây).
 // Boost chia lưới Bootstrap theo PHẦN TRĂM (row-cols-lg-3 = mỗi thẻ 33,33% bề ngang), nên ở màn hình 2560px mỗi thẻ rộng ~730px
-// và ảnh bìa bị kéo giãn. Dùng lưới CSS với cột có độ rộng CỐ ĐỊNH: thẻ luôn cùng kích thước ở mọi màn hình desktop,
-// chỉ số cột thay đổi theo bề ngang. Dưới 576px vẫn một cột đầy bề ngang như Boost.
-// Giữ nguyên khoảng cách giữa các thẻ (gutter .5rem của gx-2) và margin-bottom của từng cột (mb-2).
+// và ảnh bìa bị kéo giãn. Dùng lưới CSS: số cột tính theo bề rộng TỐI THIỂU 18rem của thẻ, thẻ không bao giờ rộng quá
+// $ntt-course-card-width (21rem) nên không bị kéo giãn. Trước đây cột cố định 21rem: khung ~920px chỉ vừa 2 thẻ và chừa ~250px
+// trống, máy tính bảng dọc (khung ~650px) chỉ 1 thẻ mỗi hàng. Lưu ý: với `auto-fill`, số cột tính theo cận trên NẾU cận trên cố
+// định (minmax(a, 21rem)) nên phải để cận trên là `1fr` thì số cột mới tính theo cận dưới; mức trần 21rem đặt bằng max-width của thẻ.
+// Dưới 576px vẫn một cột đầy bề ngang như Boost. Giữ nguyên khoảng cách giữa các thẻ (gutter .5rem của gx-2) và margin-bottom của
+// từng cột (mb-2).
 .card-grid.row {
     @include media-breakpoint-up(sm) {
         display: grid;
-        grid-template-columns: repeat(auto-fill, $ntt-course-card-width);
-        justify-content: start;
+        grid-template-columns: repeat(auto-fill, minmax(min(100%, 18rem), 1fr));
 
         > * {
-            width: auto;
-            max-width: none;
+            width: 100%;
+            max-width: $ntt-course-card-width;
+            justify-self: start;
             flex: none;
             min-width: 0;
         }

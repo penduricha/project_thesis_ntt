@@ -24,6 +24,13 @@
 
 defined('MOODLE_INTERNAL') || die();
 
+// Moodle 5.3 (admin/settings/appearance.php) tạo sẵn trang cài đặt của mọi theme ở trạng thái ẨN và chỉ thêm vào cây quản trị
+// những trang đã bỏ ẩn. Thiếu dòng này, liên kết "Edit theme settings 'NTT'" ở Theme selector trả "Section error" (404) và
+// không đổi được màu thương hiệu hay SCSS thô từ giao diện.
+if (isset($settings)) {
+    $settings->hidden = false;
+}
+
 if ($ADMIN->fulltree) {
     // Màu thương hiệu: để trống thì dùng xanh #004b87 của bộ nhận diện.
     $setting = new admin_setting_configcolourpicker('theme_ntt/brandcolor',

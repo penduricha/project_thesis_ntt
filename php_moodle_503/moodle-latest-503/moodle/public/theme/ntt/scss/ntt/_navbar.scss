@@ -146,11 +146,11 @@ $ntt-topbar-selected: rgba(255, 255, 255, .22);
     // Số đếm trên chuông/tin nhắn: viên tròn đều, không bị vuông và không lệch khỏi biểu tượng.
     // Khi không có tin chưa đọc Moodle thêm class "hidden" (display: none); không được đè display lên trường hợp đó.
     .count-container {
-        min-width: 1.1rem;
-        height: 1.1rem;
+        min-width: 1.25rem;
+        height: 1.25rem;
         padding: 0 .3rem;
         border-radius: 999px;
-        font-size: .65rem;
+        font-size: .75rem; // 12px: trước đây .65rem (10,4px), nhỏ hơn cả huy hiệu 11px của Boost
         font-weight: 700;
         line-height: 1;
 

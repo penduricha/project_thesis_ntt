@@ -247,9 +247,12 @@ body#page-mod-quiz-report [role="main"] > form.mform {
         }
     }
 
+    // `.felement` là flex nên ô chọn có `min-width: auto` = độ rộng nội dung ("enrolled users who have a quiz attempt" ~426px):
+    // trên điện thoại nó nhô ra ngoài khung 69px và làm cả trang tràn ngang. Giới hạn theo khung chứa và cho phép co.
     .form-select,
     input[type="text"].form-control {
-        max-width: 28rem;
+        max-width: min(28rem, 100%);
+        min-width: 0;
     }
 
     // Nhãn trống của hàng "Show at most one finished attempt…" không chiếm chỗ.
@@ -316,6 +319,13 @@ body#page-mod-quiz-report .resettable {
     margin: 0;
     font-size: .8125rem;
     text-align: end;
+
+    // Liên kết "Reset table preferences" cao 16px (WCAG 2.2 SC 2.5.8 cần tối thiểu 24px).
+    > a[role="button"] {
+        display: inline-block;
+        min-height: 1.5rem;
+        line-height: 1.5rem;
+    }
 }
 
 body#page-mod-quiz-report nav.pagination {
@@ -395,7 +405,11 @@ body#page-mod-quiz-report table#attempts {
 
     // Liên kết đứng một mình trong ô (tên, điểm, tiêu đề cột) không gạch chân, kể cả chế độ tối: Boost chỉ gạch chân liên kết nằm
     // giữa đoạn chữ (WCAG 1.4.1), còn ở đây chúng đã khác chữ thường nhờ chữ đậm và vị trí.
+    // Vùng bấm tối thiểu 24px (WCAG 2.2 SC 2.5.8): liên kết trong ô cao 22px (chữ .875rem × line-height 1.5) nên axe báo lỗi.
     a:not(.btn) {
+        display: inline-block;
+        min-height: 1.5rem;
+        line-height: 1.5rem;
         text-decoration: none;
     }
 

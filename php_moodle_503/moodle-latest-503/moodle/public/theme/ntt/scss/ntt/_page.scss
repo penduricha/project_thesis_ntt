@@ -150,11 +150,20 @@
     .secondary-navigation .navigation {
         .mds-nav-pill {
             padding-inline: .5rem;
+            // Ngón tay cần vùng bấm lớn hơn con trỏ chuột: 40px (Boost/WCAG tối thiểu là 24px).
+            min-height: 2.5rem;
         }
 
         .nav-item:first-child .mds-nav-pill {
             margin-inline-start: -.5rem;
         }
+    }
+}
+
+// Thiết bị cảm ứng (kể cả máy tính bảng ngang ≥768px) cũng dùng vùng bấm 40px.
+@media (pointer: coarse) {
+    .secondary-navigation .navigation .mds-nav-pill {
+        min-height: 2.5rem;
     }
 }
 

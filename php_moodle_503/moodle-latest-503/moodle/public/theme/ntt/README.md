@@ -32,7 +32,7 @@ Moodle biên dịch lại SCSS, không cần xoá cache. Nhớ tắt khi chạy 
 | `scss/ntt/_drawers.scss` | Thanh bên trái (chỉ mục khoá học) và phải (block). |
 | `scss/ntt/_layout-shell.scss` | Khung trang: MỘT bố cục drawer cho mọi trang (phẳng, cao 100%, không bo góc, dính mép), tiêu đề thẳng hàng nội dung. Trả bố cục "thẻ nổi" `limitedwidth` của Moodle 5.3 về bố cục cổ điển; không đổi HTML/JS/PHP. |
 | `scss/ntt/_buttons.scss`, `_cards.scss`, `_forms.scss`, `_tables.scss`, `_feedback.scss`, `_page.scss` | Thành phần dùng chung. |
-| `scss/ntt/_mixins.scss` (`ntt-nav-pill-base/active`) + `_page.scss` | MỘT kiểu pill cho mọi thanh nav phụ (kể cả Report builder và trang tablist như admin/search.php, nơi core chỉ bật `.active`). Không được viết CSS nav riêng cho từng trang; đổi màu pill ở đúng mixin `ntt-nav-pill-active`. |
+| `scss/ntt/_mixins.scss` (`ntt-nav-pill-base/active`) + `_page.scss` | MỘT kiểu pill cho mọi thanh nav phụ (kể cả Report builder và trang tablist như admin/search.php, nơi core chỉ bật `.active`). Không được viết CSS nav riêng cho từng trang; đổi màu pill ở đúng mixin `ntt-nav-pill-active`. Vùng bấm của pill cao tối thiểu 28px (40px ở dưới 768px và thiết bị cảm ứng), WCAG 2.2 SC 2.5.8 cần ≥ 24px. |
 | `scss/ntt/_question.scss` | Ngân hàng câu hỏi: bảng danh sách, xem trước câu trắc nghiệm (đáp án đúng/sai). |
 | `scss/ntt/_quiz.scss` | Trang làm bài quiz + xem lại: thanh điều hướng câu hỏi (5 trạng thái), đồng hồ đếm ngược, đáp án, đánh dấu đúng/sai, thanh nút cuối trang. |
 | `scss/ntt/_surfaces.scss` | Khung trong suốt và border có phạm vi cho quiz, preview câu hỏi và khóa học; giữ trạng thái nghiệp vụ, focus và kéo thả. |
@@ -49,7 +49,7 @@ Moodle biên dịch lại SCSS, không cần xoá cache. Nhớ tắt khi chạy 
 | `scss/ntt/_login.scss` | Trang đăng nhập: thẻ ở giữa trang, ô nhập, nút, thông báo lỗi. |
 | `templates/core/login_layout.mustache` | Ghi đè khung trang đăng nhập: bỏ nửa trái (ảnh nền, khung "Welcome to Moodle", số liệu), chỉ còn một thẻ biểu mẫu. Chỉ là HTML, biểu mẫu `core/loginform` giữ nguyên. |
 | `fonts/be-vietnam-pro/` | Phông (giấy phép OFL 1.1, xem `OFL.txt` và `thirdpartylibs.xml`). |
-| `settings.php` | Trang cài đặt: màu thương hiệu, SCSS thô (để chỉnh nhanh mà không sửa tệp). |
+| `settings.php` | Trang cài đặt: màu thương hiệu, SCSS thô (để chỉnh nhanh mà không sửa tệp). Moodle 5.3 tạo sẵn trang này ở trạng thái ẩn nên tệp phải gán `$settings->hidden = false`, nếu không liên kết "Edit theme settings 'NTT'" báo "Section error" (404). |
 
 ## Bấm chuột không làm giao diện đổi (`:active` và focus do chuột)
 
