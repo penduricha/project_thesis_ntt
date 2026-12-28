@@ -50,7 +50,8 @@ public class ChatSecurityConfig {
                     response.getWriter().write("{\"code\":\"UNAUTHORIZED\",\"message\":\"Thiếu hoặc sai access token.\"}");
                 }))
                 .addFilterBefore(new ChatJwtFilter(adminTokenService),
-                        UsernamePasswordAuthenticationFilter.class);
+                        UsernamePasswordAuthenticationFilter.class)
+                .addFilterAfter(new ChatRequestBodyLimitFilter(), ChatJwtFilter.class);
         return http.build();
     }
 }

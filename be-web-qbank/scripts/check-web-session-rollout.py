@@ -50,16 +50,16 @@ with tempfile.TemporaryDirectory(prefix='web-session-rollout-') as directory:
         assert call('OPEN', 'old', 'WEB', 'old', ttl, '{}', 'WEB') == 1
         assert call('OPEN', 'phone', 'MOBILE', 'phone', ttl, '{}', 'MOBILE') == 1
         assert call('ACTIVE', 'old', 'WEB', 'old', 'WEB') == 1
-        assert call('ACTIVE', 'old', 'WEB', 'old', 'WEB:IDB1') == 0
-        assert call('TOUCH', 'old', 'WEB', 'old', ttl, 'WEB:IDB1') == 0
-        assert call('REVOKE', 'old', 'WEB', 'old', ttl, 'WEB:IDB1') == 0
+        assert call('ACTIVE', 'old', 'WEB', 'old', 'WEB:COOKIE1') == 0
+        assert call('TOUCH', 'old', 'WEB', 'old', ttl, 'WEB:COOKIE1') == 0
+        assert call('REVOKE', 'old', 'WEB', 'old', ttl, 'WEB:COOKIE1') == 0
         assert call('ACTIVE', 'phone', 'MOBILE', 'phone', 'MOBILE') == 1
-        assert call('OPEN', 'new', 'WEB', 'new', ttl, '{}', 'WEB:IDB1') == 1
-        assert call('ACTIVE', 'new', 'WEB', 'new', 'WEB:IDB1') == 1
+        assert call('OPEN', 'new', 'WEB', 'new', ttl, '{}', 'WEB:COOKIE1') == 1
+        assert call('ACTIVE', 'new', 'WEB', 'new', 'WEB:COOKIE1') == 1
         assert call('ACTIVE', 'new', 'WEB', 'new', 'WEB') == 0
-        assert call('TOUCH', 'new', 'WEB', 'new', ttl, 'WEB:IDB1') == 1
-        assert call('REVOKE', 'new', 'WEB', 'new', ttl, 'WEB:IDB1') == 1
-        assert call('ACTIVE', 'new', 'WEB', 'new', 'WEB:IDB1') == 0
+        assert call('TOUCH', 'new', 'WEB', 'new', ttl, 'WEB:COOKIE1') == 1
+        assert call('REVOKE', 'new', 'WEB', 'new', ttl, 'WEB:COOKIE1') == 1
+        assert call('ACTIVE', 'new', 'WEB', 'new', 'WEB:COOKIE1') == 0
         assert call('REVOKED', 'new', 'WEB') == 1
         assert call('ACTIVE', 'phone', 'MOBILE', 'phone', 'MOBILE') == 1
         # Existing MOBILE exclusivity remains atomic under concurrent opens.

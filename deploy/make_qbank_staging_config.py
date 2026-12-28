@@ -25,11 +25,11 @@ def generate(fqdn, output):
         raise ValueError('Expected an FQDN, not an IP address')
     text = TEMPLATE.read_text(encoding='utf-8')
     placeholder = 'qbank.example.invalid'
-    old = 'include /etc/nginx/snippets/qbank-csp-report.conf;'
-    if text.count(old) != 1 or placeholder not in text:
-        raise ValueError('Template changed; inspect before generating')
-    text = text.replace(placeholder, fqdn).replace(
-        old, 'include /etc/nginx/snippets/qbank-csp-enforce.conf.example;')
+    enforced_csp = 'include /etc/nginx/snippets/qbank-csp-enforce.conf.example;'
+    report_only_csp = 'include /etc/nginx/snippets/qbank-csp-report.conf;'
+    if placeholder not in text or text.count(enforced_csp) != 1 or report_only_csp in text:
+        raise ValueError('Template must use the enforce-only staging CSP; inspect before generating')
+    text = text.replace(placeholder, fqdn)
     with pathlib.Path(output).open('x', encoding='utf-8') as file:
         file.write(text)
 

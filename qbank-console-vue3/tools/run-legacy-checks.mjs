@@ -1,7 +1,7 @@
-// Compatibility regression tests explicitly exercise the dev-only legacy path.
+// Current login checks exercise the HttpOnly-cookie runtime; obsolete localStorage-token race tests are not run here.
 import { spawnSync } from 'node:child_process'
 const suites = {
-  login: ['check-login-submit', 'check-auth-errors', 'check-refresh-races', 'check-refresh-multitab', 'check-auth-log-redaction', 'check-auth-session-transitions', 'check-authorized-session'],
+  login: ['check-login-submit', 'check-auth-errors', 'check-auth-log-redaction', 'check-cookie-auth-contract'],
   enrollment: ['check-enrollment-recovery', 'check-twofa-invalidation', 'check-session-isolation'],
 }
 const selected = suites[process.argv[2]]

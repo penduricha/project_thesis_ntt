@@ -16,6 +16,47 @@ const ENDPOINTS = Object.freeze({
 
 const HTTP_OK = 200;
 const HTTP_UNAUTHORIZED = 401;
+const COOKIE_PROTOCOL = 'cookie-v1';
+const REFRESH_REQUEST_ID_KEY = 'qbank.auth.refreshRequestId';
+const REQUEST_ID_PATTERN = /^[0-9a-f]{64}$/;
+let volatileRefreshRequestId = null;
+
+function newRefreshRequestId() {
+    const crypto = globalThis.crypto;
+    if (typeof crypto?.getRandomValues !== 'function') {
+        throw new Error('Secure random source is required for cookie refresh');
+    }
+    const bytes = crypto.getRandomValues(new Uint8Array(32));
+    return [...bytes].map(value => value.toString(16).padStart(2, '0')).join('');
+}
+
+function refreshRequestId() {
+    try {
+        const storage = globalThis.localStorage;
+        const current = storage.getItem(REFRESH_REQUEST_ID_KEY);
+        if (REQUEST_ID_PATTERN.test(current || '')) return current;
+        const next = newRefreshRequestId();
+        storage.setItem(REFRESH_REQUEST_ID_KEY, next); // 256-bit non-secret key shared across tabs for replay recovery
+        volatileRefreshRequestId = next;
+        return next;
+    } catch {
+        // Without shared storage, Web Locks must serialize all cookie rotations;
+        // otherwise two tabs could submit the same cookie under different IDs.
+        if (!globalThis.navigator?.locks) {
+            throw new Error('Shared storage or Web Locks is required for safe cookie refresh');
+        }
+        volatileRefreshRequestId ||= newRefreshRequestId();
+        return volatileRefreshRequestId;
+    }
+}
+
+function retryDelayMs(error, attempt) {
+    const headers = error?.response?.headers;
+    const raw = headers?.get?.('retry-after') ?? headers?.['retry-after'] ?? headers?.['Retry-After'];
+    const seconds = Number(raw);
+    if (Number.isFinite(seconds) && seconds > 0) return Math.min(10_000, Math.max(1_000, Math.ceil(seconds * 1_000)));
+    return [250, 750, 1_500][Math.min(attempt, 2)];
+}
 
 function assertInstanceOf(value, expectedClass, label) {
     if (!(value instanceof expectedClass)) {
@@ -64,7 +105,7 @@ export class AdminService {
 
         return this.#postWithAuthorization(ENDPOINTS.LOGOUT, {
             accessToken: tokenLogin.getAccessTokenFromStorage(),
-            refreshToken: tokenLogin.getRefreshTokenFromStorage(),
+            refreshToken: null, // server reads the HttpOnly refresh cookie
         });
     }
 
@@ -93,64 +134,96 @@ export class AdminService {
         assertInstanceOf(tokenLogin, TokenLogin, 'TokenLogin');
 
         const staleAccessToken = tokenLogin.getAccessToken();
+        if (!staleAccessToken) {
+            try {
+                if (!(await this.#renewCookieSession(tokenLogin))) return false;
+                return await this.#loginWithAccessToken(tokenLogin.getAccessToken());
+            } catch {
+                return false;
+            }
+        }
         try {
             return await this.#loginWithAccessToken(staleAccessToken);
         } catch (error) {
             if (error.response?.status !== HTTP_UNAUTHORIZED) {
-                console.error('Auto login error:');
-                // Không cấp quyền vào app, nhưng lỗi kết nối không chứng minh phiên đã hết hạn.
+                console.warn('Auto login request failed.');
                 return false;
             }
         }
-
         return this.#renewTokensAndLogin(tokenLogin, staleAccessToken);
     }
 
     /**
-     * Đổi refresh token lấy cặp access + refresh token MỚI rồi lưu vào localStorage. Đúng MỘT lần gọi server.
+     * Rotate the HttpOnly refresh cookie and keep only the short-lived access token in memory.
      *
      * Server xoay vòng refresh token (token cũ bị xóa ngay), nên hai lần đổi song song bằng cùng một refresh
      * token thì lần sau chắc chắn bị từ chối. Vì vậy ngoài SilentTokenRefresher (đã có single-flight + Web Locks)
      * không nơi nào được gọi hàm này trực tiếp; cần làm mới thì gọi silentRefresher.refreshNow().
      *
-     * @param {TokenLogin} tokenLogin refresh token lấy từ getRefreshToken() (đã đồng bộ với storage)
+     * @param {TokenLogin} tokenLogin tab-local in-memory access-token holder
      * @returns {Promise<boolean>} true = đã lưu cặp token mới;
      *   false = server từ chối refresh token (hết hạn / bị thu hồi): phiên đã bị xóa, phải đăng nhập lại
-     * @throws lỗi mạng / server 5xx: giữ nguyên phiên để nơi gọi thử lại sau
+     * @throws lỗi mạng / server: giữ nguyên cookie session để nơi gọi thử lại cùng idempotency key
      */
     async getDataToRenewTokens(tokenLogin) {
         assertInstanceOf(tokenLogin, TokenLogin, 'TokenLogin');
-
+        const requestId = refreshRequestId();
         let response;
-        try {
-            response = await this.springConfigHeader
-                .getAPIClientWithHeadersToken(tokenLogin.getRefreshToken())
-                .post(ENDPOINTS.AUTO_LOGIN_REFRESH_TOKEN, null);
-        } catch (error) {
-            const status = error.response?.status;
-            if (status === HTTP_UNAUTHORIZED) {
-                this.#clearSession(tokenLogin); // 401: refresh token không còn dùng được
-                return false;
+        let lastError;
+        for (let attempt = 0; attempt < 3; attempt++) {
+            try {
+                response = await this.springConfigHeader.getAPIClientNoHeaders()
+                    .post(ENDPOINTS.AUTO_LOGIN_REFRESH_TOKEN, null, {
+                        withCredentials: true,
+                        headers: {
+                            'X-Qbank-Session-Protocol': COOKIE_PROTOCOL,
+                            'Idempotency-Key': requestId,
+                        },
+                    });
+                break;
+            } catch (error) {
+                if (error.response?.status === HTTP_UNAUTHORIZED) {
+                    this.#clearSession(tokenLogin);
+                    return false;
+                }
+                lastError = error;
+                const status = error.response?.status;
+                const retryable = !error.response || status === 429 || status >= 500;
+                if (!retryable || attempt === 2) break;
+                await new Promise(resolve => setTimeout(resolve, retryDelayMs(error, attempt)));
             }
-            throw error; // mất mạng / 5xx: không đăng xuất
+        }
+        if (!response) {
+            const uncertain = new Error('Refresh response requires reconciliation');
+            uncertain.code = 'AUTH_REFRESH_UNCERTAIN';
+            if (lastError?.response?.status === HTTP_UNAUTHORIZED) return false;
+            throw uncertain;
         }
 
         const data = response?.data?.data;
-        if (response?.status !== HTTP_OK || !data?.accessToken || !data?.refreshToken) {
-            this.#clearSession(tokenLogin);
-            return false;
+        if (response?.status !== HTTP_OK || typeof data?.accessToken !== 'string' ||
+            !data.accessToken || data.cookieSession !== true || Object.hasOwn(data, 'refreshToken')) {
+            const uncertain = new Error('Invalid cookie refresh response; session state is unknown');
+            uncertain.code = 'AUTH_REFRESH_UNCERTAIN';
+            throw uncertain;
         }
-
-        this.#storeTokens(tokenLogin, data.accessToken, data.refreshToken);
+        this.#storeTokens(tokenLogin, data.accessToken);
         return true;
     }
 
     // ---------- Private helpers ----------
 
+    async #renewCookieSession(tokenLogin) {
+        return silentRefresher.runExclusive(() => this.getDataToRenewTokens(tokenLogin));
+    }
+
     #postWithAuthorization(path, data) {
         return this.springConfigHeader
             .getAPIClientNoHeaders()
-            .post(path, data, this.springConfigHeader.getAuthorization());
+            .post(path, data, {
+                ...this.springConfigHeader.getAuthorization(),
+                headers: { 'X-Qbank-Session-Protocol': COOKIE_PROTOCOL },
+            });
     }
 
     async #loginWithAccessToken(accessToken) {
@@ -177,10 +250,10 @@ export class AdminService {
                 const renewed = await silentRefresher.refreshNow(staleAccessToken, {notifyExpired: false});
                 if (!renewed) return false; // bị từ chối (phiên đã xóa) hoặc đang lỗi mạng (giữ phiên, sẽ tự thử lại)
 
-                // Đồng bộ bản TokenLogin của nơi gọi với token vừa được lưu vào storage
+                // Keep the caller's view aligned with the page-wide in-memory state.
                 tokenLogin.getAccessTokenFromStorage();
                 tokenLogin.getRefreshTokenFromStorage();
-            } else if (!(await this.getDataToRenewTokens(tokenLogin))) {
+            } else if (!(await this.#renewCookieSession(tokenLogin))) {
                 return false;
             }
 
@@ -191,11 +264,11 @@ export class AdminService {
         }
     }
 
-    #storeTokens(tokenLogin, accessToken, refreshToken) {
+    #storeTokens(tokenLogin, accessToken) {
         tokenLogin.setAccessToken(accessToken);
-        tokenLogin.setRefreshToken(refreshToken);
-        tokenLogin.setAccessTokenToStorage();
-        tokenLogin.setRefreshTokenToStorage();
+        tokenLogin.setRefreshToken(TokenLogin.COOKIE_SESSION);
+        tokenLogin.setAccessTokenToStorage(); // no-op except legacy-key cleanup; access stays in memory
+        tokenLogin.setRefreshTokenToStorage(); // marker only; browser manages the HttpOnly cookie
     }
 
     #saveAdminId(adminId) {

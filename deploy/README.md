@@ -11,11 +11,30 @@
 
 Hạ tầng **development-only** cho đồ án: khi chọn `dev-http`, NGINX phục vụ ba giao diện qua các port host 5176 / 8085 / 8001, bind loopback. Không có cấu hình TLS production đầy đủ trong repository; không public trực tiếp stack này.
 
-## CPU/RAM budget — not verified
+## CPU/RAM budget — configured ceilings, not measured results
 
-The thesis proposal's Compose budget (aggregate container RAM below 26 GB, with per-container limits) is **not established by this repository**. As reviewed on 2026-12-10, `deploy/docker-compose.yml` and the Compose overlays contain no `mem_limit`, `cpus`, or `deploy.resources.limits` declarations, and no representative deployment measurement is recorded. The `-XX:MaxRAMPercentage=75` JVM flags in the backend/worker Dockerfiles size the Java heap relative to the memory visible to the JVM; without an explicit container limit, they are not a 26 GB stack cap. This local-development Compose therefore **does not demonstrate that the proposal's resource target is met**.
+The base development Compose now gives every service an explicit runtime cgroup ceiling. The configured defaults sum to **13.5 GiB RAM** and **9.0 CPU quota units** across eight services (including the opt-in NGINX and both Moodle containers); the RAM ceiling is below the proposal's aggregate `<26 GB` budget. `nginx` is limited to 256 MiB / 0.5 CPU and uses one worker instead of spawning one worker per host CPU. MariaDB is 4 GiB / 2 CPUs; each Redis is 512 MiB / 0.5 CPU with `maxmemory 384mb` and `noeviction`; Spring backend is 2.5 GiB / 1.5 CPU; integrated AI worker is 3 GiB / 2 CPUs; Moodle PHP-FPM is 2 GiB / 1.5 CPU and cron 768 MiB / 0.5 CPU. The Moodle entries change Compose runtime limits only; no Moodle PHP source or UI files were edited.
 
-Before making a resource claim, configure and verify limits for the intended Compose/runtime version, record host CPU/RAM, Docker/Compose and image versions, collect per-container memory/CPU peaks under idle and representative concurrent-load runs, and report both the per-service values and aggregate peak against the proposal's budget. A one-time `docker stats` snapshot is not a peak measurement. Keep the result with the dated run metadata; do not infer an achieved target from configuration alone.
+`python3 deploy/tests/test_compose_resource_limits.py` checks the base Compose declarations, overlay behavior and aggregate RAM ceiling; `python3 deploy/tests/test_compose_resource_harness.py` checks the snapshot collector's parsing helpers. Compose service-level `mem_limit` / `cpus` are intended for Docker Compose runtime; verify the effective limits with the actual Docker Engine and Compose version before relying on them. The 9 CPU figure is an upper quota sum, not reserved host capacity or a host-sizing recommendation. Docker builds, the host, extra override files, and unrelated containers are outside this Compose budget. Redis `noeviction` intentionally returns write errors when maxmemory is reached rather than evicting sessions/queue data; alerting and failure behavior still need deployment testing.
+
+These are **configured ceilings, not observed usage or thesis results**. No representative run has measured the current peak. Before asserting the proposal target was achieved, record host CPU/RAM, Docker/Compose and image versions, then collect per-container memory/CPU peaks under idle and representative concurrent load and compare the aggregate peak to the budget. A one-time `docker stats` snapshot is not a peak measurement.
+
+### Supplied development-machine profile
+
+The supplied machines and component details are:
+
+| Machine | Reported configuration | Still to confirm |
+|---|---|---|
+| Dell Inspiron 15 3530 | Core i7-1355U, 32 GB RAM installed (upgraded from the listed 16 GB), 512 GB SSD, 15.6-inch FHD 120 Hz. | RAM type/speed, exact SSD model/interface, and discrete-GPU status. |
+| Lenovo Legion 5 15IAH7H, MTM 82RB0047VN | 32 GB RAM; NVIDIA GeForce RTX 3060 Laptop GPU with 6 GB VRAM. User reports about 1.5 GB VRAM in use by the OS/desktop in the observed state. | Exact CPU SKU, SSD model/interface, and VRAM use under the intended workload. |
+
+The earlier DDR4-3200 / DDR5-4800 and Gen 3 / Gen 4 sequential-speed figures are user-provided alternatives, but have not been mapped to either machine or verified against the installed modules/drives. The reported 1.5/6 GB VRAM use is a point-in-time observation, not a benchmark or a promise that 4.5 GB will remain free under application/model load.
+
+Lenovo's PSREF for the Legion 5 15IAH7H lists discrete NVIDIA configurations, including RTX 3060/3070/3070 Ti variants ([Lenovo PSREF](https://psref.lenovo.com/syspool/Sys/PDF/datasheet/Lenovo_Legion_5_15IAH7H_datasheet_EN.pdf)); the user has confirmed RTX 3060 6 GB for MTM 82RB0047VN. This supersedes the earlier generic “no NVIDIA/VGA xanh” note for the Legion; the Dell's discrete-GPU status remains unconfirmed. The configured Compose RAM ceiling is 13.5 GiB (about 14.5 decimal GB), leaving nominal capacity for the host OS, IDE/browser and filesystem cache on a 32 GB-class machine; this is headroom from configuration, not measured free RAM. Dedicated GPU VRAM is a separate budget from Compose system-RAM limits.
+
+The model name matters for CPU sizing: “12th/13th-generation i7” covers different core counts and power limits. The current **9 CPU quota units** are the sum of individual container maxima, not reserved cores and not a claim that a particular i7 can sustain the full quota under load. Record the exact CPU SKU and measure host/container CPU use before making a performance claim. RAM generation and SSD sequential read/write ratings do not change the cgroup limits; real application performance also depends on concurrent workload, IOPS and thermal/power limits.
+
+Compose does not request a GPU. The AI worker connects to configured AI/LLM nodes; neither the iGPU nor any discrete NVIDIA GPU is automatically exposed for model inference, and local inference is not included in these resource totals. If local CPU/GPU inference is planned, budget its model/runtime as a separate workload and benchmark it before adding it to this stack.
 
 A read-only point-in-time inventory is available as `python3 deploy/tests/collect_compose_resources.py --project-name project-thesis-ntt --env-file deploy/.env --out <restricted-path>/compose-snapshot.json` (repeat `--compose-file` for overlays). It records configured caps, one Docker stats sample, host capacity, Docker version and Compose-file hashes; it does not start/stop containers, enforce a threshold, or replace a peak/load test. It has not been run for this change.
 

@@ -21,9 +21,10 @@ server:
 # ===================== CẤU HÌNH ỨNG DỤNG (2FA & BẢO MẬT) =====================
 app:
   auth:
-    # DO NOT enable until the transactional frontend migration and coordinated
-    # backend rollout are complete; legacy WEB clients will be forced to upgrade.
-    transactional-web-required: ${APP_AUTH_TRANSACTIONAL_WEB_REQUIRED:false}
+    # WEB refresh JWTs are HttpOnly cookies; TLS is required unless a local HTTP dev stack opts out.
+    web-refresh-cookie-secure: ${APP_AUTH_WEB_REFRESH_COOKIE_SECURE:true}
+    # Set true only during a coordinated WEB cookie-auth rollout; MOBILE remains Bearer-only.
+    cookie-web-required: ${APP_AUTH_COOKIE_WEB_REQUIRED:false}
   security:
     # Exact TCP peer IPs only. Configure the NGINX edge address; never trust an entire CIDR.
     trusted-proxy-ips: ${APP_TRUSTED_PROXY_IPS:}

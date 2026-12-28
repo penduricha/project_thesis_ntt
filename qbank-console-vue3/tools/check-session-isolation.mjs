@@ -17,13 +17,13 @@ try {
   const { S } = store
   const { retryOn401 } = await server.ssrLoadModule('/src/auth/SilentTokenRefresher.js')
   const { TokenLogin } = await server.ssrLoadModule('/src/auth/TokenLogin.js')
+  const authToken = new TokenLogin(token('A'), TokenLogin.COOKIE_SESSION)
   auth.isAuthenticated = true; auth.isDemo = false; auth.adminId = 7
-  localStorage.setItem('accessToken', token('A'))
   store.resetQuestionSession()
   const start = deferred()
   EnrollmentRepository.prototype.startEnrollment = () => start.promise
   const pendingStart = store.tfaOpen()
-  localStorage.setItem('accessToken', token('B')) // same account, different session
+  authToken.setAccessToken(token('B')) // same account, different session
   store.resetQuestionSession()
   start.resolve({ success: true, data: { secretKey: 'OLDSECRET', generation: 'old' } })
   await pendingStart
@@ -31,11 +31,11 @@ try {
   assert.notEqual(S.dlg.kind, 'tfa')
   assert.equal(S.tfaBusy, false)
 
-  localStorage.setItem('accessToken', token('A'))
+  authToken.setAccessToken(token('A'))
   const status = deferred()
   EnrollmentRepository.prototype.getTwoFaStatus = () => status.promise
   const pendingStatus = store.loadTfaStatus()
-  localStorage.setItem('accessToken', token('B'))
+  authToken.setAccessToken(token('B'))
   status.resolve({ success: true, status: 'ENABLED' })
   await pendingStatus
   assert.equal(S.tfa.st, 'NOT_ENABLED')
@@ -50,10 +50,10 @@ try {
   assert.equal(JSON.stringify(S.users), before)
   store.openDialog('user-new'); assert.notEqual(S.dlg.kind, 'user-new')
 
-  localStorage.setItem('accessToken', token('A'))
+  authToken.setAccessToken(token('A'))
   const request = deferred(); let sends = 0
   const operation = retryOn401(() => { sends++; return request.promise }, new TokenLogin())
-  localStorage.setItem('accessToken', token('B'))
+  authToken.setAccessToken(token('B'))
   request.resolve({ status: 401 })
   await assert.rejects(operation, e => e.code === 'AUTH_SESSION_CHANGED')
   assert.equal(sends, 1, 'must not retry an A request using B credentials')

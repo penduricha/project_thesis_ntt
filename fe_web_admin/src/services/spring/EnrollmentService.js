@@ -136,6 +136,7 @@ export class EnrollmentService {
         const baseUrl = this.springConfigHeader.getAPIClientNoHeaders().defaults.baseURL ?? '';
         fetch(`${baseUrl}${ENDPOINTS.ENROLLMENT}`, {
             method: 'DELETE',
+            credentials: 'include',
             headers: {Authorization: `Bearer ${accessToken}`},
             keepalive: true,
         }).catch(() => {
@@ -170,6 +171,7 @@ export class EnrollmentService {
         await silentRefresher.ensureFresh();
         const response = await retryOn401(() => fetch(`${baseUrl}${ENDPOINTS.EVENTS}`, {
             method: 'GET',
+            credentials: 'include',
             headers: {
                 Authorization: `Bearer ${tokenLogin.getAccessTokenFromStorage() ?? accessToken}`,
                 Accept: 'text/event-stream',

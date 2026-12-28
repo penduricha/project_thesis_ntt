@@ -6,13 +6,14 @@ const src = readFileSync(new URL('../src/config.js', import.meta.url), 'utf8')
 const viteConfig = readFileSync(new URL('../vite.config.js', import.meta.url), 'utf8')
 function config(env) {
   const code = src.replace('const ENV = import.meta.env', 'const ENV = testEnv')
-    .replaceAll('export const ', 'const ') + '\nresult = { API_BASE, DEMO_MODE, TRANSACTIONAL_AUTH }'
+    .replaceAll('export const ', 'const ') + '\nresult = { API_BASE, DEMO_MODE, COOKIE_AUTH, TRANSACTIONAL_AUTH }'
   const context = { testEnv: env, result: null, URL }
   runInNewContext(code, context)
   return context.result
 }
 assert.equal(config({ PROD: true }).API_BASE, '/api/web')
-assert.equal(config({ PROD: true }).TRANSACTIONAL_AUTH, true)
+assert.equal(config({ PROD: true }).COOKIE_AUTH, true)
+assert.equal(config({ PROD: true }).TRANSACTIONAL_AUTH, false)
 assert.equal(config({ PROD: false, VITE_TRANSACTIONAL_AUTH: 'false' }).TRANSACTIONAL_AUTH, false)
 assert.equal(config({ PROD: true, VITE_API_BASE_URL: '/api/web/' }).API_BASE, '/api/web')
 assert.equal(config({ PROD: true, VITE_API_BASE_URL: 'https://qbank.example/api/web' }).API_BASE, 'https://qbank.example/api/web')
@@ -26,7 +27,7 @@ assert.equal(config({ PROD: false, VITE_SPRING_PROTOCOL: 'http' }).API_BASE, 'ht
 assert.equal(config({ PROD: false, VITE_API_BASE_URL: 'http://localhost:8080/api/web' }).API_BASE,
   'http://localhost:8080/api/web')
 assert.throws(() => config({ PROD: true, VITE_DEMO_MODE: ' TRUE ' }), /Demo mode/)
-assert.throws(() => config({ PROD: true, VITE_TRANSACTIONAL_AUTH: 'false' }), /Legacy web token/)
+assert.throws(() => config({ PROD: true, VITE_TRANSACTIONAL_AUTH: 'true' }), /IndexedDB web-token auth is disabled/)
 assert.throws(() => config({ PROD: false, VITE_TRANSACTIONAL_AUTH: 'invalid' }), /Invalid VITE_TRANSACTIONAL_AUTH/)
 assert.match(viteConfig, /['"]\/api['"]\s*:\s*\{[\s\S]*?target:\s*['"]http:\/\/localhost:8080['"][\s\S]*?ws:\s*true/,
   'Vite must proxy the same-origin API path and upgrade its WebSocket requests')

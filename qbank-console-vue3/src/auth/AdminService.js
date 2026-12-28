@@ -2,7 +2,7 @@ import {AdminAccount} from "./AdminAccount.js";
 import {TokenLogin} from "./TokenLogin.js";
 import SpringConfigHeader from "./http.js";
 import AdminStorage from "./AdminStorage.js";
-import {sessionIdentity, assertSession} from './sessionIdentity.js';
+import {sessionIdentity} from './sessionIdentity.js';
 import {silentRefresher} from "./SilentTokenRefresher.js";
 
 const ENDPOINTS = Object.freeze({
@@ -17,11 +17,66 @@ const ENDPOINTS = Object.freeze({
 
 const HTTP_OK = 200;
 const HTTP_UNAUTHORIZED = 401;
+const COOKIE_PROTOCOL = 'cookie-v1';
+const REFRESH_REQUEST_ID_KEY = 'qbank.auth.refreshRequestId';
+const REQUEST_ID_PATTERN = /^[0-9a-f]{64}$/;
+let volatileRefreshRequestId = null;
+
+function newRefreshRequestId() {
+    const crypto = globalThis.crypto;
+    if (typeof crypto?.getRandomValues !== 'function') {
+        throw new Error('Secure random source is required for cookie refresh');
+    }
+    const bytes = crypto.getRandomValues(new Uint8Array(32));
+    return [...bytes].map(value => value.toString(16).padStart(2, '0')).join('');
+}
+
+function refreshRequestId() {
+    try {
+        const storage = globalThis.localStorage;
+        const current = storage.getItem(REFRESH_REQUEST_ID_KEY);
+        if (REQUEST_ID_PATTERN.test(current || '')) return current;
+        const next = newRefreshRequestId();
+        storage.setItem(REFRESH_REQUEST_ID_KEY, next); // 256-bit non-secret key shared across tabs for replay recovery
+        volatileRefreshRequestId = next;
+        return next;
+    } catch {
+        // Without shared storage, Web Locks must serialize all cookie rotations;
+        // otherwise two tabs could submit the same cookie under different IDs.
+        if (!globalThis.navigator?.locks) {
+            throw new Error('Shared storage or Web Locks is required for safe cookie refresh');
+        }
+        volatileRefreshRequestId ||= newRefreshRequestId();
+        return volatileRefreshRequestId;
+    }
+}
+
+function retryDelayMs(error, attempt) {
+    const headers = error?.response?.headers;
+    const raw = headers?.get?.('retry-after') ?? headers?.['retry-after'] ?? headers?.['Retry-After'];
+    const seconds = Number(raw);
+    if (Number.isFinite(seconds) && seconds > 0) return Math.min(10_000, Math.max(1_000, Math.ceil(seconds * 1_000)));
+    return [250, 750, 1_500][Math.min(attempt, 2)];
+}
 
 function assertInstanceOf(value, expectedClass, label) {
-    if (!(value instanceof expectedClass)) {
-        throw new Error(`Invalid ${label} instance`);
+    if (!(value instanceof expectedClass)) throw new Error(`Invalid ${label} instance`);
+}
+
+function sessionAdminId(accessToken, returnedAdminId) {
+    const identity = sessionIdentity(accessToken);
+    try {
+        const claims = JSON.parse(identity);
+        if (Array.isArray(claims) && claims.length === 3 && claims[1] === 'WEB') return String(claims[0]);
+    } catch { /* use the server's verified response field for nonstandard tokens */ }
+    if (typeof returnedAdminId === 'number' && !Number.isSafeInteger(returnedAdminId)) {
+        throw new Error('Unsafe account identifier');
     }
+    const id = String(returnedAdminId ?? '');
+    if (!/^[1-9][0-9]{0,18}$/.test(id) || BigInt(id) > 9223372036854775807n) {
+        throw new Error('Invalid account identifier');
+    }
+    return id;
 }
 
 export class AdminService {
@@ -33,26 +88,16 @@ export class AdminService {
         this.adminLocalStorage = adminLocalStorage;
     }
 
-    // ---------- Public API ----------
-
-    /** Bước 1: chỉ mã quản trị viên + mật khẩu. */
     async postDataToLoginRequest(adminAccount, signal) {
         assertInstanceOf(adminAccount, AdminAccount, 'AdminAccount');
-
         return this.#postWithAuthorization(ENDPOINTS.LOGIN, {
             adminId: adminAccount.getAdminId(),
             password: adminAccount.getPassword(),
         }, signal);
     }
 
-    /**
-     * Bước 2 (khi bước 1 báo TOTP_REQUIRED): gửi lại kèm mã 6 số từ app Authenticator.
-     * @param {AdminAccount} adminAccount
-     * @param {string} totpCode
-     */
     async postDataToLoginTotpRequest(adminAccount, totpCode, signal) {
         assertInstanceOf(adminAccount, AdminAccount, 'AdminAccount');
-
         return this.#postWithAuthorization(ENDPOINTS.LOGIN_TOTP, {
             adminId: adminAccount.getAdminId(),
             password: adminAccount.getPassword(),
@@ -62,166 +107,149 @@ export class AdminService {
 
     async postDataToLogoutRequest(tokenLogin) {
         assertInstanceOf(tokenLogin, TokenLogin, 'TokenLogin');
-
         return this.#postWithAuthorization(ENDPOINTS.LOGOUT, {
             accessToken: tokenLogin.getAccessTokenFromStorage(),
-            refreshToken: tokenLogin.getRefreshTokenFromStorage(),
+            refreshToken: null, // the server reads the HttpOnly refresh cookie
         });
     }
 
     async getAdminInformationBasicRequestByAdminId(adminId, tokenLogin = new TokenLogin()) {
         assertInstanceOf(tokenLogin, TokenLogin, 'TokenLogin');
         const path = `${ENDPOINTS.INFORMATION}?adminId=${encodeURIComponent(adminId)}`;
-        return this.springConfigHeader
-            .getAuthorizedAPIClient(tokenLogin)
-            .get(path);
+        return this.springConfigHeader.getAuthorizedAPIClient(tokenLogin).get(path);
     }
 
     async getAdminInformationDetailRequestByAdminId(adminId, tokenLogin = new TokenLogin()) {
         assertInstanceOf(tokenLogin, TokenLogin, 'TokenLogin');
         const path = `${ENDPOINTS.INFORMATION_DETAIL}?adminId=${encodeURIComponent(adminId)}`;
-        return this.springConfigHeader
-            .getAuthorizedAPIClient(tokenLogin)
-            .get(path);
+        return this.springConfigHeader.getAuthorizedAPIClient(tokenLogin).get(path);
     }
 
-    /**
-     * Tự động đăng nhập bằng access token.
-     * Nếu access token hết hạn (401) thì thử làm mới token rồi đăng nhập lại.
-     * @returns {Promise<boolean>} true nếu đăng nhập thành công
-     */
+    /** Validate an existing in-memory access token or bootstrap from the HttpOnly cookie. */
     async getDataToAutoLoginAccessToken(tokenLogin) {
         assertInstanceOf(tokenLogin, TokenLogin, 'TokenLogin');
-
-        const staleAccessToken = tokenLogin.getAccessToken();
+        const staleAccessToken = tokenLogin.getAccessTokenFromStorage();
+        if (!staleAccessToken) {
+            try {
+                if (!(await this.#renewCookieSession(tokenLogin))) return false;
+                return await this.#loginWithAccessToken(tokenLogin.getAccessToken());
+            } catch {
+                return false;
+            }
+        }
         try {
             return await this.#loginWithAccessToken(staleAccessToken);
         } catch (error) {
             if (error.response?.status !== HTTP_UNAUTHORIZED) {
                 console.warn('Auto login request failed.');
-                // Không cấp quyền vào app, nhưng lỗi kết nối không chứng minh phiên đã hết hạn.
                 return false;
             }
         }
-
         return this.#renewTokensAndLogin(tokenLogin, staleAccessToken);
     }
 
-    /**
-     * Đổi refresh token lấy cặp access + refresh token MỚI rồi lưu vào localStorage. Đúng MỘT lần gọi server.
-     *
-     * Server xoay vòng refresh token (token cũ bị xóa ngay), nên hai lần đổi song song bằng cùng một refresh
-     * token thì lần sau chắc chắn bị từ chối. Vì vậy ngoài SilentTokenRefresher (đã có single-flight + Web Locks)
-     * không nơi nào được gọi hàm này trực tiếp; cần làm mới thì gọi silentRefresher.refreshNow().
-     *
-     * @param {TokenLogin} tokenLogin refresh token lấy từ getRefreshToken() (đã đồng bộ với storage)
-     * @returns {Promise<boolean>} true = đã lưu cặp token mới
-     * @throws AUTH_REFRESH_UNCERTAIN khi 401, hoặc lỗi mạng/server; giữ nguyên storage
-     *   vì kết quả xoay vòng trước đó có thể đã bị mất. Cần đăng nhập lại nếu không khôi phục được.
-     */
+    /** Rotate the HttpOnly cookie. Only the short-lived access token remains in tab memory. */
     async getDataToRenewTokens(tokenLogin) {
         assertInstanceOf(tokenLogin, TokenLogin, 'TokenLogin');
-
-        const expectedRefresh = tokenLogin.getRefreshToken();
-        const assertSameSession = () => {
-            if (tokenLogin.getRefreshTokenFromStorage() !== expectedRefresh) {
-                const error = new Error('Session changed while refresh was in flight');
-                error.code = 'AUTH_SESSION_CHANGED';
-                throw error;
-            }
-        };
+        const requestId = refreshRequestId();
         let response;
-        try {
-            response = await this.springConfigHeader
-                .getAPIClientWithHeadersToken(expectedRefresh)
-                .post(ENDPOINTS.AUTO_LOGIN_REFRESH_TOKEN, null);
-        } catch (error) {
-            // Once dispatched, *any* failure can follow a successful rotation:
-            // timeout, lost response, proxy 5xx, and 401 are all ambiguous.
-            // Do not log transport errors: Axios can contain the refresh token.
+        let lastError;
+        for (let attempt = 0; attempt < 3; attempt++) {
+            try {
+                response = await this.springConfigHeader.getAPIClientNoHeaders()
+                    .post(ENDPOINTS.AUTO_LOGIN_REFRESH_TOKEN, null, {
+                        withCredentials: true,
+                        headers: {
+                            'X-Qbank-Session-Protocol': COOKIE_PROTOCOL,
+                            'Idempotency-Key': requestId,
+                        },
+                    });
+                break;
+            } catch (error) {
+                if (error.response?.status === HTTP_UNAUTHORIZED) {
+                    this.#clearSession(tokenLogin);
+                    return false;
+                }
+                lastError = error;
+                const status = error.response?.status;
+                const retryable = !error.response || status === 429 || status >= 500;
+                if (!retryable || attempt === 2) break;
+                await new Promise(resolve => setTimeout(resolve, retryDelayMs(error, attempt)));
+            }
+        }
+        if (!response) {
+            // The server may already have rotated the cookie; the same key lets
+            // a later retry replay safely without exposing the refresh JWT.
             const uncertain = new Error('Refresh response requires reconciliation');
             uncertain.code = 'AUTH_REFRESH_UNCERTAIN';
+            if (lastError?.response?.status === HTTP_UNAUTHORIZED) return false;
             throw uncertain;
         }
 
         const data = response?.data?.data;
-        if (response?.status !== HTTP_OK || !data?.accessToken || !data?.refreshToken) {
-            const uncertain = new Error('Invalid refresh response; session state is unknown');
+        if (response?.status !== HTTP_OK || typeof data?.accessToken !== 'string' ||
+            !data.accessToken || data.cookieSession !== true || Object.hasOwn(data, 'refreshToken')) {
+            const uncertain = new Error('Invalid cookie refresh response; session state is unknown');
             uncertain.code = 'AUTH_REFRESH_UNCERTAIN';
             throw uncertain;
         }
-        assertSameSession();
-        this.#storeTokens(tokenLogin, data.accessToken, data.refreshToken);
+        this.#storeTokens(tokenLogin, data.accessToken);
+        if (data.adminId != null) this.#saveAdminId(sessionAdminId(data.accessToken, data.adminId));
         return true;
     }
 
-    // ---------- Private helpers ----------
+    async #renewCookieSession(tokenLogin) {
+        return silentRefresher.runExclusive(() => this.getDataToRenewTokens(tokenLogin));
+    }
 
     #postWithAuthorization(path, data, signal) {
-        return this.springConfigHeader
-            .getAPIClientNoHeaders()
-            .post(path, data, { ...this.springConfigHeader.getAuthorization(), signal });
+        return this.springConfigHeader.getAPIClientNoHeaders().post(path, data, {
+            ...this.springConfigHeader.getAuthorization(),
+            signal,
+            headers: {'X-Qbank-Session-Protocol': COOKIE_PROTOCOL},
+        });
     }
 
     async #loginWithAccessToken(accessToken) {
-        const response = await this.springConfigHeader
-            .getAPIClientWithHeadersToken(accessToken)
+        if (!accessToken) return false;
+        const response = await this.springConfigHeader.getAPIClientWithHeadersToken(accessToken)
             .post(ENDPOINTS.AUTO_LOGIN_ACCESS_TOKEN, null);
-
-        if (response.status !== HTTP_OK) {
-            return false;
-        }
-
-        assertSession(sessionIdentity(accessToken), localStorage.getItem('accessToken') || localStorage.getItem('refreshToken'));
-        // The server accepted this exact token; its subject avoids JSON BIGINT rounding.
-        // Decoding alone never authenticates or authorizes a user.
-        const marker = sessionIdentity(accessToken);
-        let id = null;
-        try { const claims = JSON.parse(marker); if (Array.isArray(claims) && claims.length === 3 && claims[1] === 'WEB') id = claims[0]; } catch { /* opaque/legacy token */ }
-        if (!id) {
-            const returned = response.data.data.adminId;
-            if (typeof returned === 'number' && !Number.isSafeInteger(returned)) throw new Error('Unsafe account identifier');
-            id = String(returned ?? '');
-        }
-        if (!/^[1-9][0-9]{0,18}$/.test(String(id)) || BigInt(id) > 9223372036854775807n) throw new Error('Invalid account identifier');
-        this.#saveAdminId(String(id));
+        if (response.status !== HTTP_OK || response.data?.success !== true) return false;
+        const adminId = sessionAdminId(accessToken, response.data?.data?.adminId);
+        this.#saveAdminId(adminId);
         return true;
     }
 
     async #renewTokensAndLogin(tokenLogin, staleAccessToken) {
-        console.warn('Access token is expired. Renewing tokens...');
-
         try {
             if (silentRefresher.isReady()) {
-                // Đi qua bộ làm mới ngầm để mọi nơi dùng CHUNG một lần làm mới (single-flight + Web Locks,
-                // tab khác đã làm mới thì dùng luôn). Nếu mỗi nơi tự đổi refresh token thì request thứ hai
-                // chắc chắn bị server từ chối và người dùng bị đăng xuất oan.
                 const renewed = await silentRefresher.refreshNow(staleAccessToken, {notifyExpired: false});
-                if (!renewed) return false; // bị từ chối (phiên đã xóa) hoặc đang lỗi mạng (giữ phiên, sẽ tự thử lại)
-
-                // Đồng bộ bản TokenLogin của nơi gọi với token vừa được lưu vào storage
-                tokenLogin.getAccessTokenFromStorage();
-                tokenLogin.getRefreshTokenFromStorage();
-            } else if (!(await this.getDataToRenewTokens(tokenLogin))) {
+                if (!renewed) return false;
+                tokenLogin.getAccessTokenFromStorage(); // read the current tab-memory token
+                tokenLogin.getRefreshTokenFromStorage(); // cookie-session marker only
+            } else if (!(await this.#renewCookieSession(tokenLogin))) {
                 return false;
             }
-
             return await this.#loginWithAccessToken(tokenLogin.getAccessToken());
-        } catch (error) {
-            console.warn('Token refresh request failed.');
+        } catch {
+            console.warn('Refresh request failed.');
             return false;
         }
     }
 
-    #storeTokens(tokenLogin, accessToken, refreshToken) {
+    #storeTokens(tokenLogin, accessToken) {
         tokenLogin.setAccessToken(accessToken);
-        tokenLogin.setRefreshToken(refreshToken);
-        tokenLogin.setAccessTokenToStorage();
-        tokenLogin.setRefreshTokenToStorage();
+        tokenLogin.setRefreshToken(TokenLogin.COOKIE_SESSION);
+        tokenLogin.setAccessTokenToStorage(); // memory only; legacy JWT keys are deleted
+        tokenLogin.setRefreshTokenToStorage(); // marker only; cookie is browser-managed
     }
 
     #saveAdminId(adminId) {
         this.adminLocalStorage.setAdminIdToLocalStorage(String(adminId));
     }
 
+    #clearSession(tokenLogin) {
+        tokenLogin.removeAccessTokenAndRefreshTokenFromStorage();
+        try { this.adminLocalStorage.removeAdminIdFromLocalStorage(); } catch { /* storage can be disabled */ }
+    }
 }

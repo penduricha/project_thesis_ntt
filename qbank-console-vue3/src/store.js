@@ -1,6 +1,5 @@
 import { reactive } from 'vue'
-import { DEMO_MODE, TRANSACTIONAL_AUTH } from './config.js'
-import { currentIdentity, readSession } from './auth/transactionalRuntime.js'
+import { DEMO_MODE } from './config.js'
 import { COURSES as RAW_COURSES, USERS, MY_ADMIN_ID } from './data/mock.js'
 import { nextTick } from 'vue'
 import { llm } from './services/llmSimulator.js'
@@ -908,16 +907,10 @@ export function removeUser(id) {
    Poll 3s chỉ là lưới an toàn cho trạng thái PENDING khi realtime socket chưa nối được. */
 let tt, stopStatusSocket = null, tfaStatusGeneration = 0, tfaOwner = null
 const enrollmentRepo = new EnrollmentRepository()
-const currentTokens = () => TRANSACTIONAL_AUTH ? currentIdentity() : new TokenLogin()
-const tfaStamp = () => ({ generation: sessionStamp(), identity: TRANSACTIONAL_AUTH ? currentIdentity() : sessionIdentity(localStorage.getItem('accessToken')) })
-const tfaCurrent = async stamp => {
-  if (!sessionCurrent(stamp.generation) || !stamp.identity) return false
-  if (!TRANSACTIONAL_AUTH) return stamp.identity === sessionIdentity(localStorage.getItem('accessToken'))
-  try {
-    await readSession(stamp.identity)
-    return sessionCurrent(stamp.generation) && stamp.identity === currentIdentity()
-  } catch { return false }
-}
+const currentTokens = () => new TokenLogin()
+const tfaStamp = () => ({ generation: sessionStamp(), identity: sessionIdentity(currentTokens().getAccessTokenFromStorage()) })
+const tfaCurrent = async stamp => sessionCurrent(stamp.generation) && Boolean(stamp.identity)
+  && stamp.identity === sessionIdentity(currentTokens().getAccessTokenFromStorage())
 const focusTfa = () => nextTick(() => setTimeout(() => { const h = document.getElementById('tfa-t'); if (h) { h.tabIndex = -1; h.focus({ preventScroll: true }) } }, 60))
 function stopTfaWatch() {
   clearInterval(tt)
@@ -1006,7 +999,7 @@ export async function tfaStart() {
   if (useRealApi()) {
     const generation = S.tfaGeneration
     const adminId = auth.adminId, stamp = tfaStamp()
-    if (TRANSACTIONAL_AUTH && (!generation || tfaOwner !== stamp.identity || !await tfaCurrent(stamp))) return false
+    if (!generation || tfaOwner !== stamp.identity || !await tfaCurrent(stamp)) return false
     // Save only the generation, before a request that may commit without a response.
     if (!rememberEnrollment(adminId, generation)) {
       toast(tr('enrollment.recoveryStorageError'), 'er')
@@ -1107,7 +1100,7 @@ export function tfaDone() { if (!auth.isAuthenticated || !auth.isDemo) return; s
 export async function tfaDiscardKey(pageHide = false) {
   if (!useRealApi()) return
   const generation = S.tfaGeneration
-  const owner = TRANSACTIONAL_AUTH ? tfaOwner : currentTokens()
+  const owner = tfaOwner ? currentTokens() : null
   S.tfaGeneration = null
   tfaOwner = null
   S.tfaSec = ''

@@ -14,6 +14,11 @@ class ComposeResourceHarnessTest(unittest.TestCase):
         self.assertEqual(snapshot.parse_size_bytes("1.5MB"), 1_500_000)
         self.assertEqual(snapshot.parse_size_bytes("1.5GiB"), int(1.5 * 1024**3))
 
+    def test_converts_cpu_quota_from_nanocpus(self) -> None:
+        self.assertEqual(snapshot.cpus_from_nano_cpus(500_000_000), 0.5)
+        self.assertIsNone(snapshot.cpus_from_nano_cpus(None))
+        self.assertIsNone(snapshot.cpus_from_nano_cpus(0))
+
     def test_rejects_unknown_size_units(self) -> None:
         with self.assertRaises(ValueError):
             snapshot.parse_size_bytes("unknown")

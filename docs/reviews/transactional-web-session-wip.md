@@ -1,6 +1,8 @@
-# Phiên web dùng IndexedDB — mặc định trong source, chưa được xác nhận rollout
+# Prototype phiên web IndexedDB — lịch sử superseded, không phải auth runtime hiện tại
 
-## Trạng thái
+> **Cập nhật 2026-12-10:** QBank Vue và `fe_web_admin` đã được chuyển ở source sang access-token memory-only + refresh cookie HttpOnly. Runtime QBank re-export `authStoreLegacy.js` cookie-based qua `authStore.js`; các module transactional bên dưới vẫn là prototype cô lập và không được bundle qua app entry. Backend rollout gate `APP_AUTH_COOKIE_WEB_REQUIRED` hiện mặc định **false**; chưa bật rollout. Tài liệu bên dưới là ghi chép lịch sử của prototype IDB, không mô tả active auth. Xem `docs/reviews/cookie-web-session-wip.md` để biết trạng thái hiện tại.
+
+## Trạng thái lịch sử tại thời điểm prototype
 
 QBank Vue bây giờ mặc định dùng IndexedDB cho login/TOTP, logout, bootstrap, refresh, Axios, SSE và 2FA. Mỗi transaction cập nhật một record gồm cả cặp token và transition; không nhập cặp localStorage cũ, nên người dùng phải đăng nhập lại. Chế độ legacy chỉ có thể chọn trong build dev bằng `VITE_TRANSACTIONAL_AUTH=false`; production build từ chối cờ này khi chạy. Các tab code cũ đã mở vẫn có thể hoạt động và không bị sửa bởi client mới; các key cũ không bị xóa hay thu hồi tự động. IDB/secure random yêu cầu trình duyệt hỗ trợ và secure context (HTTPS hoặc localhost); origin HTTP dev tùy ý có thể không đăng nhập được.
 

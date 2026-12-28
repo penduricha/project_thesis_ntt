@@ -19,7 +19,7 @@ import routersBeforeLogin from '@/router/routers_before_login.js'
 import routersAfterLogin from '@/router/routers_after_login.js'
 import { AdminService } from '@/services/spring/AdminService.js'
 import { TokenLogin } from '@/model/TokenLogin.js'
-import { onRemoteLogout } from '@/assets/auth-sync.js'
+import { onRemoteLogout, onRemoteSessionChanged } from '@/assets/auth-sync.js'
 import { silentRefresher } from '@/services/auth/SilentTokenRefresher.js'
 
 const LOGIN_PATH = '/login'
@@ -40,10 +40,10 @@ const routerManagement = new RouterMgmt()
  */
 function clearSessionAndGoToLogin() {
     silentRefresher.stop() // dừng làm mới ngầm trước khi rời trang
-
-    if (window.location.pathname === LOGIN_PATH) return
+    tokenLogin.removeAccessTokenAndRefreshTokenFromStorage()
 
     try {
+        globalThis.localStorage?.removeItem('adminIdLocalStorage')
         routerManagement.removePathFromLocalStorage()
         // sessionStorage là riêng từng tab → phải tự xoá ở tab này
         sessionStorage.clear()
@@ -51,7 +51,7 @@ function clearSessionAndGoToLogin() {
         console.error('Error clearing session:')
     }
 
-    window.location.replace(LOGIN_PATH)
+    if (window.location.pathname !== LOGIN_PATH) window.location.replace(LOGIN_PATH)
 }
 
 /**
@@ -73,23 +73,18 @@ function setupSilentRefresh() {
  * để app vẫn mount được (tránh trang trắng).
  */
 async function autoLogin() {
-    const accessToken = tokenLogin.getAccessTokenFromStorage()
-    const refreshToken = tokenLogin.getRefreshTokenFromStorage()
-
-    tokenLogin.setAccessToken(accessToken)
-    tokenLogin.setRefreshToken(refreshToken)
-
+    // HttpOnly cookies are intentionally invisible to JS. Try the server-backed
+    // refresh flow once on every bootstrap; a 401 simply means no web session.
     let isLoggedIn = false
-
-    if (refreshToken) {
-        try {
-            isLoggedIn = Boolean(await adminService.getDataToAutoLoginAccessToken(tokenLogin))
-        } catch (error) {
-            console.error('Auto login failed:')
-        }
+    try {
+        isLoggedIn = Boolean(await adminService.getDataToAutoLoginAccessToken(tokenLogin))
+    } catch (error) {
+        console.error('Auto login failed:')
     }
 
-    return { isLoggedIn, hasTokens: Boolean(accessToken && refreshToken) }
+    const accessToken = tokenLogin.getAccessTokenFromStorage()
+    const cookieSession = tokenLogin.getRefreshTokenFromStorage()
+    return { isLoggedIn, hasTokens: Boolean(accessToken && cookieSession) }
 }
 
 /**
@@ -133,6 +128,12 @@ function resolveTargetPath(currentPath, routes, isLoggedIn) {
  */
 function setupCrossTabLogout() {
     onRemoteLogout(clearSessionAndGoToLogin)
+    // A successful sign-in in another tab replaces the shared refresh cookie.
+    // Reload here so this tab cannot keep rendering the old account with a new cookie.
+    onRemoteSessionChanged(() => {
+        tokenLogin.removeAccessTokenAndRefreshTokenFromStorage()
+        window.location.reload()
+    })
 }
 
 async function mountApp(routes, targetPath) {

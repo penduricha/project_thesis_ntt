@@ -24,6 +24,7 @@ jobs:
       - run: sudo apt-get update && sudo apt-get install -y redis-server redis-tools nginx php-cli php-redis python3-yaml
       - run: php -n deploy/tests/test_moodle_ws_ticket_mock.php && python3 deploy/tests/test_moodle_ws_ticket_lua.py && python3 deploy/tests/test_moodle_ws_ticket_store.py
       - run: python3 deploy/tests/test_moodle_compose.py && python3 deploy/tests/test_qbank_staging_config.py
+      - run: python3 deploy/tests/test_compose_resource_limits.py
       - run: python3 deploy/tests/test_nginx_proxy.py /usr/sbin/nginx
       - run: php -l deploy/moodle/config.docker.php && php deploy/tests/test_moodle_docker_config.php && php deploy/tests/test_moodle_ws_primitives.php && php -n deploy/tests/test_moodle_profile_renderer.php
       - name: Compile NTT theme with Moodle scssphp

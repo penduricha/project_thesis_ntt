@@ -42,6 +42,12 @@ def run(command: list[str]) -> str:
     return completed.stdout.strip()
 
 
+def cpus_from_nano_cpus(value: int | None) -> float | None:
+    if value is None or value <= 0:
+        return None
+    return value / 1_000_000_000
+
+
 def sha256_file(path: Path) -> str:
     digest = hashlib.sha256()
     with path.open("rb") as stream:
@@ -111,6 +117,7 @@ def collect(docker: str, project: str, files: list[Path], env_files: list[Path])
             "status": state.get("Status"),
             "configured_limits": {
                 "memory_bytes": host_config.get("Memory") or None,
+                "cpus": cpus_from_nano_cpus(host_config.get("NanoCpus")),
                 "nano_cpus": host_config.get("NanoCpus") or None,
             },
             "snapshot": {
@@ -127,8 +134,12 @@ def collect(docker: str, project: str, files: list[Path], env_files: list[Path])
 
     missing_memory_limit = sorted(row["service"] or row["container"]
                                   for row in containers if not row["configured_limits"]["memory_bytes"])
+    missing_cpu_limit = sorted(row["service"] or row["container"]
+                               for row in containers if not row["configured_limits"]["cpus"])
     configured_memory = [row["configured_limits"]["memory_bytes"] for row in containers]
+    configured_cpus = [row["configured_limits"]["cpus"] for row in containers]
     total_limit = sum(configured_memory) if configured_memory and all(configured_memory) else None
+    total_cpu_limit = sum(configured_cpus) if configured_cpus and all(configured_cpus) else None
 
     try:
         commit = run(["git", "-C", str(ROOT), "rev-parse", "HEAD"])
@@ -152,7 +163,9 @@ def collect(docker: str, project: str, files: list[Path], env_files: list[Path])
         "docker_compose_version": run([docker, "compose", "version", "--short"]),
         "container_count": len(containers),
         "containers_without_explicit_memory_limit": missing_memory_limit,
+        "containers_without_explicit_cpu_limit": missing_cpu_limit,
         "aggregate_configured_memory_limit_bytes": total_limit,
+        "aggregate_configured_cpu_quota": total_cpu_limit,
         "containers": sorted(containers, key=lambda row: (row["service"] or "", row["container"])),
         "interpretation": "A snapshot is not a representative load test and does not establish any proposal threshold.",
     }

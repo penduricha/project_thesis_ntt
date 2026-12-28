@@ -1,6 +1,10 @@
 import assert from 'node:assert/strict'
 import { createServer } from 'vite'
 globalThis.BroadcastChannel = undefined
+Object.defineProperty(globalThis, 'navigator', {
+  configurable: true,
+  value: { locks: { request: async (_name, callback) => callback() } },
+})
 const server = await createServer({ server: { middlewareMode: true }, appType: 'custom', logLevel: 'error' })
 const { default: AdminRepository, REQUEST_STATUS } = await server.ssrLoadModule('/src/auth/AdminRepository.js')
 

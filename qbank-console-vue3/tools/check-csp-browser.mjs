@@ -5,13 +5,18 @@ import { readFileSync } from 'node:fs'
 import { pathToFileURL } from 'node:url'
 const { chromium } = await import(process.env.PLAYWRIGHT_MODULE ? pathToFileURL(process.env.PLAYWRIGHT_MODULE).href : 'playwright-core')
 const conf = readFileSync('../deploy/nginx/snippets/qbank-csp-enforce.conf.example', 'utf8')
-const policy = conf.match(/add_header\s+Content-Security-Policy\s+"([^"]+)"/)?.[1]
-assert.ok(policy)
+const template = conf.match(/add_header\s+Content-Security-Policy\s+"([^"]+)"/)?.[1]
+assert.ok(template)
+const base = process.env.CSP_TEST_URL || 'http://127.0.0.1:5181/'
+const websocketOrigin = new URL(base)
+websocketOrigin.protocol = websocketOrigin.protocol === 'https:' ? 'wss:' : 'ws:'
+// Substitute only the production placeholder with this same-origin test listener.
+const policy = template.replace('wss://qbank.example.invalid', websocketOrigin.origin)
+assert.ok(policy.includes(`connect-src 'self' ${websocketOrigin.origin}`))
 const browser = await chromium.launch({ headless: true, executablePath: process.env.CHROMIUM_PATH || undefined, args: ['--no-sandbox', '--disable-dev-shm-usage'] })
 const context = await browser.newContext()
 await context.addInitScript(() => { window.__violations = []; document.addEventListener('securitypolicyviolation', e => window.__violations.push({ directive: e.violatedDirective, blocked: e.blockedURI })) })
 const page = await context.newPage()
-const base = process.env.CSP_TEST_URL || 'http://127.0.0.1:5181/'
 const jwt = type => `x.${Buffer.from(JSON.stringify({ sub:'7', client:'WEB', session_id:'csp-test', token_type:type, exp:Math.floor(Date.now()/1000)+3600 })).toString('base64url')}.sig`
 await context.route('**/*', async route => {
   const req = route.request(), url = new URL(req.url())
@@ -20,13 +25,17 @@ await context.route('**/*', async route => {
     return route.fulfill({ response, headers: { ...response.headers(), 'content-security-policy': policy } })
   }
   if (url.pathname.startsWith('/api/web/')) {
+    let status = 200
     let body = { success: true, data: [] }
-    if (url.pathname.endsWith('/admin/auth/login')) body = { success: true, data: { accessToken:jwt('ACCESS'), refreshToken:jwt('REFRESH') } }
-    else if (url.pathname.endsWith('/admin/auth/login/auto/access-token')) body = { success: true, data: { adminId: 7 } }
+    if (url.pathname.endsWith('/admin/auth/login/auto/refresh-token')) {
+      status = 401; body = { success: false, message: 'No cookie session', data: {} }
+    } else if (url.pathname.endsWith('/admin/auth/login')) {
+      body = { success: true, data: { adminId: 7, accessToken:jwt('ACCESS'), cookieSession: true } }
+    } else if (url.pathname.endsWith('/admin/auth/login/auto/access-token')) body = { success: true, data: { adminId: 7 } }
     else if (url.pathname.endsWith('/admin/information/basic')) body = { data: { adminId:7, adminName:'Test', role:'ADMIN' } }
     else if (url.pathname.endsWith('/admin/information/detail')) body = { data: {} }
     else if (url.pathname.endsWith('/admin/auth/logout')) body = { status:200 }
-    return route.fulfill({ status:200, contentType:'application/json', body:JSON.stringify(body) })
+    return route.fulfill({ status, contentType:'application/json', body:JSON.stringify(body) })
   }
   return route.continue()
 })

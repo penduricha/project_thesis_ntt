@@ -5,6 +5,7 @@ import {AdminService} from "./AdminService.js";
 import {LoginService} from "./LoginService.js";
 import {sessionIdentity} from './sessionIdentity.js';
 import {LoginResult} from "./LoginResult.js";
+import {broadcastSessionChanged} from './auth-sync.js';
 
 // Giữ nguyên giá trị chuỗi cũ vì nơi gọi có thể đang so sánh với chúng
 export const REQUEST_STATUS = Object.freeze({
@@ -25,6 +26,7 @@ const LOGIN_CODE = Object.freeze({
 });
 
 const HTTP_OK = 200;
+const COOKIE_AUTH_LOCK = 'qbank-web-cookie-auth-mutation';
 
 export default class AdminRepository {
     constructor(
@@ -54,9 +56,19 @@ export default class AdminRepository {
      * @returns {Promise<LoginResult>}
      */
     async getLoginResult(adminId, password, totpCode = null, { signal } = {}) {
+        const login = () => this.#getLoginResultUnlocked(adminId, password, totpCode, {signal});
+        const locks = globalThis.navigator?.locks;
+        if (typeof locks?.request !== 'function') {
+            // Login replaces a browser-wide HttpOnly cookie. Without a cross-tab
+            // mutex it can race refresh/logout and install an unusable session.
+            return new LoginResult(REQUEST_STATUS.EXCEPTION);
+        }
+        return locks.request(COOKIE_AUTH_LOCK, login);
+    }
+
+    async #getLoginResultUnlocked(adminId, password, totpCode, {signal} = {}) {
+        if (signal?.aborted) return new LoginResult(REQUEST_STATUS.EXCEPTION);
         const adminAccount = new AdminAccount(adminId, password);
-        const storageSnapshot = typeof localStorage === 'undefined' ? null :
-            [localStorage.getItem('accessToken'), localStorage.getItem('refreshToken')];
 
         try {
             // Có mã 6 số thì gọi bước 2 (/auth/login/totp), chưa có thì gọi bước 1 (/auth/login)
@@ -66,11 +78,6 @@ export default class AdminRepository {
             // A timeout or unmounted login screen must not install a late session,
             // even if the transport ignored cancellation and storage is unchanged.
             if (signal?.aborted) return new LoginResult(REQUEST_STATUS.EXCEPTION);
-            if (response.data?.success && storageSnapshot &&
-                (localStorage.getItem('accessToken') !== storageSnapshot[0] ||
-                 localStorage.getItem('refreshToken') !== storageSnapshot[1])) {
-                return new LoginResult(REQUEST_STATUS.EXCEPTION);
-            }
             return this.#toLoginResult(adminAccount, response.data);
         } catch (error) {
             // Nếu backend trả 401/429 kèm body nghiệp vụ thì axios sẽ ném lỗi; vẫn đọc body đó.
@@ -145,11 +152,11 @@ export default class AdminRepository {
 
         if (success) {
             if (typeof data?.accessToken !== 'string' || !data.accessToken ||
-                typeof data?.refreshToken !== 'string' || !data.refreshToken) {
+                data.cookieSession !== true || Object.hasOwn(data, 'refreshToken')) {
                 return new LoginResult(REQUEST_STATUS.EXCEPTION);
             }
             const identity = sessionIdentity(data.accessToken);
-            this.#saveLoginSession(adminAccount, data);
+            this.#saveLoginSession(adminAccount, data.accessToken);
             return new LoginResult(REQUEST_STATUS.OK, 0, identity);
         }
 
@@ -165,12 +172,13 @@ export default class AdminRepository {
         }
     }
 
-    #saveLoginSession(adminAccount, {accessToken, refreshToken}) {
-        const tokenLogin = new TokenLogin(String(accessToken), String(refreshToken));
-        tokenLogin.setAccessTokenToStorage();
-        tokenLogin.setRefreshTokenToStorage();
-
+    #saveLoginSession(adminAccount, accessToken) {
+        const tokenLogin = new TokenLogin(String(accessToken), TokenLogin.COOKIE_SESSION);
+        tokenLogin.setAccessTokenToStorage(); // access token is tab-memory only
+        tokenLogin.setRefreshTokenToStorage(); // HttpOnly cookie is never read by JavaScript
         this.adminLocalStorage.setAdminIdToLocalStorage(adminAccount.getAdminId());
+        const identity = sessionIdentity(accessToken);
+        broadcastSessionChanged(identity.startsWith('token:') ? null : identity); // never broadcast an opaque JWT fallback
     }
 
 

@@ -37,9 +37,27 @@ class AuthNoStoreFilterTest {
     }
 
     @Test
-    void leavesNonAuthResponsesAlone() throws Exception {
+    void marksChatMessageResponsesNoStore() throws Exception {
         AuthNoStoreFilter filter = new AuthNoStoreFilter();
-        MockHttpServletRequest request = new MockHttpServletRequest("GET", "/api/mobile/chat/conversations");
+        MockHttpServletRequest request = new MockHttpServletRequest("GET", "/api/mobile/chat/conversations/9/messages");
+        MockHttpServletResponse response = new MockHttpServletResponse();
+        filter.doFilter(request, response, new MockFilterChain());
+        assertEquals("no-store, no-cache, must-revalidate, max-age=0", response.getHeader("Cache-Control"));
+    }
+
+    @Test
+    void marksTwoFactorResponsesNoStore() throws Exception {
+        AuthNoStoreFilter filter = new AuthNoStoreFilter();
+        MockHttpServletRequest request = new MockHttpServletRequest("GET", "/api/web/admin/2fa/status");
+        MockHttpServletResponse response = new MockHttpServletResponse();
+        filter.doFilter(request, response, new MockFilterChain());
+        assertEquals("no-store, no-cache, must-revalidate, max-age=0", response.getHeader("Cache-Control"));
+    }
+
+    @Test
+    void leavesUnrelatedResponsesAlone() throws Exception {
+        AuthNoStoreFilter filter = new AuthNoStoreFilter();
+        MockHttpServletRequest request = new MockHttpServletRequest("GET", "/api/web/admin/information/basic");
         MockHttpServletResponse response = new MockHttpServletResponse();
         filter.doFilter(request, response, new MockFilterChain());
         org.junit.jupiter.api.Assertions.assertNull(response.getHeader("Cache-Control"));

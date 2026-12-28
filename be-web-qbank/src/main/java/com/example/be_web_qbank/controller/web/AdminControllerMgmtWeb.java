@@ -4,6 +4,7 @@ import com.example.be_web_qbank.security.AuthSessionStore;
 import com.example.be_web_qbank.security.AuthenticationRateLimiter;
 import com.example.be_web_qbank.security.ClientIpResolver;
 import com.example.be_web_qbank.security.SessionLogoutService;
+import com.example.be_web_qbank.security.WebRefreshCookie;
 import com.example.be_web_qbank.dto.AdminLoginDTO;
 import com.example.be_web_qbank.dto.LoginOutcome;
 import com.example.be_web_qbank.enums.LoginStatus;
@@ -12,6 +13,7 @@ import com.example.be_web_qbank.service.jpa.impl.AdminLoginServiceImpl;
 import com.example.be_web_qbank.service.redis.impl.AdminTokenServiceImpl;
 import com.example.be_web_qbank.service.jpa.impl.AdminServiceImpl;
 import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletResponse;
 import jakarta.validation.Valid;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -41,9 +43,10 @@ public class AdminControllerMgmtWeb {
     private final SessionLogoutService logoutService;
     private final AuthenticationRateLimiter rateLimiter;
     private final ClientIpResolver clientIpResolver;
+    private final WebRefreshCookie webRefreshCookie;
 
-    @Value("${app.auth.transactional-web-required:false}")
-    private boolean transactionalWebRequired;
+    @Value("${app.auth.cookie-web-required:false}")
+    private boolean cookieWebRequired;
 
     @Autowired
     private AdminJwtTokenProvider adminJwtTokenProvider;
@@ -52,7 +55,7 @@ public class AdminControllerMgmtWeb {
     public AdminControllerMgmtWeb(AdminServiceImpl adminService, AdminTokenServiceImpl adminTokenService,
                                   AdminLoginServiceImpl adminLoginService, AuthSessionStore sessions,
                                   SessionLogoutService logoutService, AuthenticationRateLimiter rateLimiter,
-                                  ClientIpResolver clientIpResolver) {
+                                  ClientIpResolver clientIpResolver, WebRefreshCookie webRefreshCookie) {
         this.adminService = adminService;
         this.adminTokenService = adminTokenService;
         this.adminLoginService = adminLoginService;
@@ -60,11 +63,12 @@ public class AdminControllerMgmtWeb {
         this.logoutService = logoutService;
         this.rateLimiter = rateLimiter;
         this.clientIpResolver = clientIpResolver;
+        this.webRefreshCookie = webRefreshCookie;
     }
 
     @PostMapping("/auth/logout")
     public ResponseEntity<?> logoutAdmin(@RequestBody Map<String, Object> adminRequestLogout,
-                                         HttpServletRequest http) {
+                                         HttpServletRequest http, HttpServletResponse response) {
 
         String remoteAddr = clientIpResolver.resolve(http);
         long wait = rateLimiter.reserve("web-logout", remoteAddr == null ? "unknown" : remoteAddr, 10, Duration.ofMinutes(1));
@@ -76,7 +80,10 @@ public class AdminControllerMgmtWeb {
         }
 
         String accessToken = toNonBlank(adminRequestLogout.get("accessToken"));
-        String refreshToken = toNonBlank(adminRequestLogout.get("refreshToken"));
+        boolean cookieMode = webRefreshCookie.isCookieProtocol(http) || webRefreshCookie.hasCookie(http);
+        String refreshToken = cookieMode
+                ? webRefreshCookie.read(http)
+                : toNonBlank(adminRequestLogout.get("refreshToken"));
 
         Map<String, Object> responseReturn = new HashMap<>();
 
@@ -96,6 +103,7 @@ public class AdminControllerMgmtWeb {
             return ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE).body(Map.of("status", 503, "message", "Cannot revoke session."));
         }
 
+        if (cookieMode) webRefreshCookie.clear(response);
         responseReturn.put("status", HttpStatus.OK.value());
         responseReturn.put("message", "Log out successfully.");
         return ResponseEntity.ok(responseReturn);
@@ -164,27 +172,37 @@ public class AdminControllerMgmtWeb {
     @PostMapping("/auth/login/auto/refresh-token")
     public ResponseEntity<?> loginAdminAutoBySendRefreshToken(
             @RequestHeader(value = "Authorization", required = false) String authHeader,
-            @RequestHeader(value = "Idempotency-Key", required = false) String requestId) throws RuntimeException {
+            @RequestHeader(value = "Idempotency-Key", required = false) String requestId,
+            HttpServletRequest request,
+            HttpServletResponse response) throws RuntimeException {
 
-        if (authHeader == null || !authHeader.startsWith("Bearer ")) {
+        String cookieToken = webRefreshCookie.read(request);
+        boolean cookieMode = authHeader == null && webRefreshCookie.isCookieProtocol(request) && cookieToken != null;
+        String jwtToken;
+        if (cookieMode) {
+            jwtToken = cookieToken;
+        } else if (authHeader != null && authHeader.startsWith("Bearer ")) {
+            jwtToken = authHeader.substring(7);
+        } else {
+            if (webRefreshCookie.isCookieProtocol(request)) webRefreshCookie.clear(response);
             return ResponseEntity.status(HttpStatus.UNAUTHORIZED).body(Map.of(
-                    "success", false, "message", "Wrong format Header Authorization (Bearer <token>).", "data", Map.of()));
+                    "success", false, "message", "Refresh credential is missing.", "data", Map.of()));
+        }
+        if (cookieMode && requestId == null) {
+            return ResponseEntity.badRequest().body(Map.of(
+                    "success", false, "message", "Cookie refresh requires an Idempotency-Key.", "data", Map.of()));
         }
         if (requestId != null && !AdminTokenServiceImpl.isValidRefreshIdempotencyKey(requestId)) {
             return ResponseEntity.badRequest().body(Map.of(
                     "success", false, "message", "Invalid refresh Idempotency-Key.", "data", Map.of()));
         }
-
-        String jwtToken = authHeader.substring(7);
         if (!adminJwtTokenProvider.validateRefreshToken(jwtToken)) {
-            return ResponseEntity.status(HttpStatus.UNAUTHORIZED).body(Map.of(
-                    "success", false, "message", "Token is invalid or expired.", "data", Map.of()));
+            return unauthorizedRefresh(response, cookieMode, "Token is invalid or expired.");
         }
 
         AuthSessionStore.Identity identity = adminJwtTokenProvider.parseIdentity(jwtToken, "REFRESH");
         if (identity == null || identity.client() != AuthSessionStore.Client.WEB) {
-            return ResponseEntity.status(HttpStatus.UNAUTHORIZED).body(Map.of(
-                    "success", false, "message", "Token is unexisted or revoked in Redis.", "data", Map.of()));
+            return unauthorizedRefresh(response, cookieMode, "Token is unexisted or revoked in Redis.");
         }
 
         if (requestId != null) {
@@ -192,23 +210,22 @@ public class AdminControllerMgmtWeb {
                     adminTokenService.findRefreshReplay(jwtToken, requestId, AuthSessionStore.Client.WEB);
             if (replay != null) {
                 if (!sessions.touch(identity)) {
-                    return ResponseEntity.status(HttpStatus.UNAUTHORIZED).body(Map.of(
-                            "success", false, "message", "Web session is unexisted or ended.", "data", Map.of()));
+                    return unauthorizedRefresh(response, cookieMode, "Web session is unexisted or ended.");
                 }
-                return refreshReplayResponse(replay);
+                return cookieMode
+                        ? cookieRefreshResponse(replay.adminId(), replay.accessToken(), replay.refreshToken(), response)
+                        : refreshReplayResponse(replay);
             }
         }
 
         if (!adminTokenService.findAdminRefreshTokenByJwtToken(jwtToken)) {
             if (requestId != null && adminTokenService.isRefreshRotationPending(
                     jwtToken, requestId, AuthSessionStore.Client.WEB)) return refreshPendingResponse();
-            return ResponseEntity.status(HttpStatus.UNAUTHORIZED).body(Map.of(
-                    "success", false, "message", "Token is unexisted or revoked in Redis.", "data", Map.of()));
+            return unauthorizedRefresh(response, cookieMode, "Token is unexisted or revoked in Redis.");
         }
 
         if (!sessions.touch(identity)) {
-            return ResponseEntity.status(HttpStatus.UNAUTHORIZED).body(Map.of(
-                    "success", false, "message", "Web session is unexisted or ended.", "data", Map.of()));
+            return unauthorizedRefresh(response, cookieMode, "Web session is unexisted or ended.");
         }
         boolean removed = requestId == null
                 ? adminTokenService.removeAdminRefreshTokenByJwtToken(jwtToken)
@@ -217,12 +234,15 @@ public class AdminControllerMgmtWeb {
             if (requestId != null) {
                 AdminTokenServiceImpl.RefreshReplay replay =
                         adminTokenService.findRefreshReplay(jwtToken, requestId, AuthSessionStore.Client.WEB);
-                if (replay != null && sessions.touch(identity)) return refreshReplayResponse(replay);
+                if (replay != null && sessions.touch(identity)) {
+                    return cookieMode
+                            ? cookieRefreshResponse(replay.adminId(), replay.accessToken(), replay.refreshToken(), response)
+                            : refreshReplayResponse(replay);
+                }
                 if (adminTokenService.isRefreshRotationPending(
                         jwtToken, requestId, AuthSessionStore.Client.WEB)) return refreshPendingResponse();
             }
-            return ResponseEntity.status(HttpStatus.UNAUTHORIZED).body(Map.of(
-                    "success", false, "message", "Can't remove old refresh token.", "data", Map.of()));
+            return unauthorizedRefresh(response, cookieMode, "Can't remove old refresh token.");
         }
 
         Map<String, Object> tokenNew = adminTokenService.createTokenAdmin(identity);
@@ -245,11 +265,30 @@ public class AdminControllerMgmtWeb {
             }
         }
 
+        if (cookieMode) {
+            return cookieRefreshResponse(identity.adminId(),
+                    (String) tokenNew.get("accessToken"), (String) tokenNew.get("refreshToken"), response);
+        }
         Map<String, Object> responseSuccess = new HashMap<>();
         responseSuccess.put("success", true);
         responseSuccess.put("message", "Auto login successfully.");
         responseSuccess.put("data", tokenNew);
         return ResponseEntity.ok(responseSuccess);
+    }
+
+    private ResponseEntity<?> cookieRefreshResponse(Long adminId, String accessToken, String refreshToken,
+                                                    HttpServletResponse response) {
+        webRefreshCookie.set(response, refreshToken);
+        return ResponseEntity.ok(Map.of(
+                "success", true,
+                "message", "Auto login successfully.",
+                "data", Map.of("adminId", adminId, "accessToken", accessToken, "cookieSession", true)));
+    }
+
+    private ResponseEntity<?> unauthorizedRefresh(HttpServletResponse response, boolean cookieMode, String message) {
+        if (cookieMode) webRefreshCookie.clear(response);
+        return ResponseEntity.status(HttpStatus.UNAUTHORIZED).body(Map.of(
+                "success", false, "message", message, "data", Map.of()));
     }
 
     private ResponseEntity<?> refreshReplayResponse(AdminTokenServiceImpl.RefreshReplay replay) {
@@ -337,7 +376,8 @@ public class AdminControllerMgmtWeb {
     //  - Đã bật 2FA, mã sai/hết hạn  -> success=false, data.code="TOTP_INVALID"
     //  - Nhập sai quá nhiều lần      -> success=false, data.code="LOCKED", data.retryAfterSeconds
     @PostMapping({"/auth/login", "/auth/login/totp"}) // /auth/login/totp giữ lại cho client cũ
-    public ResponseEntity<?> loginAdmin(@Valid @RequestBody AdminLoginDTO req, HttpServletRequest http) {
+    public ResponseEntity<?> loginAdmin(@Valid @RequestBody AdminLoginDTO req, HttpServletRequest http,
+                                        HttpServletResponse response) {
         String remoteAddr = clientIpResolver.resolve(http);
         long wait = rateLimiter.reserve("web-login", remoteAddr == null ? "unknown" : remoteAddr, 5, Duration.ofMinutes(1));
         if (wait > 0) {
@@ -347,11 +387,13 @@ public class AdminControllerMgmtWeb {
                             "message", "Quá nhiều lần đăng nhập. Vui lòng thử lại sau."));
         }
 
-        // Compatibility gate only: a client can forge this marker. Credentials,
-        // TOTP and all server-side token/session checks are still mandatory.
-        if (transactionalWebRequired && !"idb-v1".equals(http.getHeader("X-Qbank-Session-Protocol"))) {
+        // The protocol header is not authority; the cookie-only gate prevents
+        // stale clients from receiving refresh JWTs in JavaScript-readable JSON.
+        // Credentials, TOTP and server-side token/session checks remain mandatory.
+        String webProtocol = http.getHeader(WebRefreshCookie.PROTOCOL_HEADER);
+        if (cookieWebRequired && !WebRefreshCookie.COOKIE_PROTOCOL.equals(webProtocol)) {
             return ResponseEntity.status(HttpStatus.UPGRADE_REQUIRED)
-                    .body(Map.of("success", false, "code", "WEB_CLIENT_UPGRADE_REQUIRED", "message", "Update the web client and sign in again."));
+                    .body(Map.of("success", false, "code", "WEB_CLIENT_UPGRADE_REQUIRED", "message", "Update the web client to cookie-based sign-in."));
         }
         LoginOutcome outcome = adminLoginService.login(req, remoteAddr, http.getHeader("User-Agent"));
         if (outcome.status() == LoginStatus.LOCKED) {
@@ -359,7 +401,21 @@ public class AdminControllerMgmtWeb {
                     .header("Retry-After", String.valueOf(Math.max(1, outcome.retryAfterSeconds())))
                     .body(buildLoginResponse(outcome, req.getAdminId()));
         }
+        if (WebRefreshCookie.COOKIE_PROTOCOL.equals(webProtocol) && outcome.status() == LoginStatus.OK) {
+            webRefreshCookie.set(response, outcome.refreshToken());
+            return ResponseEntity.ok(buildCookieLoginResponse(outcome, req.getAdminId()));
+        }
         return ResponseEntity.ok(buildLoginResponse(outcome, req.getAdminId()));
+    }
+
+    private Map<String, Object> buildCookieLoginResponse(LoginOutcome outcome, Long adminId) {
+        return Map.of(
+                "success", true,
+                "message", "Đăng nhập thành công",
+                "data", Map.of(
+                        "adminId", adminId,
+                        "accessToken", outcome.accessToken(),
+                        "cookieSession", true));
     }
 
     private Map<String, Object> buildLoginResponse(LoginOutcome outcome, Long adminId) {

@@ -1,7 +1,5 @@
 import {TokenLogin} from "./TokenLogin.js";
 import SpringConfigHeader from "./http.js";
-import { TRANSACTIONAL_AUTH } from '../config.js';
-import { readSession } from './transactionalRuntime.js';
 
 // Khớp các controller Spring Boot: EnrollSessionControllerWeb, EnrollmentController + TwoFaWebSocketTicketController.
 // (Tiền tố /web do baseURL của SpringConfigHeader đã gắn, giống đường dẫn ENROLLMENT đang chạy được.)
@@ -15,8 +13,7 @@ const ENDPOINTS = Object.freeze({
 });
 
 function assertInstanceOf(value, expectedClass, label) {
-    if (TRANSACTIONAL_AUTH && typeof value === 'string' && value) return;
-    if (TRANSACTIONAL_AUTH || !(value instanceof expectedClass)) {
+    if (!(value instanceof expectedClass)) {
         throw new Error(`Invalid ${label} instance`);
     }
 }
@@ -151,21 +148,6 @@ export class EnrollmentService {
      */
     deleteDataToCancelEnrollmentOnPageHide(tokenLogin, generation) {
         assertInstanceOf(tokenLogin, TokenLogin, 'TokenLogin');
-        if (TRANSACTIONAL_AUTH) {
-            // Page shutdown may interrupt the IndexedDB read. Never use a stale
-            // cached bearer; server TTL is the fallback if this cannot finish.
-            void (async () => {
-                try {
-                    const session = await readSession(tokenLogin);
-                    const baseUrl = this.springConfigHeader.getAPIClientNoHeaders().defaults.baseURL ?? '';
-                    await fetch(`${baseUrl}${ENDPOINTS.ENROLLMENT}?generation=${encodeURIComponent(generation)}`, {
-                        method: 'DELETE', headers: {Authorization: `Bearer ${session.accessToken}`}, keepalive: true,
-                    });
-                } catch { /* best effort only */ }
-            })();
-            return;
-        }
-
         const accessToken = tokenLogin.getAccessTokenFromStorage();
         if (!accessToken) {
             return;
@@ -174,6 +156,7 @@ export class EnrollmentService {
         const baseUrl = this.springConfigHeader.getAPIClientNoHeaders().defaults.baseURL ?? '';
         fetch(`${baseUrl}${ENDPOINTS.ENROLLMENT}?generation=${encodeURIComponent(generation)}`, {
             method: 'DELETE',
+            credentials: 'include',
             headers: {Authorization: `Bearer ${accessToken}`},
             keepalive: true,
         }).catch(() => {

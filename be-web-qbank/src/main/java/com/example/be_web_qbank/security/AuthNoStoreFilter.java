@@ -17,7 +17,7 @@ import java.util.regex.Pattern;
 @Order(Ordered.HIGHEST_PRECEDENCE + 10)
 public final class AuthNoStoreFilter extends OncePerRequestFilter {
     private static final Pattern SENSITIVE_PATH = Pattern.compile(
-            ".*/(?:(?:web|mobile)/admin/auth(?:/.*)?|mobile/chat/ws-ticket)");
+            ".*/(?:(?:web|mobile)/admin/(?:auth|2fa)(?:/.*)?|mobile/chat(?:/.*)?)");
 
     @Override
     protected boolean shouldNotFilter(HttpServletRequest request) {

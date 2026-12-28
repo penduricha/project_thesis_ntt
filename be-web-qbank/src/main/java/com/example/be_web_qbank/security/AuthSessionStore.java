@@ -24,9 +24,9 @@ public class AuthSessionStore {
     /** Keep the server-side session reservation no longer than a refresh token (7 days). */
     static final int SESSION_TTL_SECONDS = 7 * 24 * 60 * 60;
     private static final String TTL = Integer.toString(SESSION_TTL_SECONDS);
-    // Operational rollout marker, not proof that a client is trustworthy. Changing
-    // this requires a coordinated rollout on every backend instance.
-    private static final String WEB_TRANSACTIONAL = "WEB:IDB1";
+    // Operational cookie-only rollout marker, not proof that a client is trustworthy.
+    // It forces stale WEB access tokens to reauthenticate after coordinated cutover.
+    private static final String WEB_COOKIE_ONLY = "WEB:COOKIE1";
     // All keys use the same Redis Cluster hash tag (the admin ID).
     private static final DefaultRedisScript<Long> OPEN = new DefaultRedisScript<>(
             // Rolling deployments may have left 30-day mobile reservations behind. On a
@@ -62,16 +62,16 @@ public class AuthSessionStore {
     private final StringRedisTemplate redis;
     private final AdminRepository admins;
     private final ObjectMapper json;
-    private final boolean transactionalWebRequired;
+    private final boolean cookieWebRequired;
 
     public AuthSessionStore(StringRedisTemplate redis, AdminRepository admins, ObjectMapper json,
-                            @Value("${app.auth.transactional-web-required:false}") boolean transactionalWebRequired) {
+                            @Value("${app.auth.cookie-web-required:false}") boolean cookieWebRequired) {
         this.redis = redis; this.admins = admins; this.json = json;
-        this.transactionalWebRequired = transactionalWebRequired;
+        this.cookieWebRequired = cookieWebRequired;
     }
 
     private String sessionValue(Client client) {
-        return client == Client.WEB && transactionalWebRequired ? WEB_TRANSACTIONAL : client.name();
+        return client == Client.WEB && cookieWebRequired ? WEB_COOKIE_ONLY : client.name();
     }
 
     public Optional<Identity> open(Long adminId, Client client, String device, String platform, String ip) {

@@ -38,7 +38,20 @@ class NodePoolTest {
         assertThrows(IllegalArgumentException.class,
                 () -> pool.normalizeAndValidateUrl("https://127.0.0.1:11434"));
         assertThrows(IllegalArgumentException.class,
+                () -> pool.normalizeAndValidateUrl("https://trycloudflare.com"));
+        assertThrows(IllegalArgumentException.class,
                 () -> pool.normalizeAndValidateUrl("https://demo-node.trycloudflare.com:8443/extra"));
+    }
+
+    @Test
+    void allowedHostSuffixMatchingRequiresAHostnameBoundary() {
+        AiProperties props = new AiProperties();
+        props.getLlm().setAllowedHostSuffixes(java.util.List.of("trycloudflare.com"));
+        NodePool configured = new NodePool(props, state -> { });
+        assertEquals("https://demo-node.trycloudflare.com",
+                configured.normalizeAndValidateUrl("https://DEMO-NODE.trycloudflare.com"));
+        assertThrows(IllegalArgumentException.class,
+                () -> configured.normalizeAndValidateUrl("https://eviltrycloudflare.com"));
     }
 
     @Test

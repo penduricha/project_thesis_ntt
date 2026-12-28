@@ -4,6 +4,7 @@ import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.net.InetAddress;
+import java.net.ProxySelector;
 import java.net.URI;
 import java.net.UnknownHostException;
 import java.net.http.HttpClient;
@@ -15,7 +16,6 @@ import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.util.Collections;
 import java.util.LinkedHashMap;
-import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 
@@ -43,7 +43,7 @@ import com.fasterxml.jackson.databind.node.ObjectNode;
  *   <li>Không theo HTTP redirect ({@link HttpClient.Redirect#NEVER}).</li>
  *   <li>Giới hạn dung lượng thân phản hồi ({@code ai.llm.max-response-bytes}, mặc định 4 MiB) chống OOM.</li>
  *   <li>Giới hạn kích thước LRU {@code metaCache} ({@value #META_CACHE_MAX_ENTRIES} mục) khi URL tunnel đổi liên tục.</li>
- *   <li>Kiểm tra địa chỉ IP sau phân giải DNS để chặn private/loopback/link-local (giảm rủi ro DNS rebinding).</li>
+ *   <li>Resolve DNS một lần, fail closed nếu RRset có IP mà classifier xem là non-public (private, link-local, CGNAT, multicast, reserved/documentation ranges) hoặc có trên 16 câu trả lời; chỉ thử IP đã duyệt, còn TLS dùng hostname gốc để SNI/kiểm tra certificate.</li>
  * </ul>
  */
 @Component
@@ -64,9 +64,14 @@ public class OllamaClient {
     private record BoundedResponse(int statusCode, String body) {
     }
 
+    @FunctionalInterface
+    interface AddressResolver {
+        InetAddress[] resolveAll(String host) throws UnknownHostException;
+    }
+
     private final AiProperties props;
     private final ObjectMapper json;
-    private final HttpClient http;
+    private final AddressResolver addressResolver;
     private final Map<String, NodeMeta> metaCache = Collections.synchronizedMap(
             new LinkedHashMap<>(META_CACHE_MAX_ENTRIES, 0.75f, true) {
                 @Override
@@ -76,13 +81,13 @@ public class OllamaClient {
             });
 
     public OllamaClient(AiProperties props, ObjectMapper json) {
+        this(props, json, InetAddress::getAllByName);
+    }
+
+    OllamaClient(AiProperties props, ObjectMapper json, AddressResolver addressResolver) {
         this.props = props;
         this.json = json;
-        this.http = HttpClient.newBuilder()
-                .connectTimeout(props.getLlm().getConnectTimeout())
-                .version(HttpClient.Version.HTTP_1_1)
-                .followRedirects(HttpClient.Redirect.NEVER)
-                .build();
+        this.addressResolver = addressResolver;
     }
 
     public ChatResult chat(String baseUrl, String token, ChatSpec spec) {
@@ -322,9 +327,22 @@ public class OllamaClient {
     }
 
     private BoundedResponse send(HttpRequest req, int maxBytes) {
-        verifyResolvedAddressAllowed(req.uri());
-        try {
-            HttpResponse<InputStream> res = http.send(req, HttpResponse.BodyHandlers.ofInputStream());
+        URI target = req.uri();
+        InetAddress[] pinnedAddresses = resolvePinnedAddresses(target);
+        int targetPort = target.getPort() == -1 ? 443 : target.getPort();
+        AiProperties.Llm llm = props.getLlm();
+        try (PinnedHttpsProxy proxy = new PinnedHttpsProxy(
+                target.getHost(), targetPort, pinnedAddresses, llm.getConnectTimeout())) {
+            // The URI remains the hostname so JDK TLS sends SNI and verifies the
+            // certificate for that hostname. The relay tries only vetted addresses
+            // from this single DNS answer; it never resolves the hostname again.
+            HttpClient pinnedHttp = HttpClient.newBuilder()
+                    .connectTimeout(llm.getConnectTimeout())
+                    .version(HttpClient.Version.HTTP_1_1)
+                    .followRedirects(HttpClient.Redirect.NEVER)
+                    .proxy(ProxySelector.of(proxy.proxyAddress()))
+                    .build();
+            HttpResponse<InputStream> res = pinnedHttp.send(req, HttpResponse.BodyHandlers.ofInputStream());
             try (InputStream bodyStream = res.body()) {
                 String text = bodyStream == null ? "" : readBoundedUtf8(bodyStream, maxBytes);
                 return new BoundedResponse(res.statusCode(), text);
@@ -345,67 +363,85 @@ public class OllamaClient {
         }
     }
 
-    void verifyResolvedAddressAllowed(URI target) {
+    InetAddress[] resolvePinnedAddresses(URI target) {
+        if (!"https".equalsIgnoreCase(target.getScheme()) ||
+                (target.getPort() != -1 && target.getPort() != 443)) {
+            throw new LlmException(AiErrorCode.LLM_UNREACHABLE, "Node phải dùng HTTPS cổng 443.");
+        }
         String host = target.getHost();
         if (host == null || host.isBlank()) {
             throw new LlmException(AiErrorCode.LLM_UNREACHABLE, "URL node thiếu hostname.");
         }
-        String normalizedHost = host.toLowerCase(Locale.ROOT);
-        if (isExplicitlyAllowedHost(normalizedHost)) {
-            return;
+        if (!NodePool.hostMatchesAllowedSuffixes(host, props.getLlm().getAllowedHostSuffixes())) {
+            throw new LlmException(AiErrorCode.LLM_UNREACHABLE, "Hostname node không thuộc allowlist.");
         }
+        InetAddress[] resolvedAddresses;
         try {
-            InetAddress[] addresses = InetAddress.getAllByName(normalizedHost);
-            if (addresses.length == 0) {
-                throw new LlmException(AiErrorCode.LLM_UNREACHABLE, "Không phân giải được địa chỉ node.");
-            }
-            for (InetAddress addr : addresses) {
-                if (isDisallowedAddress(addr)) {
-                    throw new LlmException(AiErrorCode.LLM_UNREACHABLE,
-                            "Từ chối kết nối tới địa chỉ IP nội bộ/không công khai.");
-                }
-            }
+            resolvedAddresses = addressResolver.resolveAll(host.toLowerCase(Locale.ROOT));
         } catch (UnknownHostException e) {
             throw new LlmException(AiErrorCode.LLM_UNREACHABLE,
                     "Không kết nối được tới node (UnknownHostException).");
         }
+        if (resolvedAddresses == null || resolvedAddresses.length == 0) {
+            throw new LlmException(AiErrorCode.LLM_UNREACHABLE, "Không phân giải được địa chỉ node.");
+        }
+        if (resolvedAddresses.length > PinnedHttpsProxy.MAX_PINNED_ADDRESSES) {
+            throw new LlmException(AiErrorCode.LLM_UNREACHABLE, "DNS node trả về quá nhiều địa chỉ.");
+        }
+        InetAddress[] addresses = resolvedAddresses.clone();
+        for (InetAddress address : addresses) {
+            if (isDisallowedAddress(address)) {
+                throw new LlmException(AiErrorCode.LLM_UNREACHABLE,
+                        "Từ chối kết nối tới địa chỉ IP nội bộ/không công khai theo chính sách worker.");
+            }
+        }
+        // Keep only the vetted answer set. The relay may try these addresses, but
+        // never resolves the hostname again and rejects no address at connect time.
+        return addresses;
     }
 
-    private boolean isExplicitlyAllowedHost(String normalizedHost) {
-        List<String> allow = props.getLlm().getAllowedHostSuffixes();
-        if (allow == null) {
+    static boolean isDisallowedAddress(InetAddress address) {
+        if (address == null || address.isAnyLocalAddress() || address.isLoopbackAddress()
+                || address.isLinkLocalAddress() || address.isSiteLocalAddress() || address.isMulticastAddress()) {
+            return true;
+        }
+        byte[] raw = address.getAddress();
+        if (raw.length == 4) {
+            int a = raw[0] & 0xFF;
+            int b = raw[1] & 0xFF;
+            int c = raw[2] & 0xFF;
+            if (a == 0 || a == 10 || a == 127 || a >= 224 ||
+                    (a == 100 && (b & 0xC0) == 64) ||
+                    (a == 169 && b == 254) ||
+                    (a == 172 && b >= 16 && b <= 31) ||
+                    (a == 192 && b == 168) ||
+                    (a == 192 && b == 0 && (c == 0 || c == 2)) ||
+                    (a == 192 && b == 88 && c == 99) ||
+                    (a == 198 && (b == 18 || b == 19)) ||
+                    (a == 198 && b == 51 && c == 100) ||
+                    (a == 203 && b == 0 && c == 113)) {
+                return true;
+            }
             return false;
         }
-        for (String entry : allow) {
-            if (entry != null && normalizedHost.equals(entry.trim().toLowerCase(Locale.ROOT))) {
-                return true;
-            }
+        if (raw.length == 16) {
+            // Reject IPv4-mapped, ULA, non-global, IETF special-purpose,
+            // documentation and 6to4 IPv6 ranges. Only ordinary global-unicast
+            // 2000::/3 addresses remain eligible for the pinned socket.
+            boolean ipv4Mapped = true;
+            for (int i = 0; i < 10; i++) ipv4Mapped &= raw[i] == 0;
+            ipv4Mapped &= (raw[10] & 0xFF) == 0xFF && (raw[11] & 0xFF) == 0xFF;
+            boolean globalUnicast = (raw[0] & 0xE0) == 0x20;
+            boolean ietfSpecial = (raw[0] & 0xFF) == 0x20 && (raw[1] & 0xFF) == 0x01
+                    && (raw[2] & 0xFF) <= 0x01;
+            boolean documentation = (raw[0] & 0xFF) == 0x20 && (raw[1] & 0xFF) == 0x01
+                    && (raw[2] & 0xFF) == 0x0D && (raw[3] & 0xFF) == 0xB8;
+            boolean sixToFour = (raw[0] & 0xFF) == 0x20 && (raw[1] & 0xFF) == 0x02;
+            boolean documentationPrefix = (raw[0] & 0xFF) == 0x3F && (raw[1] & 0xFF) == 0xFF
+                    && (raw[2] & 0xF0) == 0x00;
+            return ipv4Mapped || !globalUnicast || ietfSpecial || documentation || sixToFour || documentationPrefix;
         }
-        return false;
-    }
-
-    static boolean isDisallowedAddress(InetAddress addr) {
-        if (addr.isAnyLocalAddress()
-                || addr.isLoopbackAddress()
-                || addr.isLinkLocalAddress()
-                || addr.isSiteLocalAddress()
-                || addr.isMulticastAddress()) {
-            return true;
-        }
-        byte[] raw = addr.getAddress();
-        // IPv4 CGNAT 100.64.0.0/10
-        if (raw.length == 4) {
-            int b0 = raw[0] & 0xFF;
-            int b1 = raw[1] & 0xFF;
-            if (b0 == 100 && (b1 & 0xC0) == 64) {
-                return true;
-            }
-        }
-        // IPv6 Unique Local fc00::/7
-        if (raw.length == 16 && (raw[0] & 0xFE) == 0xFC) {
-            return true;
-        }
-        return false;
+        return true;
     }
 
     static String readBoundedUtf8(InputStream in, int maxBytes) throws IOException {

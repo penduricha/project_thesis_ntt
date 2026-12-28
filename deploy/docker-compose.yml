@@ -73,6 +73,9 @@ services:
     image: ntt/nginx:latest
     container_name: ntt_nginx
     restart: unless-stopped
+    # Runtime cgroup ceiling: included in deploy/README.md's aggregate budget.
+    mem_limit: 256m
+    cpus: 0.5
     profiles: ["dev-http"]
     ports:
       # 3 cổng host, mỗi cổng ứng với một tên miền (server_name) của NGINX.
@@ -120,6 +123,8 @@ services:
     image: mariadb:11.4
     container_name: ntt_mariadb
     restart: unless-stopped
+    mem_limit: 4g
+    cpus: 2.0
     networks:
       - data
       - ai_data
@@ -155,10 +160,12 @@ services:
     image: redis:7-alpine
     container_name: ntt_redis
     restart: unless-stopped
+    mem_limit: 512m
+    cpus: 0.5
     networks:
       - data
     command: >
-      sh -c 'exec redis-server --appendonly yes --requirepass "$$REDIS_PASSWORD"'
+      sh -c 'exec redis-server --appendonly yes --maxmemory 384mb --maxmemory-policy noeviction --requirepass "$$REDIS_PASSWORD"'
     environment:
       REDIS_PASSWORD: ${REDIS_PASSWORD:?Cần mật khẩu Redis mạnh}
     volumes:
@@ -175,10 +182,12 @@ services:
     image: redis:7-alpine
     container_name: ntt_ai_redis
     restart: unless-stopped
+    mem_limit: 512m
+    cpus: 0.5
     networks:
       - ai_data
     command: >
-      sh -c 'exec redis-server --appendonly yes --requirepass "$$AI_REDIS_PASSWORD"'
+      sh -c 'exec redis-server --appendonly yes --maxmemory 384mb --maxmemory-policy noeviction --requirepass "$$AI_REDIS_PASSWORD"'
     environment:
       AI_REDIS_PASSWORD: ${AI_REDIS_PASSWORD:?Set a distinct AI Redis password}
     volumes:
@@ -200,6 +209,8 @@ services:
     image: ntt/be-web-admin:latest
     container_name: ntt_be_web_admin
     restart: unless-stopped
+    mem_limit: 2560m
+    cpus: 1.5
     # Khớp server.shutdown: graceful + spring.lifecycle.timeout-per-shutdown-phase: 30s.
     stop_grace_period: 40s
     security_opt:
@@ -235,6 +246,10 @@ services:
       APP_SEED_ENABLED: ${APP_SEED_ENABLED:-false}
       APP_SEED_DEFAULT_PASSWORD: ${APP_SEED_DEFAULT_PASSWORD:-}
       JPA_DDL_AUTO: ${JPA_DDL_AUTO:-validate}
+      # Opt-in only after all WEB clients/instances are coordinated; local default keeps the gate off.
+      # Public TLS deployment must also set APP_AUTH_WEB_REFRESH_COOKIE_SECURE=true.
+      APP_AUTH_COOKIE_WEB_REQUIRED: ${APP_AUTH_COOKIE_WEB_REQUIRED:-false}
+      APP_AUTH_WEB_REFRESH_COOKIE_SECURE: ${APP_AUTH_WEB_REFRESH_COOKIE_SECURE:-false}
       # --- CORS: giờ chỉ cần origin công khai của NGINX ---
       # Trước đây phải liệt kê 6 origin (5173/5174/5375 trên localhost và
       # 127.0.0.1). Nhờ NGINX gộp về một origin, danh sách rút còn một mục.
@@ -291,6 +306,8 @@ services:
     image: ntt/be-server-ai:latest
     container_name: ntt_ai_worker
     restart: unless-stopped
+    mem_limit: 3g
+    cpus: 2.0
     # Read timeout 120s + dispatcher shutdown/requeue; leave time for Spring shutdown.
     stop_grace_period: 160s
     security_opt:
@@ -362,6 +379,9 @@ services:
     image: ntt/moodle:latest
     container_name: ntt_moodle_php
     restart: unless-stopped
+    # Compose runtime ceiling only; no Moodle PHP source/config is modified here.
+    mem_limit: 2g
+    cpus: 1.5
     networks:
       - edge            # NGINX calls PHP-FPM
       - moodle_data     # Moodle DB only
@@ -405,6 +425,9 @@ services:
     image: ntt/moodle:latest
     container_name: ntt_moodle_cron
     restart: unless-stopped
+    # Compose runtime ceiling only; no Moodle PHP source/config is modified here.
+    mem_limit: 768m
+    cpus: 0.5
     networks:
       - moodle_data
     # user: www-data — BẮT BUỘC, không phải tuỳ chọn.

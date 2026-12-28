@@ -1,5 +1,4 @@
-// Store xác thực dùng chung cho QBank Console (ghép từ fe_web_admin main.js + AdminRepository).
-// Dùng reactive() giống store.js của qbank (không thêm Pinia để giữ nguyên kiến trúc).
+// Cookie-based WEB auth store: access JWT stays in tab memory; refresh JWT is HttpOnly on the server cookie.
 import { reactive } from 'vue'
 import { DEMO_MODE } from '../config.js'
 import { TokenLogin } from './TokenLogin.js'
@@ -7,11 +6,12 @@ import AdminStorage from './AdminStorage.js'
 import AdminRepository, { REQUEST_STATUS } from './AdminRepository.js'
 import { LoginResult } from './LoginResult.js'
 import { silentRefresher } from './SilentTokenRefresher.js'
-import { broadcastLogout, onRemoteLogout } from './auth-sync.js'
+import { broadcastLogout, onRemoteLogout, onRemoteSessionChanged } from './auth-sync.js'
 import { ME } from '../data/account.js'
 import { sessionIdentity } from './sessionIdentity.js'
 
 const DEMO_KEY = 'qbank.demoSession'
+const COOKIE_AUTH_LOCK = 'qbank-web-cookie-auth-mutation'
 
 export const auth = reactive({
   isAuthenticated: false,
@@ -31,7 +31,7 @@ const adminStorage = new AdminStorage()
 const adminRepository = new AdminRepository()
 let boundSession = null
 let syncInstalled = false
-const storedIdentity = () => sessionIdentity(localStorage.getItem('accessToken') || localStorage.getItem('refreshToken'))
+const storedIdentity = () => sessionIdentity(tokenLogin.getAccessTokenFromStorage())
 
 // Detach this tab without touching credentials that another tab might have replaced.
 function detachSession() {
@@ -54,15 +54,17 @@ function detachAndNavigate() {
 function installSessionSync() {
   if (syncInstalled) return
   syncInstalled = true
-  window.addEventListener('storage', event => {
-    if (event.key !== 'accessToken' || !boundSession || auth.isDemo) return
-    // Storage events can be delayed or delivered after another login. Compare
-    // the current value, not the stale event payload.
-    if (sessionIdentity(localStorage.getItem('accessToken')) !== boundSession) detachAndNavigate()
-  })
   onRemoteLogout(session => {
-    // A late logout message for session A must never clear a newly logged-in B.
-    if (boundSession && session === boundSession) detachAndNavigate()
+    // Broadcasts contain only a session correlation marker, never a JWT.
+    if (!boundSession || !session || session === boundSession) {
+      clearLocalSession()
+      detachAndNavigate()
+    }
+  })
+  onRemoteSessionChanged(session => {
+    // Cookie state is shared across tabs. Reload rather than allowing an old
+    // tab-local access token to keep rendering another account's UI.
+    if (!boundSession || !session || session !== boundSession) window.location.reload()
   })
 }
 
@@ -143,24 +145,33 @@ export async function login(adminId, password, totpCode = null, { signal } = {})
 
 /** Đăng xuất thật: gọi server hủy token, dừng làm mới ngầm, báo các tab khác. */
 export async function logout() {
-  if (auth.isDemo) {
-    clearLocalSession()
-    return REQUEST_STATUS.OK
+  const runLogout = async () => {
+    if (auth.isDemo) {
+      clearLocalSession()
+      return REQUEST_STATUS.OK
+    }
+    const expected = boundSession || storedIdentity()
+    // A storage event may not have reached this tab yet: never send B's tokens
+    // while the UI still represents session A.
+    if (!expected || storedIdentity() !== expected) return REQUEST_STATUS.EXCEPTION
+    const status = await adminRepository.getResponseFromLogoutRequest()
+    if (!expected || storedIdentity() !== expected || (boundSession && boundSession !== expected)) {
+      return REQUEST_STATUS.EXCEPTION
+    }
+    if (status === REQUEST_STATUS.OK) {
+      // Opaque legacy tokens are never sent across BroadcastChannel.
+      if (!expected.startsWith('token:')) broadcastLogout(expected)
+      clearLocalSession()
+    }
+    return status
   }
-  const expected = boundSession || storedIdentity()
-  // A storage event may not have reached this tab yet: never send B's tokens
-  // while the UI still represents session A.
-  if (!expected || storedIdentity() !== expected) return REQUEST_STATUS.EXCEPTION
-  const status = await adminRepository.getResponseFromLogoutRequest()
-  if (!expected || storedIdentity() !== expected || (boundSession && boundSession !== expected)) {
+  const locks = globalThis.navigator?.locks
+  if (typeof locks?.request !== 'function') {
+    // Logout changes the browser-wide cookie. Do not race a refresh/login when
+    // this browser cannot provide a cross-tab mutex.
     return REQUEST_STATUS.EXCEPTION
   }
-  if (status === REQUEST_STATUS.OK) {
-    // Opaque legacy tokens are never sent across BroadcastChannel.
-    if (!expected.startsWith('token:')) broadcastLogout(expected)
-    clearLocalSession()
-  }
-  return status
+  return locks.request(COOKIE_AUTH_LOCK, runLogout)
 }
 
 /** Tải thông tin cơ bản + chi tiết của admin đang đăng nhập. Lỗi mạng -> giữ null, không đăng xuất. */
@@ -193,10 +204,7 @@ export async function loadMe() {
   }
 }
 
-/**
- * Auto-login lúc khởi động (giống fe_web_admin main.js bootstrap):
- * có refresh token thì thử đổi access token mới. Không bao giờ throw.
- */
+/** Bootstrap by asking the server to rotate/validate its unreadable refresh cookie. */
 export async function bootstrapAuth() {
   if (DEMO_MODE && localStorage.getItem(DEMO_KEY)) {
     applyDemoSession()
@@ -204,7 +212,6 @@ export async function bootstrapAuth() {
     return true
   }
   installSessionSync()
-  // Cấu hình bộ làm mới ngầm (chỉ init 1 lần; start() khi đã đăng nhập)
   silentRefresher.init({
     tokenLogin,
     adminService: adminRepository.adminService,
@@ -214,31 +221,23 @@ export async function bootstrapAuth() {
       detachAndNavigate()
     },
     onSessionExpired: () => {
-      const current = storedIdentity()
-      if (current && current !== boundSession) { detachAndNavigate(); return }
       clearLocalSession()
       if (location.hash !== '#/login') location.hash = '#/login'
     },
   })
 
-
-  const accessToken = tokenLogin.getAccessTokenFromStorage()
-  const refreshToken = tokenLogin.getRefreshTokenFromStorage()
-  tokenLogin.setAccessToken(accessToken)
-  tokenLogin.setRefreshToken(refreshToken)
-
-  const initialIdentity = sessionIdentity(accessToken || refreshToken)
   let isLoggedIn = false
-  if (refreshToken) {
-    try {
-      isLoggedIn = Boolean(await adminRepository.loginService.getStatusAutoLogin())
-    } catch (e) {
-      console.warn('[auth] Auto login failed.')
-    }
+  try {
+    // HttpOnly cookies cannot be detected client-side. A 401 means no session;
+    // network errors simply leave the app at login without importing old tokens.
+    isLoggedIn = Boolean(await adminRepository.loginService.getStatusAutoLogin())
+  } catch {
+    console.warn('[auth] Auto login request failed.')
   }
-  isLoggedIn = Boolean(isLoggedIn && initialIdentity && storedIdentity() === initialIdentity)
+  const identity = storedIdentity()
+  isLoggedIn = Boolean(isLoggedIn && identity)
   if (isLoggedIn) {
-    boundSession = initialIdentity
+    boundSession = identity
     auth.reauthRequired = false
     auth.isAuthenticated = true
     auth.isDemo = false

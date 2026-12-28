@@ -1,122 +1,83 @@
 /**
- * Class quản lý thông tin Login Token.
+ * Web auth state is tab-memory only. The server owns the long-lived refresh
+ * credential in an HttpOnly, Secure, SameSite cookie; JavaScript never reads it.
+ * Legacy JWT storage keys are deleted on startup and are never imported.
  */
+const LEGACY_ACCESS_KEY = 'accessToken'
+const LEGACY_REFRESH_KEY = 'refreshToken'
+const COOKIE_SESSION_MARKER = 'cookie-v1'
+
+let sharedAccessToken = ''
+let hasCookieSession = false
+
+function removeLegacyCredentials() {
+    try {
+        globalThis.localStorage?.removeItem(LEGACY_ACCESS_KEY)
+        globalThis.localStorage?.removeItem(LEGACY_REFRESH_KEY)
+    } catch {
+        // Storage may be disabled. The current implementation still never reads or writes it.
+    }
+}
+
+removeLegacyCredentials()
+
 export class TokenLogin {
-    /** @type {string} */
-    #accessToken;
-
-    /** @type {string} */
-    #refreshToken;
+    static COOKIE_SESSION = COOKIE_SESSION_MARKER
 
     /**
-     * Khởi tạo đối tượng TokenLogin.
-     * @param {string} [accessToken] - Mã access token.
-     * @param {string} [refreshToken] - Mã refresh token.
+     * Empty instances are views over page-wide in-memory auth state. The second
+     * argument is a legacy-compatible session marker only; it is never retained
+     * as a token and is never written to browser storage.
      */
-    constructor(accessToken = "", refreshToken = "") {
-        this.#accessToken = TokenLogin.#normalize(accessToken);
-        this.#refreshToken = TokenLogin.#normalize(refreshToken);
+    constructor(accessToken = undefined, refreshToken = undefined) {
+        if (accessToken !== undefined) this.setAccessToken(accessToken)
+        if (refreshToken !== undefined) this.setRefreshToken(refreshToken)
+        removeLegacyCredentials()
     }
 
-    static #normalize(value) {
-        if (value === null || value === undefined) {
-            return "";
-        }
-        return String(value).trim();
-    }
-
-    // ================= GETTER & SETTER =================
-
-    /**
-     * @returns {string} Access Token.
-     */
     getAccessToken() {
-        return this.#accessToken;
+        return sharedAccessToken
     }
 
-    /**
-     * @returns {void}
-     */
     setAccessToken(value) {
-        this.#accessToken = TokenLogin.#normalize(value);
+        sharedAccessToken = value == null ? '' : String(value).trim()
     }
 
-    /**
-     * @returns {string} Refresh Token.
-     */
     getRefreshToken() {
-        return this.#refreshToken;
+        return hasCookieSession ? COOKIE_SESSION_MARKER : ''
     }
 
-    /**
-     * @returns {void}
-     */
     setRefreshToken(value) {
-        this.#refreshToken = TokenLogin.#normalize(value);
+        // Do not retain a refresh JWT even in a JS object. This is only a hint
+        // that this tab completed cookie auth; the cookie itself stays HttpOnly.
+        hasCookieSession = value != null && String(value).trim() !== ''
     }
 
-    // ================= LOCALSTORAGE METHODS =================
-
-    /**
-     * @returns {void}
-     */
     setAccessTokenToStorage() {
-        if (this.#accessToken) {
-            localStorage.setItem("accessToken", this.#accessToken);
-        } else {
-            localStorage.removeItem("accessToken");
-        }
+        removeLegacyCredentials()
     }
 
-    /**
-     * Lấy accessToken từ localStorage và cập nhật vào thuộc tính instance.
-     * @returns {string|null} Access token từ localStorage.
-     */
     getAccessTokenFromStorage() {
-        const token = localStorage.getItem("accessToken");
-        if (token !== null) {
-            this.#accessToken = token;
-        }
-        return token;
+        removeLegacyCredentials()
+        return sharedAccessToken || null
     }
 
-    /**
-     * @returns {void}
-     */
     setRefreshTokenToStorage() {
-        if (this.#refreshToken) {
-            localStorage.setItem("refreshToken", this.#refreshToken);
-        } else {
-            localStorage.removeItem("refreshToken");
-        }
+        removeLegacyCredentials()
     }
 
-    /**
-     * Lấy refreshToken từ localStorage và cập nhật vào thuộc tính instance.
-     * @returns {string|null} Refresh token từ localStorage.
-     */
     getRefreshTokenFromStorage() {
-        const token = localStorage.getItem("refreshToken");
-        if (token !== null) {
-            this.#refreshToken = token;
-        }
-        return token;
+        removeLegacyCredentials()
+        return hasCookieSession ? COOKIE_SESSION_MARKER : null
     }
 
-    /**
-     * @returns {void}
-     */
     removeAccessTokenAndRefreshTokenFromStorage() {
-        localStorage.removeItem("accessToken");
-        localStorage.removeItem("refreshToken");
+        sharedAccessToken = ''
+        hasCookieSession = false
+        removeLegacyCredentials()
     }
 
-    // ================= TO STRING =================
-
-    /**
-     * @returns {string}
-     */
     toString() {
-        return "TokenLogin [configured=" + Boolean(this.#accessToken || this.#refreshToken) + "]";
+        return `TokenLogin [configured=${Boolean(sharedAccessToken || hasCookieSession)}]`
     }
 }

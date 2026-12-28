@@ -5,6 +5,7 @@ import {TokenLogin} from "@/model/TokenLogin.js";
 import {AdminService} from "@/services/spring/AdminService.js";
 import {LoginService} from "@/services/spring/LoginService.js";
 import {LoginResult} from "@/model/LoginResult.js";
+import {broadcastLogout, broadcastSessionChanged} from "@/assets/auth-sync.js";
 
 // Giữ nguyên giá trị chuỗi cũ vì nơi gọi có thể đang so sánh với chúng
 export const REQUEST_STATUS = Object.freeze({
@@ -25,6 +26,7 @@ const LOGIN_CODE = Object.freeze({
 });
 
 const HTTP_OK = 200;
+const COOKIE_AUTH_LOCK = 'qbank-web-cookie-auth-mutation';
 
 export default class AdminRepository {
     constructor(
@@ -54,6 +56,17 @@ export default class AdminRepository {
      * @returns {Promise<LoginResult>}
      */
     async getLoginResult(adminId, password, totpCode = null) {
+        const login = () => this.#getLoginResultUnlocked(adminId, password, totpCode);
+        const locks = globalThis.navigator?.locks;
+        if (typeof locks?.request !== 'function') {
+            // Login replaces a browser-wide HttpOnly cookie. Without a cross-tab
+            // mutex it can race refresh/logout and install an unusable session.
+            return new LoginResult(REQUEST_STATUS.EXCEPTION);
+        }
+        return locks.request(COOKIE_AUTH_LOCK, login);
+    }
+
+    async #getLoginResultUnlocked(adminId, password, totpCode = null) {
         const adminAccount = new AdminAccount(adminId, password);
 
         try {
@@ -74,20 +87,30 @@ export default class AdminRepository {
     }
 
     async getResponseFromLogoutRequest() {
-        try {
-            const tokenLogin = new TokenLogin();
-            const response = await this.adminService.postDataToLogoutRequest(tokenLogin);
+        const logout = async () => {
+            try {
+                const tokenLogin = new TokenLogin();
+                const response = await this.adminService.postDataToLogoutRequest(tokenLogin);
 
-            if (response.data.status !== HTTP_OK) {
-                return REQUEST_STATUS.FAILED;
+                if (response.data.status !== HTTP_OK) {
+                    return REQUEST_STATUS.FAILED;
+                }
+
+                this.#clearLoginSession(tokenLogin);
+                broadcastLogout(); // notify peers while the cookie-mutation lock is still held
+                return REQUEST_STATUS.OK;
+            } catch (error) {
+                console.error(REQUEST_STATUS.EXCEPTION);
+                return REQUEST_STATUS.EXCEPTION;
             }
-
-            this.#clearLoginSession(tokenLogin);
-            return REQUEST_STATUS.OK;
-        } catch (error) {
-            console.error(REQUEST_STATUS.EXCEPTION);
+        };
+        const locks = globalThis.navigator?.locks;
+        if (typeof locks?.request !== 'function') {
+            // Logout also mutates the shared cookie; fail closed rather than
+            // racing a refresh or a sign-in in another tab.
             return REQUEST_STATUS.EXCEPTION;
         }
+        return locks.request(COOKIE_AUTH_LOCK, logout);
     }
 
     /**
@@ -129,6 +152,10 @@ export default class AdminRepository {
         const {success, data} = body;
 
         if (success) {
+            if (typeof data?.accessToken !== "string" || !data.accessToken || data.cookieSession !== true ||
+                Object.hasOwn(data, 'refreshToken')) {
+                return new LoginResult(REQUEST_STATUS.EXCEPTION);
+            }
             this.#saveLoginSession(adminAccount, data);
             return new LoginResult(REQUEST_STATUS.OK);
         }
@@ -145,21 +172,23 @@ export default class AdminRepository {
         }
     }
 
-    #saveLoginSession(adminAccount, {accessToken, refreshToken}) {
-        const tokenLogin = new TokenLogin(String(accessToken), String(refreshToken));
-        tokenLogin.setAccessTokenToStorage();
-        tokenLogin.setRefreshTokenToStorage();
-
+    #saveLoginSession(adminAccount, {accessToken}) {
+        const tokenLogin = new TokenLogin(String(accessToken), TokenLogin.COOKIE_SESSION);
+        tokenLogin.setAccessTokenToStorage(); // memory only; never writes a JWT to localStorage
+        tokenLogin.setRefreshTokenToStorage(); // marks the HttpOnly refresh-cookie session in this tab
         this.adminLocalStorage.setAdminIdToLocalStorage(adminAccount.getAdminId());
+        broadcastSessionChanged(); // opaque signal only; no token or cookie data crosses tabs
     }
 
     #clearLoginSession(tokenLogin) {
-        this.adminLocalStorage.removeAdminIdFromLocalStorage();
+        // Clear memory first: storage denial must not retain a usable access JWT after server logout.
         tokenLogin.removeAccessTokenAndRefreshTokenFromStorage();
-
-        // Tạo lazy như bản cũ, vì constructor của RouterMgmt có thể phụ thuộc trạng thái router
-        const routerManagement = new RouterMgmt();
-        routerManagement.removePathFromLocalStorage();
-        routerManagement.removePathFromSessionStorage();
+        try { this.adminLocalStorage.removeAdminIdFromLocalStorage(); } catch { /* best-effort UI metadata cleanup */ }
+        try {
+            // Tạo lazy như bản cũ, vì constructor của RouterMgmt có thể phụ thuộc trạng thái router
+            const routerManagement = new RouterMgmt();
+            routerManagement.removePathFromLocalStorage();
+            routerManagement.removePathFromSessionStorage();
+        } catch { /* best-effort route cleanup */ }
     }
 }

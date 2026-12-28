@@ -12,25 +12,7 @@ const REFRESH_BEFORE_MS = 60_000            // access token sống 5 phút -> l�
 const MIN_DELAY_MS = 5_000                  // chặn vòng lặp dày nếu server trả token có exp không đổi
 const FALLBACK_INTERVAL_MS = 4 * 60_000     // token không phải JWT (không đọc được exp) -> làm mới định kỳ
 const MAX_TIMEOUT_MS = 2 ** 31 - 1          // giới hạn của setTimeout
-const LOCK_NAME = 'auth-token-refresh'
-// With no Web Locks, a 401 may arrive before another tab's successful rotation.
-// Wait briefly for its completed token pair, but never infer logout from timeout.
-const PEER_REFRESH_WAIT_MS = 2_000
-const PEER_REFRESH_POLL_MS = 50
-
-async function waitForPeerRefresh(tokenLogin, expected, oldAccess, oldRefresh) {
-  const deadline = Date.now() + PEER_REFRESH_WAIT_MS
-  for (;;) {
-    const access = tokenLogin.getAccessTokenFromStorage()
-    const refresh = tokenLogin.getRefreshTokenFromStorage()
-    assertSession(expected, access || refresh)
-    if (access && refresh && access !== oldAccess && refresh !== oldRefresh) return true
-    const remaining = deadline - Date.now()
-    if (remaining <= 0) return false
-    await new Promise(resolve => setTimeout(resolve, Math.min(PEER_REFRESH_POLL_MS, remaining)))
-  }
-}
-
+const LOCK_NAME = 'qbank-web-cookie-auth-mutation'
 /** Đọc `exp` (ms) từ JWT. Trả null nếu không phải JWT. */
 function decodeExpMs(token) {
   try {
@@ -173,9 +155,14 @@ class SilentTokenRefresher {
     return this.refreshNow(null, { throwOnUnavailable: true, expectedSession })
   }
 
-  /** Web Locks: chỉ 1 tab được gọi refresh tại một thời điểm (refresh token có thể bị xoay vòng). */
+  /**
+   * Web Locks serialize cookie mutations when available. Without them, refresh
+   * may proceed only through AdminService's shared 256-bit idempotency key and
+   * server replay; login/logout fail closed because they are not replay-safe.
+   */
   runExclusive(fn) {
-    return navigator.locks ? navigator.locks.request(LOCK_NAME, fn) : fn()
+    const locks = globalThis.navigator?.locks
+    return typeof locks?.request === 'function' ? locks.request(LOCK_NAME, fn) : fn()
   }
 
   async doRefresh(staleToken, notifyExpired = true) {
@@ -183,7 +170,7 @@ class SilentTokenRefresher {
     const storedRefresh = this.tokenLogin.getRefreshTokenFromStorage()
     const expected = sessionIdentity(storedAccess || storedRefresh)
 
-    // Đồng bộ token trong bộ nhớ của tab này với storage (tab khác có thể đã đổi)
+    // Normalize the tab-local access token and the non-secret cookie-session marker.
     this.tokenLogin.setAccessToken(storedAccess)
     this.tokenLogin.setRefreshToken(storedRefresh)
 
@@ -200,17 +187,9 @@ class SilentTokenRefresher {
     }
 
     try {
-      // Gọi THẲNG endpoint refresh-token và lưu cặp token mới (xoay vòng).
-      // Bản cũ gọi hàm auto login bằng access token: khi access token còn hạn server trả 200 mà KHÔNG cấp
-      // token mới, nên "làm mới chủ động" thực ra không làm mới gì, chỉ đến khi token hết hạn mới đổi được.
-      let ok
-      try {
-        ok = Boolean(await this.adminService.getDataToRenewTokens(this.tokenLogin))
-      } catch (error) {
-        if (error?.code !== 'AUTH_REFRESH_UNCERTAIN') throw error
-        if (!await waitForPeerRefresh(this.tokenLogin, expected, storedAccess, storedRefresh)) throw error
-        ok = true
-      }
+      // The backend's Idempotency-Key replay protects concurrent tabs even
+      // when Web Locks are unavailable; the refresh JWT itself is never read.
+      const ok = Boolean(await this.adminService.getDataToRenewTokens(this.tokenLogin))
       if (!ok) {
         const current = sessionIdentity(this.tokenLogin.getAccessTokenFromStorage() || this.tokenLogin.getRefreshTokenFromStorage())
         if (current && current !== expected) assertSession(expected, this.tokenLogin.getAccessTokenFromStorage() || this.tokenLogin.getRefreshTokenFromStorage())

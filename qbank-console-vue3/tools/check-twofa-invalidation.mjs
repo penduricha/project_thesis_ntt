@@ -18,7 +18,8 @@ const payload = Buffer.from(JSON.stringify({
   sub: '7', client: 'WEB', session_id: '9f573a81-7cb3-42ee-bab5-e69f2c90e017',
   token_type: 'ACCESS', exp: Math.floor(Date.now() / 1000) + 3600,
 })).toString('base64url')
-storage.set('accessToken', `x.${payload}.signature`)
+const accessToken = `x.${payload}.signature`
+storage.set('accessToken', accessToken) // legacy key must be purged; active auth is installed below in memory.
 globalThis.localStorage = localStorage
 globalThis.location = { href: 'https://qbank.test/settings' }
 const sockets = []
@@ -59,6 +60,8 @@ globalThis.WebSocket = FakeWebSocket
 const server = await createServer({ server: { middlewareMode: true }, appType: 'custom', logLevel: 'error' })
 try {
   const { EnrollmentRepository } = await server.ssrLoadModule('/src/auth/EnrollmentRepository.js')
+  const { TokenLogin } = await server.ssrLoadModule('/src/auth/TokenLogin.js')
+  new TokenLogin(accessToken, TokenLogin.COOKIE_SESSION)
 
   // The status watcher must request a short-lived ticket, use WebSocket (not
   // SSE), and treat event data as an invalidation rather than authoritative state.

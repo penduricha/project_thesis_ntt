@@ -7,6 +7,10 @@ for (const key of ['window', 'document', 'navigator', 'Element', 'HTMLElement', 
   Object.defineProperty(globalThis, key, { configurable: true, value: dom.window[key] })
 }
 globalThis.BroadcastChannel = undefined
+Object.defineProperty(dom.window.navigator, 'locks', {
+  configurable: true,
+  value: { request: async (_name, callback) => callback() },
+})
 globalThis.requestAnimationFrame = callback => setTimeout(callback, 0)
 
 const { createServer } = await import('vite')
@@ -102,7 +106,7 @@ try {
   assert.equal(calls.length, 4)
   fireLoginTimeout()
   await new Promise(resolve => setTimeout(resolve, 0))
-  resolveRequest({ success: true, data: { accessToken: 'late-access', refreshToken: 'late-refresh' } })
+  resolveRequest({ success: true, data: { accessToken: 'late-access', cookieSession: true } })
   await new Promise(resolve => setTimeout(resolve, 0))
   assert.equal(localStorage.getItem('accessToken'), null, 'timed-out request cannot install a late session')
   assert.equal(localStorage.getItem('refreshToken'), null)
@@ -112,7 +116,7 @@ try {
   await new Promise(resolve => setTimeout(resolve, 0))
   assert.equal(calls.length, 5)
   app.unmount(); app = null
-  resolveRequest({ success: true, data: { accessToken: 'late-access', refreshToken: 'late-refresh' } })
+  resolveRequest({ success: true, data: { accessToken: 'late-access', cookieSession: true } })
   await new Promise(resolve => setTimeout(resolve, 0))
   assert.equal(localStorage.getItem('accessToken'), null, 'unmounted screen cannot install a late session')
   assert.equal(localStorage.getItem('refreshToken'), null)

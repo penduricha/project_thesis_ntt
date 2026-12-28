@@ -359,11 +359,30 @@ public class NodePool {
         }
         String h = host.toLowerCase(Locale.ROOT);
         List<String> suffixes = props.getLlm().getAllowedHostSuffixes();
-        boolean allowed = suffixes.stream().anyMatch(s -> h.endsWith(s.toLowerCase(Locale.ROOT)));
-        if (!allowed) {
-            throw new IllegalArgumentException("Chỉ chấp nhận địa chỉ có đuôi: " + String.join(", ", suffixes));
+        if (!hostMatchesAllowedSuffixes(h, suffixes)) {
+            String configured = suffixes == null ? "" : suffixes.stream()
+                    .filter(java.util.Objects::nonNull).collect(java.util.stream.Collectors.joining(", "));
+            throw new IllegalArgumentException("Chỉ chấp nhận địa chỉ có đuôi: " + configured);
         }
         return "https://" + h;
+    }
+
+    static boolean hostMatchesAllowedSuffixes(String rawHost, List<String> suffixes) {
+        if (rawHost == null || rawHost.isBlank() || rawHost.endsWith(".") || suffixes == null) {
+            return false;
+        }
+        String host = rawHost.toLowerCase(Locale.ROOT);
+        for (String configured : suffixes) {
+            if (configured == null || configured.isBlank()) continue;
+            String suffix = configured.trim().toLowerCase(Locale.ROOT);
+            boolean subdomainOnly = suffix.startsWith(".");
+            if (subdomainOnly) suffix = suffix.substring(1);
+            if (suffix.isBlank() || suffix.startsWith(".") || suffix.endsWith(".")) continue;
+            if ((!subdomainOnly && host.equals(suffix)) || host.endsWith("." + suffix)) {
+                return true;
+            }
+        }
+        return false;
     }
 
     public String validateToken(String raw) {

@@ -24,6 +24,7 @@ import org.springframework.web.cors.UrlBasedCorsConfigurationSource;
 import java.nio.charset.StandardCharsets;
 import java.util.Arrays;
 import java.util.List;
+import java.util.Set;
 
 @Configuration
 @EnableWebSecurity
@@ -41,12 +42,13 @@ public class SecurityConfig {
     public SecurityFilterChain filterChain(
             HttpSecurity http,
             AdminTokenService adminTokenService,
-            AuthenticationRateLimiter authenticationRateLimiter) throws Exception {
+            AuthenticationRateLimiter authenticationRateLimiter,
+            WebRefreshCookie webRefreshCookie) throws Exception {
         http
                 .cors(Customizer.withDefaults())
-                // CSRF TẮT vì API dùng xác thực stateless Bearer JWT (không có session cookie).
-                // Mọi endpoint nhạy cảm đều yêu cầu access token hợp lệ qua JwtAuthenticationFilter.
-                // Nếu sau này thêm xác thực dựa trên cookie, phải bật lại CSRF.
+                // Protected business APIs use explicit Bearer access tokens. The WEB refresh cookie is
+                // confined to auth routes, SameSite=Strict, and guarded by WebCookieCsrfFilter's exact Origin check.
+                // MOBILE remains Bearer-only and never reads the WEB cookie.
                 .csrf(AbstractHttpConfigurer::disable)
                 .httpBasic(AbstractHttpConfigurer::disable)
                 .formLogin(AbstractHttpConfigurer::disable)
@@ -109,6 +111,7 @@ public class SecurityConfig {
                 .addFilterBefore(new JwtAuthenticationFilter(adminTokenService),
                         UsernamePasswordAuthenticationFilter.class)
                 .addFilterBefore(new AuthRequestBodyLimitFilter(), JwtAuthenticationFilter.class)
+                .addFilterAfter(new WebCookieCsrfFilter(webRefreshCookie, Set.copyOf(configuredOrigins())), AuthRequestBodyLimitFilter.class)
                 .addFilterAfter(new QbankRequestLimitFilter(authenticationRateLimiter), JwtAuthenticationFilter.class);
 
         return http.build();
@@ -117,10 +120,7 @@ public class SecurityConfig {
     @Bean
     public CorsConfigurationSource corsConfigurationSource() {
         CorsConfiguration config = new CorsConfiguration();
-        List<String> origins = Arrays.stream(allowedOriginsRaw.split(","))
-                .map(String::trim)
-                .filter(s -> !s.isEmpty() && !s.contains("*"))
-                .toList();
+        List<String> origins = configuredOrigins();
         if (origins.isEmpty()) {
             throw new IllegalStateException(
                     "app.cors.allowed-origins phải được cấu hình rõ ràng (ít nhất một origin). " +
@@ -136,5 +136,12 @@ public class SecurityConfig {
         UrlBasedCorsConfigurationSource source = new UrlBasedCorsConfigurationSource();
         source.registerCorsConfiguration("/**", config);
         return source;
+    }
+
+    private List<String> configuredOrigins() {
+        return Arrays.stream(allowedOriginsRaw.split(","))
+                .map(String::trim)
+                .filter(origin -> !origin.isEmpty() && !origin.contains("*"))
+                .toList();
     }
 }

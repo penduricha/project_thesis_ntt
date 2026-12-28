@@ -12,7 +12,7 @@ const MIN_DELAY_MS = 5_000                  // chặn vòng lặp dày nếu ser
 const FALLBACK_INTERVAL_MS = 4 * 60_000     // token không phải JWT (không đọc được exp) -> làm mới định kỳ
 const MAX_TIMEOUT_MS = 2 ** 31 - 1          // giới hạn của setTimeout
 const RETRY_DELAYS_MS = [5_000, 15_000, 30_000] // lỗi mạng: thử lại, KHÔNG đăng xuất
-const LOCK_NAME = 'auth-token-refresh'
+const LOCK_NAME = 'qbank-web-cookie-auth-mutation'
 
 /** Đọc `exp` (ms) từ JWT. Trả null nếu không phải JWT. */
 function decodeExpMs(token) {
@@ -135,9 +135,14 @@ class SilentTokenRefresher {
     return this.refreshNow()
   }
 
-  /** Web Locks: chỉ 1 tab được gọi refresh tại một thời điểm (refresh token có thể bị xoay vòng). */
+  /**
+   * Web Locks serialize cookie mutations when available. Without them, refresh
+   * may proceed only through AdminService's shared 256-bit idempotency key and
+   * server replay; login/logout fail closed because they are not replay-safe.
+   */
   runExclusive(fn) {
-    return navigator.locks ? navigator.locks.request(LOCK_NAME, fn) : fn()
+    const locks = globalThis.navigator?.locks
+    return typeof locks?.request === 'function' ? locks.request(LOCK_NAME, fn) : fn()
   }
 
   async doRefresh(staleToken, notifyExpired = true) {

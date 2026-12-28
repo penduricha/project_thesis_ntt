@@ -1,10 +1,12 @@
 # Xử lý P0/P1/P2 ngoài PHP — WIP, chưa sẵn sàng production
 
-## Cập nhật mới nhất: token và AI fencing (chưa rollout)
+## Cập nhật 2026-12-10: WEB auth source migration / AI fencing (chưa rollout)
 
-QBank Vue trong source hiện mặc định dùng transaction IndexedDB, không nhập phiên localStorage cũ và không cho chọn legacy ở production; client/tab cũ vẫn cần cutover server và token IDB vẫn JS-readable. Worker `server-ai-worker` đã có claim-token fencing, UPDATE sweeper kiểm lại tuổi và transaction ghi kết quả/suggestions; migration/grant và rollout chưa chạy. Chi tiết, bằng chứng và giới hạn: `transactional-web-session-wip.md` và `ai-fencing-rollout-wip.md`. **Chưa test Spring/Redis/MariaDB thật; cả hai chưa sẵn sàng production.**
+`fe_web_admin` và QBank Vue có source path access-memory + refresh HttpOnly cookie; backend Origin/CSRF, cookie rotation và idempotency response cũng đã được bổ sung. `APP_AUTH_COOKIE_WEB_REQUIRED` vẫn mặc định **false** để không khóa client/tab cũ; không được coi đây là rollout. QBank auth/security suites + build và `fe_web_admin` cookie/log/network checks + build pass; Web Locks fallback được source-checked, nhưng chưa có Spring/Redis/MariaDB, HTTPS reverse-proxy hoặc browser verification. Login/logout fail closed khi thiếu Web Locks; refresh cần shared localStorage key nếu không có Web Locks. Trạng thái chi tiết và gate còn lại: `cookie-web-session-wip.md`.
 
-Các mô tả trạng thái cũ bên dưới là lịch sử trước cập nhật này.
+Worker `server-ai-worker` giữ các claim-token fencing/sweeper source changes đã ghi nhận bên dưới; migration/grant và rollout chưa chạy. Với Compose worker `be-server-ai`, source hiện resolve DNS mỗi request, loại RRset chứa địa chỉ non-public theo classifier worker, rồi pin CONNECT relay vào IP đã duyệt trong khi giữ hostname TLS/SNI; đã thêm JUnit cho resolver/relay/allowlist nhưng chưa compile hoặc chạy do sandbox thiếu JDK. Chưa test Spring/Redis/MariaDB thật hay egress từ container; không sẵn sàng production.
+
+Các mô tả trạng thái auth bên dưới là lịch sử trước source migration cookie và không còn mô tả active runtime. Các mô tả worker/AI vẫn chỉ là trạng thái source WIP, không phải kết quả production verification.
 
 ## Phạm vi và điều kiện tiên quyết
 
@@ -22,13 +24,11 @@ hẹp token dạng literal, không thay thế secret scanning toàn bộ repo/l�
 ## Đã thay đổi trong source
 
 - Theo lựa chọn của chủ dự án, khôi phục `fe_web_admin` từ parent của commit
-  `7014a7f08`, trừ `.env` cũ; cập nhật lockfile và dependencies theo npm audit,
-  build production dùng URL API cùng origin, bỏ log object lỗi và xóa `toString`
-  lộ mật khẩu. **Đây là source lịch sử, không phải bản đã được xác minh tương thích
-  backend hiện tại.** Đặc biệt session/refresh và 2FA của admin cũ chưa được port
-  sang generation/fencing mới; không công bố trang này cho production cho đến khi
-  hoàn thành audit, cập nhật và test tích hợp. Không bật server gate IDB trong khi
-  client này chưa được nâng cấp.
+  `7014a7f08`, trừ `.env` cũ; cập nhật lockfile/dependencies, dùng URL API cùng
+  origin, bỏ log object lỗi và xóa `toString` lộ mật khẩu. **Trạng thái session WEB
+  trong đoạn lịch sử này đã được thay thế bởi source cookie migration ở đầu trang**;
+  vẫn chưa xác minh tương thích Spring/Redis thật hoặc 2FA tích hợp. Không công bố
+  trang cho production trước khi hoàn tất browser/backend tests và rollout đồng bộ.
 - Sửa `.dockerignore` không đưa biến `.env.*`, khóa và certificates vào context;
   cho phép ảnh cần thiết của hai frontend. Image NGINX kiểm tra cú pháp với hostname
   giả trong bước build rồi khôi phục cấu hình tên service thật. Cần test Docker
@@ -61,9 +61,12 @@ hẹp token dạng literal, không thay thế secret scanning toàn bộ repo/l�
    chuyển trạng thái, transaction cho suggestions + result, và xử lý cache/events
    sau commit. Test JPA/MariaDB thật với worker chậm, reclaim, shutdown, lỗi commit,
    retry, Redis outage và nhiều instance. Không deploy AI quan trọng trước khi xong.
-2. **P1 auth web:** mặc định Vue dùng hai localStorage key và race còn tái hiện.
-   IDB là prototype mặc định tắt, chưa E2E với Spring/Redis. Client admin cũ có
-   cùng vấn đề và chưa hỗ trợ gate mới. Không bật từng phần hoặc mở cho production.
+2. **P1 auth web — source đã chuyển, rollout còn chặn:** QBank và `fe_web_admin`
+   giữ access JWT trong memory, refresh JWT trong HttpOnly cookie; không lưu refresh
+   JWT vào localStorage/IndexedDB. Cookie gate vẫn false, nên server còn tương thích
+   legacy WEB client và chưa đạt cookie-only. Chưa chạy Spring/Redis/MariaDB,
+   HTTPS reverse-proxy hay browser E2E; không bật gate hoặc mở production. Xem
+   `cookie-web-session-wip.md` để biết Web Locks và no-lock behavior.
 3. **P1 production infrastructure:** TLS/cert/DNS/LB, DB users/grants/migrations,
    Redis ACL riêng (DB index không phải ACL), audit secret và egress firewall chưa
    provision/test. Compose mặc định vẫn fallback root, dùng Redis default và có thể
@@ -79,6 +82,11 @@ hẹp token dạng literal, không thay thế secret scanning toàn bộ repo/l�
 
 ## Kết quả xác minh cục bộ
 
+- Rerun 2026-12-10 sau các sửa đổi cookie/no-Web-Locks: QBank `check:syntax`,
+  `test:login`, `test:network-status`, `test:enrollment-security`,
+  `test:vue-security`, `build` pass; `fe_web_admin` cookie-auth contract,
+  log-redaction/network checks và `build` pass. Auth tests dùng mock; QBank JS
+  chunk vẫn cảnh báo >500 kB. `git diff --check` pass.
 - `npm ci`, `npm audit --audit-level=high`, network config check, production build
   của `fe_web_admin`: pass; audit trả 0 advisory tại thời điểm chạy.
 - Vue QBank: network config check (kể cả chặn path có query/fragment), `test:login`,
@@ -158,11 +166,11 @@ backup và thu hồi token vẫn chưa thực hiện.
 - Dev Vite tắt CORS tùy ý và chỉ cho localhost, hostname preview cụ thể của sandbox và host bổ sung đã cấu hình qua `QBANK_DEV_ALLOWED_HOSTS`; `strictPort` tránh đổi port âm thầm. Đây không phải production server.
 - CSP vẫn **Report-Only**, `connect-src 'self'` thay `wss:` toàn miền; cần cấu hình chính xác API/WebSocket khác origin nếu dùng. Hiện không có collector report-uri/report-to: theo dõi console/DevTools hoặc triển khai collector riêng trước khi enforce. Font và Bootstrap đã bundle self-hosted; vẫn còn script inline được hash và style `unsafe-inline`. Có snippet enforce **chỉ dành cho staging**, phải thử đầy đủ UI/API/SSE/WebSocket trên NGINX TLS staging, đánh giá font/Bootstrap và giảm unsafe-inline trước khi quyết định enforce. Không mặc định coi header này là chặn XSS.
 - Test `test:vue-security` là jsdom; `tools/check-vue-security-browser.mjs` chạy Chromium UI với HTTP bị mock, đăng nhập A, tạo XML, logout và đăng nhập B không reload, kiểm XML/tên/nút tải, role lecturer và ID > 2^53. Không phải E2E Spring/Redis/Moodle, không phải test multi-browser hoặc bảo đảm mọi đường dữ liệu được cô lập.
-- **P0 còn mở:** legacy token mặc định dùng hai key localStorage và vẫn có race đa tab (reproducer đã xác nhận), token JS-readable. Prototype IDB không phải XSS fix và chưa thể mặc định rollout khi chưa test backend/Redis, migration, crash, rollback và client cũ. Cần thiết kế HttpOnly Secure SameSite cookie/BFF kèm CSRF, rotation, thu hồi/logout trên backend. AI claim fencing và provisioning hạ tầng cũng vẫn là production blocker.
+- **WEB auth status — source WIP, chưa rollout:** active frontend source đã đổi sang access token trong memory + refresh HttpOnly cookie, dọn credential legacy mà không import/migrate chúng. Backend gate vẫn false nên legacy WEB contract còn được chấp nhận; chưa có Spring/Redis/MariaDB, HTTPS proxy hoặc browser E2E. Web Locks không có: refresh chỉ dùng shared localStorage replay key; thiếu Web Locks thì login/logout fail closed. Chưa bật gate hay production; AI fencing và provisioning hạ tầng vẫn là blockers.
 
 ### Công việc hoãn theo yêu cầu (không phải đã sửa)
 
-- **Token web / race đa tab:** chưa đổi mặc định sang prototype IDB và chưa sửa dứt điểm hai key legacy. Không có client-only migration nào có thể buộc code/tab cũ dừng chạy; cần test nhiều tab/browser với Spring + Redis thật và triển khai đồng bộ, bao gồm mất response, đóng/crash tab, storage bị chặn, session bị thu hồi và rollback. Giải pháp chống token bị JS đọc cần thiết kế backend cookie HttpOnly Secure SameSite/BFF, CSRF, rotation và logout/revocation; IDB không giải quyết XSS. Xem `transactional-web-session-wip.md`. Rủi ro vẫn hiện hữu ở cấu hình mặc định.
+- **Token web / race đa tab:** cookie migration đã có trong active source; chưa được triển khai và không thay đổi gate mặc định false. Không có client-only migration nào buộc code/tab cũ dừng chạy; cần kiểm thử nhiều tab/browser với Spring + Redis thật và cutover đồng bộ, gồm mất response, đóng/crash tab, storage bị chặn, session bị thu hồi và rollback. IDB prototype/lịch sử không còn là active auth path và không giải quyết XSS. Gate false đồng nghĩa backend vẫn chấp nhận legacy WEB contract; rủi ro/race cũ còn tồn tại với client/tab cũ cho đến cutover. Xem `cookie-web-session-wip.md` và `transactional-web-session-wip.md` (prototype/lịch sử).
 - **AI claim fencing:** chưa đổi schema/migration hoặc worker khi chưa có MariaDB/Spring thực để kiểm chứng giao dịch và quyền. Cần token duy nhất cho mỗi claim, mọi chuyển trạng thái có điều kiện theo token, kiểm tuổi ngay trong UPDATE của sweeper, commit suggestions + terminal state trong cùng giao dịch, và xử lý cache/event sau commit có đối soát/outbox; kiểm thử với worker cũ chậm và worker mới chạy song song, crash, retry, cancel, và quyền DB. Chỉ kiểm status hoặc thêm Redis lease không đủ. Rủi ro vẫn hiện hữu.
 - **Tích hợp thật:** sandbox hiện không có Docker, MariaDB native, bộ compiler/dependency Spring/Gradle hoạt động; không khẳng định compile hay chạy JUnit/integration backend. Cần môi trường CI/staging thật với MariaDB mục tiêu, Redis, Spring, worker và NGINX TLS; chạy migration/rollback, các case auth/refresh/2FA, import streaming, quota, worker fencing và phục hồi. Không thay các test đó bằng mock hay MariaDB WASM.
 - Việc gọi các mục trên là "tính năng tương lai" **không làm mất rủi ro bảo mật**; cần xử lý hoặc có quyết định chấp nhận rủi ro rõ ràng trước khi đưa chức năng liên quan ra production.
