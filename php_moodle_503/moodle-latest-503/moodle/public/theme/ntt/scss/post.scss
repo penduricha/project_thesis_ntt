@@ -34,6 +34,9 @@
 // Báo cáo quiz (Results > Grades): bảng điều khiển React, form tuỳ chọn và bảng điểm gọn. Sau surfaces (ghi đè hàng .gradedattempt).
 @import "ntt/quiz-report";
 
+// Trang vào quiz (mod/quiz/view.php): thẻ tóm tắt và bảng lượt làm do React dựng. Sau surfaces (ghi đè thẻ .quizreviewsummary gốc).
+@import "ntt/quiz-landing";
+
 // Grader presentation and the Private files header avatar.
 @import "ntt/grader";
 

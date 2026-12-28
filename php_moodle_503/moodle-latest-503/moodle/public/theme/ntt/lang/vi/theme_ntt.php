@@ -109,3 +109,13 @@ $string['qr_col_questions'] = 'Số câu';
 $string['qr_note_bin'] = 'Mỗi cột (hoặc điểm) gộp các điểm trong một khoảng rộng {$a} điểm.';
 $string['qr_approximate'] = 'Xếp loại gần đúng: khoảng điểm nằm vắt qua ranh giới được xếp theo điểm giữa.';
 $string['qr_empty'] = 'Chưa có điểm để vẽ biểu đồ.';
+
+$string['ql_summary'] = 'Tóm tắt bài kiểm tra';
+$string['ql_grade_label'] = 'Điểm của bạn';
+$string['ql_attempts_made'] = 'Số lượt đã làm';
+$string['ql_open_report'] = 'Mở báo cáo kết quả';
+$string['ql_none'] = 'Bạn chưa làm bài kiểm tra này.';
+$string['ql_attempts_title'] = 'Các lượt làm của bạn';
+$string['ql_trend'] = 'Điểm theo từng lượt';
+$string['ql_col_attempt'] = 'Lượt';
+$string['ql_col_actions'] = 'Thao tác';

@@ -7,10 +7,11 @@
 // (at your option) any later version.
 
 /**
- * Theme NTT hook callbacks: nạp JS bổ trợ cho treeview của block Navigation và gắn bảng điều khiển React vào trang
- * Quiz > Results > Grades.
+ * Theme NTT hook callbacks: nạp JS bổ trợ cho treeview của block Navigation và gắn các island React vào trang quiz
+ * (Results > Grades, trang vào quiz).
  *
- * Chỉ nạp tài sản của theme và in thêm một khung rỗng (host) cho React; không thay đổi logic PHP của Moodle.
+ * Chỉ nạp tài sản của theme, chuyển chuỗi ngôn ngữ và in thêm một khung rỗng (host) cho React; không thay đổi logic PHP của
+ * Moodle.
  *
  * @package    theme_ntt
  * @copyright  2026 NTT
@@ -43,6 +44,21 @@ class hook_callbacks {
     ];
 
     /**
+     * Các chuỗi của trang vào quiz. Mỗi khoá <tên> là chuỗi ql_<tên> trong lang/<ngôn ngữ>/theme_ntt.php và là thuộc tính cùng
+     * tên trong js/esm/src/QuizLanding.tsx (DEFAULT_STRINGS).
+     */
+    private const QUIZ_LANDING_STRINGS = [
+        'summary', 'grade_label', 'attempts_made', 'open_report', 'none', 'attempts_title', 'trend', 'col_attempt',
+        'col_actions',
+    ];
+
+    /**
+     * Trạng thái của một lượt làm: khoá <tên> là chuỗi state<tên> của mod_quiz (chính chuỗi Moodle in ở dòng "Status") và là
+     * thuộc tính state_<tên> của DEFAULT_STRINGS. React so khớp ô trạng thái với các tên này để nhận ra trạng thái ở mọi ngôn ngữ.
+     */
+    private const QUIZ_ATTEMPT_STATES = ['inprogress', 'overdue', 'finished', 'abandoned'];
+
+    /**
      * Nạp script cho phép thu gọn node cấp 1 của block Navigation / Settings.
      *
      * @param \core\hook\output\before_standard_top_of_body_html_generation $hook
@@ -54,6 +70,7 @@ class hook_callbacks {
 
         $PAGE->requires->js('/theme/ntt/js/tree-collapsible.js');
         self::add_quiz_report_dashboard($hook);
+        self::add_quiz_landing($hook);
     }
 
     /**
@@ -85,6 +102,42 @@ class hook_callbacks {
         ));
         $hook->add_html($hook->renderer->render_react_component(
             'theme_ntt/QuizReportDashboard',
+            (object) ['strings' => $strings]
+        ));
+    }
+
+    /**
+     * Trang vào quiz (mod/quiz/view.php): in khung rỗng để React dựng thẻ tóm tắt và bảng các lượt làm. Số liệu React lấy từ chính
+     * HTML Moodle đã in; PHP chỉ chuyển các chuỗi ngôn ngữ (kèm tên bốn trạng thái của lượt làm, lấy từ gói ngôn ngữ của quiz).
+     *
+     * Script nhỏ thêm lớp ntt-ql-pending để ẩn nội dung trang trong lúc React đang nạp (khỏi nhảy bố cục); lớp tự gỡ sau 1,5 giây
+     * nếu React không chạy, nên trang của Moodle luôn hiện đầy đủ.
+     *
+     * @param \core\hook\output\before_standard_top_of_body_html_generation $hook
+     */
+    private static function add_quiz_landing(
+        \core\hook\output\before_standard_top_of_body_html_generation $hook
+    ): void {
+        global $PAGE;
+
+        if (!$PAGE->has_set_url() || $PAGE->pagetype !== 'mod-quiz-view') {
+            return;
+        }
+
+        $strings = new \stdClass();
+        foreach (self::QUIZ_LANDING_STRINGS as $key) {
+            $strings->{$key} = get_string('ql_' . $key, 'theme_ntt');
+        }
+        foreach (self::QUIZ_ATTEMPT_STATES as $state) {
+            $strings->{'state_' . $state} = get_string('state' . $state, 'quiz');
+        }
+
+        $hook->add_html(\html_writer::script(
+            "(function(){var b=document.body;b.classList.add('ntt-ql-pending');" .
+            "window.setTimeout(function(){b.classList.remove('ntt-ql-pending');},1500);})();"
+        ));
+        $hook->add_html($hook->renderer->render_react_component(
+            'theme_ntt/QuizLanding',
             (object) ['strings' => $strings]
         ));
     }

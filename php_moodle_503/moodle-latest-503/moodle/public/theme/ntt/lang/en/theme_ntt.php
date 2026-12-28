@@ -109,3 +109,13 @@ $string['qr_col_questions'] = 'Questions';
 $string['qr_note_bin'] = 'Each bar (or point) covers grades in a range of width {$a}.';
 $string['qr_approximate'] = 'Tiers are approximate: a grade range that straddles a limit is placed by its midpoint.';
 $string['qr_empty'] = 'There is no grade to chart yet.';
+
+$string['ql_summary'] = 'Quiz summary';
+$string['ql_grade_label'] = 'Your grade';
+$string['ql_attempts_made'] = 'Attempts made';
+$string['ql_open_report'] = 'Open results report';
+$string['ql_none'] = 'You have not attempted this quiz yet.';
+$string['ql_attempts_title'] = 'Your attempts';
+$string['ql_trend'] = 'Grade by attempt';
+$string['ql_col_attempt'] = 'Attempt';
+$string['ql_col_actions'] = 'Actions';

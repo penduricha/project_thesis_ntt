@@ -1,0 +1,796 @@
+// Trang vào quiz (mod/quiz/view.php).
+//
+// Hai phần, cả hai chỉ là trình bày (không đổi dữ liệu, nút hay logic của Moodle):
+//   1. React island theme_ntt/QuizLanding: thẻ tóm tắt (luật làm bài, vòng điểm, banner lượt đang làm, ô đếm lượt cho giáo viên)
+//      và bảng các lượt làm, các lớp .ntt-ql-*.
+//   2. Làm gọn phần gốc của Moodle: thanh nút bắt đầu / tiếp tục thành chân thẻ tóm tắt, khối thông báo trống ẩn đi.
+//
+// Khi React đã chạy, <body> có lớp ntt-ql-on và các nút Moodle thay thế được đánh dấu data-ntt-ql-hidden (dòng thông tin quiz,
+// tiêu đề điểm, dòng "Attempts: N", danh sách thẻ lượt làm). Nút bắt đầu / tiếp tục / xem trước, hộp xác nhận, liên kết Review
+// vẫn là của Moodle. Không có React thì không lớp nào được thêm, trang vẫn đủ như cũ.
+//
+// Màu phụ, nền tiêu đề bảng, vạch kẻ: biến --ntt-qp-* dùng chung với trang tóm tắt trước khi nộp (_quiz-summary.scss), đạt AA
+// ở cả hai chế độ (--ntt-text-muted của chế độ tối chỉ đạt ~3,3:1 nên không dùng cho chữ nhỏ).
+
+body#page-mod-quiz-view,
+body#page-mod-quiz-summary {
+    --ntt-qp-muted: #5b6b82;
+    --ntt-qp-head: #f4f7fb;
+    --ntt-qp-line: #e3ebf5;
+    --ntt-qp-tint: #f0f6fc;
+    // Màu nhấn cho vòng điểm, cột, thanh nhỏ: xanh của theme trên nền sáng; trên nền tối dùng đúng màu cột của biểu đồ báo cáo.
+    --ntt-qp-accent: var(--ntt-primary);
+}
+
+@include color-mode(dark) {
+    body#page-mod-quiz-view,
+    body#page-mod-quiz-summary {
+        --ntt-qp-muted: #a3abb5;
+        --ntt-qp-head: #22324a;
+        --ntt-qp-line: #2d3e57;
+        --ntt-qp-tint: #203955;
+        --ntt-qp-accent: #6fa4d3;
+    }
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
+// 0. Trong lúc React đang nạp: ẩn nội dung trang để khỏi nhảy bố cục (script trong hook_callbacks.php tự gỡ lớp này sau
+//    1,5 giây nếu React không chạy). Mô tả của quiz đã dài hết bề ngang từ lúc này, nên không co lại khi thẻ xuất hiện.
+// ---------------------------------------------------------------------------------------------------------------------
+body#page-mod-quiz-view.ntt-ql-pending [role="main"] > * {
+    visibility: hidden;
+}
+
+body#page-mod-quiz-view.ntt-ql-pending .activity-header .activity-details:not(:empty),
+body#page-mod-quiz-view.ntt-ql-on .activity-header .activity-details:not(:empty) {
+    max-width: none;
+}
+
+// Các nút của Moodle mà React đã thay bằng thẻ tóm tắt / bảng.
+body#page-mod-quiz-view [data-ntt-ql-hidden] {
+    display: none !important; // stylelint-disable-line declaration-no-important
+}
+
+// Phần còn lại của khối điểm khi React đã thay dòng điểm bằng vòng điểm:
+// ghi chú ghi đè điểm, nhận xét của giáo viên, phản hồi theo điểm.
+body#page-mod-quiz-view.ntt-ql-on #feedback:not([data-ntt-ql-hidden]) {
+    margin: 1.25rem 0 0;
+    padding: 1rem 1.5rem 1.25rem;
+    border: 1px solid var(--ntt-border);
+    border-radius: $ntt-radius-card;
+    background-color: var(--ntt-surface);
+
+    h3 {
+        margin: 1rem 0 .35rem;
+        font-size: 1rem;
+        font-weight: 700;
+    }
+
+    .overriddennotice,
+    .quizteacherfeedback,
+    .quizgradefeedback {
+        margin: 0;
+        font-size: .9375rem;
+        text-align: start;
+    }
+
+    .overriddennotice {
+        padding-top: .5rem;
+        font-size: .8125rem;
+        color: var(--ntt-qp-muted);
+    }
+}
+
+// Hộp thông báo cuối trang (quiz đóng, hết lượt, "Back to course"...) trống thì không chiếm chỗ.
+body#page-mod-quiz-view .box.quizattempt:empty {
+    display: none;
+}
+
+// Có thông báo (quiz đóng, hết lượt...): một khung như các thẻ khác, các câu thông báo là chữ thường.
+body#page-mod-quiz-view.ntt-ql-on .box.quizattempt:not(:empty) {
+    margin-top: 1.25rem;
+    padding: 1rem 1.5rem;
+    border: 1px solid var(--ntt-border);
+    border-radius: $ntt-radius-card;
+    background-color: var(--ntt-surface);
+
+    p {
+        margin: 0 0 .5rem;
+    }
+
+    > :last-child {
+        margin-bottom: 0;
+    }
+}
+
+// Khung chứa React không tạo hộp: thẻ tóm tắt và bảng nằm thẳng trong [role="main"].
+.ntt-ql-slot {
+    display: contents;
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
+// 1. Thẻ tóm tắt.
+// ---------------------------------------------------------------------------------------------------------------------
+.ntt-ql-hero {
+    display: grid;
+    align-items: center;
+    gap: 1.5rem 3rem;
+    margin: 0;
+    padding: 1.5rem 1.75rem;
+    border: 1px solid var(--ntt-border);
+    border-radius: $ntt-radius-card;
+    background-color: var(--ntt-surface);
+    color: var(--ntt-text);
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-areas: "main";
+
+    // Ba khối: điểm (hoặc ô đếm lượt), luật làm bài, biểu đồ cột. Thiếu khối nào thì cột đó biến mất.
+    // Điện thoại: xếp một cột theo thứ tự điểm, luật, biểu đồ. Từ md: điểm bên trái (như một huy hiệu), biểu đồ nằm dưới luật.
+    // Từ lg: biểu đồ sang cột phải.
+    &.ntt-ql-hero--aside {
+        grid-template-areas: "aside" "main";
+    }
+
+    &.ntt-ql-hero--trend {
+        grid-template-areas: "main" "trend";
+    }
+
+    &.ntt-ql-hero--aside.ntt-ql-hero--trend {
+        grid-template-areas: "aside" "main" "trend";
+    }
+
+    @include media-breakpoint-down(sm) {
+        padding: 1.25rem;
+    }
+
+    @include media-breakpoint-up(md) {
+        &.ntt-ql-hero--aside {
+            grid-template-columns: auto minmax(0, 1fr);
+            grid-template-areas: "aside main";
+        }
+
+        &.ntt-ql-hero--aside.ntt-ql-hero--trend {
+            grid-template-areas: "aside main" "aside trend";
+        }
+    }
+
+    @include media-breakpoint-up(lg) {
+        &.ntt-ql-hero--trend {
+            grid-template-columns: minmax(0, 1fr) auto;
+            grid-template-areas: "main trend";
+        }
+
+        &.ntt-ql-hero--aside.ntt-ql-hero--trend {
+            grid-template-columns: auto minmax(0, 1fr) auto;
+            grid-template-areas: "aside main trend";
+        }
+    }
+}
+
+.ntt-ql-main {
+    grid-area: main;
+    min-width: 0;
+}
+
+// Điểm (hoặc ô đếm lượt cho giáo viên).
+.ntt-ql-aside {
+    display: flex;
+    grid-area: aside;
+    justify-content: center;
+}
+
+// Banner "đang làm dở": trạng thái, tên lượt và thời điểm bắt đầu (chữ gốc của Moodle).
+.ntt-ql-live {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: .25rem .6rem;
+    margin: 0 0 1.25rem;
+    padding: .6rem .85rem;
+    border-radius: .5rem;
+    background-color: var(--ntt-primary-soft);
+    color: var(--ntt-on-primary-soft);
+    font-size: .875rem;
+
+    strong {
+        font-weight: 700;
+    }
+
+    &.ntt-ql-live--overdue {
+        background-color: var(--ntt-warning-soft);
+        color: var(--ntt-warning-text);
+    }
+}
+
+// Chấm trạng thái: chỉ trang trí, tên trạng thái luôn có chữ đi kèm.
+.ntt-ql-dot {
+    flex: none;
+    width: .5rem;
+    height: .5rem;
+    border-radius: 50%;
+    background-color: currentcolor;
+}
+
+.ntt-ql-live--inprogress .ntt-ql-dot {
+    @media (prefers-reduced-motion: no-preference) {
+        animation: ntt-ql-pulse 1.8s ease-out infinite;
+    }
+}
+
+@keyframes ntt-ql-pulse {
+    0% {
+        box-shadow: 0 0 0 0 color-mix(in srgb, currentcolor 45%, transparent);
+    }
+
+    70%,
+    100% {
+        box-shadow: 0 0 0 .45rem color-mix(in srgb, currentcolor 0%, transparent);
+    }
+}
+
+// Luật làm bài: nhãn nhỏ phía trên, giá trị đậm phía dưới.
+.ntt-ql-facts {
+    display: grid;
+    // Cột rộng bằng nhau (1fr, vì auto-fill đếm số cột theo giá trị tối đa của ô nên không dùng được minmax(a, b) với b cố định);
+    // danh sách tự giới hạn bề ngang để các mục không bị kéo giãn ra cả thẻ.
+    grid-template-columns: repeat(auto-fill, minmax(9rem, 1fr));
+    gap: 1.25rem 2rem;
+    max-width: 46rem;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+
+    @include media-breakpoint-down(sm) {
+        gap: 1.25rem 1rem;
+    }
+}
+
+.ntt-ql-fact {
+    display: flex;
+    flex-direction: column;
+    gap: .2rem;
+    min-width: 0;
+}
+
+.ntt-ql-fact-label {
+    font-size: .75rem;
+    font-weight: 600;
+    color: var(--ntt-qp-muted);
+}
+
+.ntt-ql-fact-value {
+    font-size: 1.0625rem;
+    font-weight: 600;
+    line-height: 1.3;
+    overflow-wrap: anywhere;
+}
+
+// Câu không có "nhãn: giá trị" (ví dụ nhắc mật khẩu của quiz): mỗi câu một hàng dưới các mục ở trên.
+.ntt-ql-notes {
+    display: flex;
+    flex-direction: column;
+    gap: .5rem;
+    max-width: 46rem;
+    margin: 1.25rem 0 0;
+    padding: 0;
+    list-style: none;
+
+    > li {
+        padding: .6rem .85rem;
+        border-radius: .5rem;
+        background-color: var(--ntt-qp-tint);
+        font-size: .875rem;
+        font-weight: 500;
+    }
+}
+
+.ntt-ql-facts + .ntt-ql-notes {
+    margin-top: 1.25rem;
+}
+
+.ntt-ql-live + .ntt-ql-notes {
+    margin-top: 0;
+}
+
+.ntt-ql-none {
+    margin: 1.25rem 0 0;
+    font-size: .875rem;
+    color: var(--ntt-qp-muted);
+}
+
+// Vòng điểm: hồ sơ điểm cao nhất (số in đúng như Moodle).
+.ntt-ql-grade {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: .35rem;
+    min-width: 9.5rem;
+}
+
+.ntt-ql-ring {
+    position: relative;
+    width: 9.5rem;
+    height: 9.5rem;
+
+    svg {
+        display: block;
+        width: 100%;
+        height: 100%;
+        transform: rotate(-90deg);
+    }
+}
+
+.ntt-ql-ring-track {
+    stroke: var(--ntt-qp-line);
+}
+
+.ntt-ql-ring-arc {
+    stroke: var(--ntt-qp-accent);
+
+    @media (prefers-reduced-motion: no-preference) {
+        animation: ntt-ql-ring 700ms ease-out both;
+    }
+}
+
+// Cung vẽ dần từ 0 đến độ dài của điểm (độ dài cuối là stroke-dasharray do React đặt trên phần tử).
+@keyframes ntt-ql-ring {
+    from {
+        stroke-dasharray: 0 400;
+    }
+}
+
+.ntt-ql-ring-text {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    line-height: 1.1;
+}
+
+.ntt-ql-ring-value {
+    font-size: 2rem;
+    font-weight: 700;
+    letter-spacing: -.01em;
+
+    &.ntt-ql-ring-value--long {
+        font-size: 1.3rem;
+    }
+}
+
+.ntt-ql-ring-max {
+    margin-top: .25rem;
+    font-size: .8125rem;
+    color: var(--ntt-qp-muted);
+}
+
+.ntt-ql-grade-label {
+    margin: .25rem 0 0;
+    max-width: 12rem;
+    font-size: .8125rem;
+    font-weight: 600;
+    text-align: center;
+    color: var(--ntt-qp-muted);
+}
+
+.ntt-ql-grade-percent {
+    margin: 0;
+    padding: .1rem .7rem;
+    border-radius: 999px;
+    background-color: var(--ntt-primary-soft);
+    font-size: .875rem;
+    font-weight: 700;
+    color: var(--ntt-on-primary-soft);
+}
+
+// Giáo viên: số lượt làm, bấm để mở báo cáo kết quả.
+body#page-mod-quiz-view .ntt-ql-counter {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: .1rem;
+    min-width: 12rem;
+    padding: 1rem 1.25rem;
+    border: 1px solid var(--ntt-border);
+    border-radius: .75rem;
+    background-color: var(--ntt-qp-tint);
+    color: var(--ntt-text);
+    text-decoration: none;
+
+    &:hover {
+        border-color: var(--ntt-qp-accent);
+        text-decoration: none;
+        color: var(--ntt-text);
+    }
+}
+
+.ntt-ql-counter-value {
+    font-size: 2.25rem;
+    font-weight: 700;
+    line-height: 1.1;
+}
+
+.ntt-ql-counter-label {
+    font-size: .8125rem;
+    font-weight: 600;
+    color: var(--ntt-qp-muted);
+}
+
+.ntt-ql-counter-detail {
+    font-size: .8125rem;
+    color: var(--ntt-qp-muted);
+}
+
+.ntt-ql-counter-go {
+    display: inline-flex;
+    align-items: center;
+    gap: .25rem;
+    margin-top: .75rem;
+    font-size: .8125rem;
+    font-weight: 600;
+    color: var(--ntt-on-primary-soft);
+
+    [dir="rtl"] & svg {
+        transform: scaleX(-1);
+    }
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
+// 2. Nút bắt đầu / tiếp tục / xem trước của Moodle: chân của thẻ tóm tắt.
+// ---------------------------------------------------------------------------------------------------------------------
+body#page-mod-quiz-view.ntt-ql-on {
+    .ntt-ql-slot:first-child + .tertiary-navigation {
+        margin: 0;
+        padding: 1rem 1.75rem;
+        border: 1px solid var(--ntt-border);
+        border-top: 0;
+        border-radius: 0 0 $ntt-radius-card $ntt-radius-card;
+        background-color: var(--ntt-qp-head);
+
+        @include media-breakpoint-down(sm) {
+            padding: 1rem 1.25rem;
+        }
+
+        > .d-flex {
+            flex-wrap: wrap;
+            gap: .75rem;
+        }
+
+        .navitem {
+            margin: 0;
+        }
+
+        .btn {
+            min-height: 2.75rem;
+            padding-inline: 1.5rem;
+            font-weight: 600;
+        }
+
+        @include media-breakpoint-down(sm) {
+            .navitem,
+            .singlebutton,
+            .singlebutton form,
+            .btn {
+                width: 100%;
+            }
+        }
+    }
+
+    // Thẻ có chân thì hai góc dưới vuông và không viền đôi.
+    .ntt-ql-slot:first-child:has(+ .tertiary-navigation) .ntt-ql-hero {
+        border-bottom-left-radius: 0;
+        border-bottom-right-radius: 0;
+    }
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
+// 3. Các lượt làm (bảng).
+// ---------------------------------------------------------------------------------------------------------------------
+.ntt-ql-attempts {
+    margin-top: 1.75rem;
+}
+
+.ntt-ql-attempts-title {
+    margin: 0 0 .75rem;
+    font-size: 1.125rem;
+    font-weight: 700;
+}
+
+// Cột nhỏ trong thẻ tóm tắt: điểm từng lượt (một chuỗi số liệu nên không có chú giải; bảng các lượt có đủ số).
+.ntt-ql-trendbox {
+    grid-area: trend;
+    min-width: 0;
+
+    .ntt-ql-fact-label {
+        margin: 0 0 .35rem;
+    }
+}
+
+.ntt-ql-trend {
+    margin: 0;
+    line-height: 0;
+}
+
+// Khung 0-100% phía sau mỗi cột: điểm thấp vẫn thấy được so với thang điểm đầy đủ.
+.ntt-ql-trend-track {
+    fill: var(--ntt-qp-line);
+}
+
+.ntt-ql-trend-bar {
+    fill: var(--ntt-qp-accent);
+}
+
+.ntt-ql-trend-value {
+    fill: var(--ntt-text);
+    font-size: 10px;
+    font-weight: 700;
+}
+
+.ntt-ql-trend-x {
+    fill: var(--ntt-qp-muted);
+    font-size: 10px;
+}
+
+.ntt-ql-table-wrap {
+    overflow-x: auto;
+    border: 1px solid var(--ntt-border);
+    border-radius: $ntt-radius-card;
+    background-color: var(--ntt-surface);
+}
+
+// Boost vẽ viền 1px quanh mọi ô của bảng không có lớp .table (luật "table:not(.table)..." có độ ưu tiên cao), nên mọi luật của
+// bảng này đứng sau body#id: reset viền trước, rồi chỉ vẽ lại vạch kẻ ngang.
+body#page-mod-quiz-view .ntt-ql-table {
+    width: 100%;
+    margin: 0;
+    border-collapse: separate;
+    border-spacing: 0;
+    font-size: .875rem;
+    color: var(--ntt-text);
+
+    :is(thead, tbody, tr, th, td) {
+        border: 0;
+    }
+
+    > thead > tr > th {
+        padding: .65rem .9rem;
+        border-bottom: 1px solid var(--ntt-border-strong);
+        white-space: nowrap;
+        background-color: var(--ntt-qp-head);
+        font-size: .75rem;
+        font-weight: 700;
+        text-align: start;
+        color: var(--ntt-qp-muted);
+    }
+
+    > tbody > tr > th,
+    > tbody > tr > td {
+        padding: .75rem .9rem;
+        border-bottom: 1px solid var(--ntt-qp-line);
+        background-color: transparent;
+        vertical-align: middle;
+    }
+
+    > tbody > tr:last-child > th,
+    > tbody > tr:last-child > td {
+        border-bottom: 0;
+    }
+
+    > tbody > tr > th {
+        font-weight: 700;
+        text-align: start;
+        white-space: nowrap;
+    }
+
+    // Lượt đang làm dở: vạch nhấn bên trái hàng.
+    > tbody > tr.ntt-ql-row--inprogress > th,
+    > tbody > tr.ntt-ql-row--overdue > th {
+        box-shadow: inset 3px 0 0 var(--ntt-qp-accent);
+    }
+
+    > tbody > tr:hover > th,
+    > tbody > tr:hover > td {
+        background-color: var(--ntt-qp-tint);
+    }
+}
+
+.ntt-ql-state {
+    display: inline-flex;
+    align-items: center;
+    gap: .4rem;
+    white-space: nowrap;
+    font-weight: 600;
+
+    // Đã nộp: chấm xanh lá cạnh chữ, không tô nền (trạng thái thường gặp nhất, không cần nổi bật).
+    &.ntt-ql-state--finished .ntt-ql-dot {
+        background-color: var(--ntt-success);
+    }
+
+    &.ntt-ql-state--inprogress,
+    &.ntt-ql-state--overdue {
+        padding: .15rem .65rem;
+        border-radius: 999px;
+        font-size: .8125rem;
+    }
+
+    &.ntt-ql-state--inprogress {
+        background-color: var(--ntt-primary-soft);
+        color: var(--ntt-on-primary-soft);
+    }
+
+    &.ntt-ql-state--overdue {
+        background-color: var(--ntt-warning-soft);
+        color: var(--ntt-warning-text);
+    }
+
+    &.ntt-ql-state--abandoned {
+        color: var(--ntt-qp-muted);
+    }
+
+    &.ntt-ql-state--abandoned .ntt-ql-dot {
+        background-color: transparent;
+        box-shadow: inset 0 0 0 1.5px currentcolor;
+    }
+}
+
+.ntt-ql-date {
+    display: flex;
+    flex-direction: column;
+    line-height: 1.3;
+}
+
+.ntt-ql-time {
+    font-size: .8125rem;
+    color: var(--ntt-qp-muted);
+}
+
+.ntt-ql-empty {
+    color: var(--ntt-qp-muted);
+}
+
+// Điểm của lượt: chữ gốc của Moodle ("1.54 out of 10.00 (15.38%)", số in đậm) và một thanh nhỏ theo phần trăm.
+.ntt-ql-gradecell {
+    display: flex;
+    flex-direction: column;
+    gap: .4rem;
+    min-width: 9rem;
+}
+
+.ntt-ql-meter {
+    display: block;
+    height: .3125rem;
+    overflow: hidden;
+    border-radius: 999px;
+    background-color: var(--ntt-qp-line);
+
+    > span {
+        display: block;
+        height: 100%;
+        border-radius: inherit;
+        background-color: var(--ntt-qp-accent);
+    }
+}
+
+.ntt-ql-actions {
+    text-align: end;
+    white-space: nowrap;
+}
+
+// Bắt đầu bằng body#id: chế độ tối của Boost gạch chân liên kết bằng một luật có độ ưu tiên cao hơn một lớp (WCAG 1.4.1 chỉ cần
+// với liên kết nằm giữa đoạn chữ; nút viền này đã khác chữ thường nhờ khung và chữ đậm).
+body#page-mod-quiz-view .ntt-ql-review {
+    display: inline-flex;
+    align-items: center;
+    min-height: 2rem;
+    padding: .2rem .9rem;
+    border: 1px solid var(--ntt-border-strong);
+    border-radius: $ntt-radius;
+    background-color: var(--ntt-surface);
+    font-size: .8125rem;
+    font-weight: 600;
+    text-decoration: none;
+    color: var(--ntt-on-primary-soft);
+
+    &:hover {
+        background-color: var(--ntt-primary-soft);
+        text-decoration: none;
+        color: var(--ntt-on-primary-soft);
+    }
+}
+
+.ntt-ql-note {
+    font-size: .8125rem;
+    color: var(--ntt-qp-muted);
+}
+
+// Bảng 8 cột (hai cột ngày giờ) chỉ đủ chỗ khi khung chứa rộng từ khoảng 70rem.
+// Hẹp hơn (điện thoại, tablet, hoặc màn hình vừa có drawer mở) mỗi lượt là một thẻ
+// và các thẻ xếp thành lưới tự co: nhãn cột lấy từ data-label, hàng tiêu đề chỉ còn cho đọc màn hình.
+// Dùng container query (khung chứa là .ntt-ql-attempts) thay vì độ rộng màn hình,
+// vì bề rộng thật còn phụ thuộc drawer đang mở hay đóng.
+.ntt-ql-attempts {
+    container: ntt-ql-attempts / inline-size;
+}
+
+@container ntt-ql-attempts (max-width: 70rem) {
+    body#page-mod-quiz-view .ntt-ql-table-wrap {
+        overflow: visible;
+        border: 0;
+        border-radius: 0;
+        background-color: transparent;
+    }
+
+    body#page-mod-quiz-view .ntt-ql-table {
+        display: block;
+
+        > thead {
+            position: absolute;
+            width: 1px;
+            height: 1px;
+            overflow: hidden;
+            clip: rect(0 0 0 0);
+        }
+
+        > tbody {
+            display: grid;
+            grid-template-columns: repeat(auto-fill, minmax(min(100%, 19rem), 1fr));
+            gap: .75rem;
+        }
+
+        > tbody > tr {
+            display: grid;
+            grid-template-columns: repeat(2, minmax(0, 1fr));
+            align-content: start;
+            gap: .9rem 1rem;
+            padding: 1rem 1.1rem;
+            border: 1px solid var(--ntt-border);
+            border-radius: $ntt-radius-card;
+            background-color: var(--ntt-surface);
+        }
+
+        > tbody > tr > th,
+        > tbody > tr > td,
+        > tbody > tr:hover > th,
+        > tbody > tr:hover > td {
+            display: block;
+            padding: 0;
+            border: 0;
+            background-color: transparent;
+        }
+
+        > tbody > tr > th {
+            grid-column: 1 / -1;
+            font-size: 1rem;
+        }
+
+        > tbody > tr > td[data-label]::before {
+            content: attr(data-label);
+            display: block;
+            margin-bottom: .15rem;
+            font-size: .6875rem;
+            font-weight: 600;
+            color: var(--ntt-qp-muted);
+        }
+
+        > tbody > tr > td.ntt-ql-none-cell {
+            display: none;
+        }
+
+        > tbody > tr > td.ntt-ql-actions {
+            grid-column: 1 / -1;
+            text-align: start;
+        }
+
+        // Lượt đang làm dở: vạch nhấn ở mép thẻ thay cho vạch ở ô đầu hàng.
+        > tbody > tr.ntt-ql-row--inprogress,
+        > tbody > tr.ntt-ql-row--overdue {
+            box-shadow: inset 3px 0 0 var(--ntt-qp-accent);
+        }
+
+        > tbody > tr.ntt-ql-row--inprogress > th,
+        > tbody > tr.ntt-ql-row--overdue > th {
+            box-shadow: none;
+        }
+    }
+}
