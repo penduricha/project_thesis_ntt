@@ -8,7 +8,7 @@
 
 /**
  * Theme NTT hook callbacks: nạp JS bổ trợ cho treeview của block Navigation và gắn các island React vào trang quiz
- * (Results > Grades, trang vào quiz).
+ * (Results > Grades, trang vào quiz, trang tóm tắt trước khi nộp bài).
  *
  * Chỉ nạp tài sản của theme, chuyển chuỗi ngôn ngữ và in thêm một khung rỗng (host) cho React; không thay đổi logic PHP của
  * Moodle.
@@ -59,6 +59,15 @@ class hook_callbacks {
     private const QUIZ_ATTEMPT_STATES = ['inprogress', 'overdue', 'finished', 'abandoned'];
 
     /**
+     * Các chuỗi của trang tóm tắt trước khi nộp bài. Mỗi khoá <tên> là chuỗi qs_<tên> trong lang/<ngôn ngữ>/theme_ntt.php và là
+     * thuộc tính cùng tên trong js/esm/src/QuizSummary.tsx (DEFAULT_STRINGS).
+     */
+    private const QUIZ_SUMMARY_STRINGS = [
+        'overview', 'banner_todo', 'banner_done', 'banner_info', 'go_first', 'answered', 'unanswered', 'flagged',
+        'questions', 'show_details', 'hide_details',
+    ];
+
+    /**
      * Nạp script cho phép thu gọn node cấp 1 của block Navigation / Settings.
      *
      * @param \core\hook\output\before_standard_top_of_body_html_generation $hook
@@ -71,6 +80,7 @@ class hook_callbacks {
         $PAGE->requires->js('/theme/ntt/js/tree-collapsible.js');
         self::add_quiz_report_dashboard($hook);
         self::add_quiz_landing($hook);
+        self::add_quiz_summary($hook);
     }
 
     /**
@@ -138,6 +148,40 @@ class hook_callbacks {
         ));
         $hook->add_html($hook->renderer->render_react_component(
             'theme_ntt/QuizLanding',
+            (object) ['strings' => $strings]
+        ));
+    }
+
+    /**
+     * Trang tóm tắt bài làm trước khi nộp (mod/quiz/summary.php): in khung rỗng để React dựng thẻ tổng quan (banner, số câu đã
+     * trả lời, lưới ô câu hỏi) phía trên bảng của Moodle. Số liệu React lấy từ chính bảng Moodle đã in; PHP chỉ chuyển các chuỗi
+     * ngôn ngữ. Hai form "Return to attempt" / "Submit all and finish" và hộp xác nhận nộp bài vẫn là của Moodle.
+     *
+     * Script nhỏ thêm lớp ntt-qs-pending để ẩn nội dung trang trong lúc React đang nạp (khỏi nhảy bố cục); lớp tự gỡ sau 1,5 giây
+     * nếu React không chạy, nên trang của Moodle luôn hiện đầy đủ.
+     *
+     * @param \core\hook\output\before_standard_top_of_body_html_generation $hook
+     */
+    private static function add_quiz_summary(
+        \core\hook\output\before_standard_top_of_body_html_generation $hook
+    ): void {
+        global $PAGE;
+
+        if (!$PAGE->has_set_url() || $PAGE->pagetype !== 'mod-quiz-summary') {
+            return;
+        }
+
+        $strings = new \stdClass();
+        foreach (self::QUIZ_SUMMARY_STRINGS as $key) {
+            $strings->{$key} = get_string('qs_' . $key, 'theme_ntt');
+        }
+
+        $hook->add_html(\html_writer::script(
+            "(function(){var b=document.body;b.classList.add('ntt-qs-pending');" .
+            "window.setTimeout(function(){b.classList.remove('ntt-qs-pending');},1500);})();"
+        ));
+        $hook->add_html($hook->renderer->render_react_component(
+            'theme_ntt/QuizSummary',
             (object) ['strings' => $strings]
         ));
     }

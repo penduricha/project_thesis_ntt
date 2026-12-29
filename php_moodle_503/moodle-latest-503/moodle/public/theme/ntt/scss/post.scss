@@ -37,6 +37,9 @@
 // Trang vào quiz (mod/quiz/view.php): thẻ tóm tắt và bảng lượt làm do React dựng. Sau surfaces (ghi đè thẻ .quizreviewsummary gốc).
 @import "ntt/quiz-landing";
 
+// Trang tóm tắt bài làm trước khi nộp (mod/quiz/summary.php): thẻ tổng quan và lưới ô câu hỏi do React dựng. Sau quiz-landing (dùng chung --ntt-qp-*).
+@import "ntt/quiz-summary";
+
 // Grader presentation and the Private files header avatar.
 @import "ntt/grader";
 

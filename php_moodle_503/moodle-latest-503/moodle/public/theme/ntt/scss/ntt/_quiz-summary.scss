@@ -1,0 +1,714 @@
+// Trang tóm tắt bài làm trước khi nộp (mod/quiz/summary.php).
+//
+// Hai phần, cả hai chỉ là trình bày (không đổi dữ liệu, form hay logic của Moodle):
+//   1. React island theme_ntt/QuizSummary: một thẻ phía trên bảng gốc gồm banner trạng thái, số câu đã / chưa trả lời / gắn cờ
+//      kèm thanh tiến độ, lưới ô câu hỏi bấm được và bảng chú giải, các lớp .ntt-qs-*.
+//   2. Làm gọn phần gốc của Moodle (kể cả khi không có React): bảng câu hỏi (bỏ hàng tiêu đề section trống, chấm trạng thái ở cột
+//      Status), tiêu đề, và hàng nút "Return to attempt" / đồng hồ / "Submit all and finish" nằm cùng một hàng.
+//
+// Khi React đã chạy, <body> có lớp ntt-qs-on và khung bọc bảng của Moodle mang data-ntt-qs-hidden cho tới khi người dùng bấm
+// "Show question details". Hai form, hộp xác nhận nộp bài và đồng hồ vẫn là của Moodle, không bị di chuyển hay dựng lại.
+//
+// Biến màu --ntt-qp-* (màu phụ, nền tiêu đề, vạch kẻ, màu nhấn) khai báo ở _quiz-landing.scss và dùng chung với trang vào quiz.
+
+body#page-mod-quiz-summary {
+    // Màu của biểu tượng đặt trên nền đậm của huy hiệu (xanh, xanh lá, đỏ, hổ phách): trắng trên nền sáng, gần đen trên nền tối
+    // vì ở chế độ tối các màu đậm này là bản đã được làm sáng lên cho chữ.
+    --ntt-qs-on-strong: #fff;
+}
+
+@include color-mode(dark) {
+    body#page-mod-quiz-summary {
+        --ntt-qs-on-strong: #0f1b2b;
+    }
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
+// 0. Trong lúc React đang nạp: ẩn nội dung trang để khỏi nhảy bố cục (script trong hook_callbacks.php tự gỡ lớp này sau
+//    1,5 giây nếu React không chạy).
+// ---------------------------------------------------------------------------------------------------------------------
+body#page-mod-quiz-summary.ntt-qs-pending [role="main"] > * {
+    visibility: hidden;
+}
+
+// Bảng của Moodle được thu gọn cho tới khi người dùng mở ra.
+body#page-mod-quiz-summary [data-ntt-qs-hidden] {
+    display: none !important; // stylelint-disable-line declaration-no-important
+}
+
+// Khung chứa React không tạo hộp: thẻ nằm thẳng trong [role="main"].
+.ntt-qs-slot {
+    display: contents;
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
+// 1. Khung trang: tiêu đề và hàng nút cuối trang.
+// ---------------------------------------------------------------------------------------------------------------------
+// [role="main"] thành flex để "Return to attempt", đồng hồ và "Submit all and finish" (ba khối anh em trong HTML của Moodle,
+// hai form đứng riêng, đồng hồ nằm giữa) cùng nằm trên một hàng; mọi khối khác vẫn chiếm trọn một hàng.
+body#page-mod-quiz-summary [role="main"] {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    column-gap: 1rem;
+
+    > * {
+        flex: 0 0 100%;
+        min-width: 0;
+        max-width: 100%;
+    }
+
+    // Tên quiz (lặp lại tiêu đề trang) chỉ còn là dòng phụ phía trên tiêu đề "Summary of attempt".
+    > h2 {
+        margin: 1.25rem 0 .15rem;
+        font-size: .9375rem;
+        font-weight: 600;
+        color: var(--ntt-qp-muted);
+    }
+
+    > h3 {
+        margin: 0 0 1rem;
+        font-size: 1.5rem;
+        font-weight: 700;
+    }
+
+    // Host của QuizPager chỉ chứa vùng đọc ẩn: không chiếm chỗ trong hàng nút.
+    > .ntt-quizpager-host {
+        position: absolute;
+    }
+
+    > .submitbtns {
+        flex: 0 0 auto;
+        margin: 1.5rem 0 0;
+        text-align: start;
+
+        .btn {
+            min-height: 2.75rem;
+            padding-inline: 1.5rem;
+            font-weight: 600;
+        }
+
+        // Khối cuối (Submit): chiếm phần còn lại của hàng. Dòng "phải nộp trước ..." (nếu có) ở bên trái, nút ở bên phải;
+        // dòng dài thì nút xuống hàng dưới nhưng vẫn nằm bên phải.
+        &:has(.btn-finishattempt) {
+            display: flex;
+            flex: 1 1 auto;
+            flex-wrap: wrap;
+            align-items: center;
+            gap: .5rem 1rem;
+            margin-inline-start: auto;
+        }
+    }
+
+    // Đồng hồ (Moodle chỉ bật khi quiz có giới hạn thời gian): nằm giữa hai nút, cùng hàng với chúng.
+    > #quiz-timer-wrapper {
+        flex: 0 0 auto;
+        margin: 1.5rem 0 0 auto;
+    }
+
+    @include media-breakpoint-down(sm) {
+        > .submitbtns,
+        > .submitbtns:has(.btn-finishattempt),
+        > #quiz-timer-wrapper {
+            flex: 0 0 100%;
+            margin-inline: 0;
+            text-align: center;
+        }
+
+        > .submitbtns {
+            margin-top: 1rem;
+
+            .singlebutton,
+            form,
+            .btn {
+                display: block;
+                width: 100%;
+            }
+        }
+
+        > #quiz-timer-wrapper {
+            margin-top: 1rem;
+        }
+    }
+}
+
+// Moodle căn giữa .controls và cho nó lề `8px auto` bằng `#page-mod-quiz-summary #page .controls` (hai ID); các luật dưới đây
+// cũng có #page để thắng: nút theo hướng căn của khối (Return ở bên trái, Submit bị đẩy sang phải), không còn lề tự động hai bên.
+body#page-mod-quiz-summary #page [role="main"] > .submitbtns .controls {
+    margin: 0;
+    text-align: inherit;
+}
+
+body#page-mod-quiz-summary #page [role="main"] > .submitbtns:has(.btn-finishattempt) .controls {
+    margin-inline-start: auto;
+}
+
+@include media-breakpoint-down(sm) {
+    body#page-mod-quiz-summary #page [role="main"] > .submitbtns .controls,
+    body#page-mod-quiz-summary #page [role="main"] > .submitbtns:has(.btn-finishattempt) .controls {
+        flex: 1 1 100%;
+        margin-inline-start: 0;
+    }
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
+// 2. Thẻ tổng quan (React).
+// ---------------------------------------------------------------------------------------------------------------------
+.ntt-qs-card {
+    flex: 0 0 100%;
+    max-width: 100%;
+    margin: 0 0 1.25rem;
+    border: 1px solid var(--ntt-border);
+    border-radius: $ntt-radius-card;
+    background-color: var(--ntt-surface);
+    color: var(--ntt-text);
+    overflow: hidden;
+}
+
+// Banner: dải màu trên cùng của thẻ, màu theo tình trạng (còn câu chưa trả lời / đã xong / chỉ để xem lại).
+.ntt-qs-banner {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: .6rem .85rem;
+    padding: .9rem 1.5rem;
+    font-weight: 600;
+
+    @include media-breakpoint-down(sm) {
+        padding: .9rem 1.25rem;
+    }
+
+    &.ntt-qs-banner--todo {
+        background-color: var(--ntt-warning-soft);
+        color: var(--ntt-warning-text);
+    }
+
+    &.ntt-qs-banner--done {
+        background-color: var(--ntt-success-soft);
+        color: var(--ntt-success);
+    }
+
+    &.ntt-qs-banner--info {
+        background-color: var(--ntt-primary-soft);
+        color: var(--ntt-on-primary-soft);
+    }
+}
+
+.ntt-qs-banner-icon {
+    display: inline-flex;
+    flex: none;
+}
+
+.ntt-qs-banner-text {
+    flex: 1 1 14rem;
+    margin: 0;
+}
+
+// Liên kết tới câu đầu tiên chưa trả lời: nút viền cùng màu với banner. Các liên kết dạng nút bên dưới đều bắt đầu bằng
+// body#id #region-main để thắng luật gạch chân của Boost ở chế độ tối (`[data-bs-theme="dark"] #region-main a:not(.btn)...`,
+// độ ưu tiên 1-6-1).
+body#page-mod-quiz-summary #region-main .ntt-qs-go {
+    display: inline-flex;
+    align-items: center;
+    gap: .3rem;
+    margin-inline-start: auto;
+    padding: .4rem .9rem;
+    border: 1.5px solid currentcolor;
+    border-radius: 999px;
+    background-color: transparent;
+    font-size: .875rem;
+    font-weight: 700;
+    text-decoration: none;
+    color: inherit;
+    transition: background-color .15s ease;
+
+    &:hover,
+    &:focus-visible {
+        background-color: var(--ntt-surface);
+        text-decoration: none;
+        color: inherit;
+    }
+
+    [dir="rtl"] & svg {
+        transform: scaleX(-1);
+    }
+
+    @include media-breakpoint-down(sm) {
+        margin-inline-start: 0;
+    }
+}
+
+// Số liệu: ba con số và thanh tiến độ.
+.ntt-qs-figures {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 1.25rem 2.5rem;
+    padding: 1.25rem 1.5rem;
+
+    @include media-breakpoint-down(sm) {
+        padding: 1.25rem;
+    }
+}
+
+.ntt-qs-stats {
+    display: flex;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+}
+
+.ntt-qs-stat {
+    display: flex;
+    flex-direction: column;
+    gap: .2rem;
+    padding-inline: 1.5rem;
+
+    &:first-child {
+        padding-inline-start: 0;
+    }
+
+    &:last-child {
+        padding-inline-end: 0;
+    }
+
+    + .ntt-qs-stat {
+        border-inline-start: 1px solid var(--ntt-qp-line);
+    }
+
+    @include media-breakpoint-down(sm) {
+        padding-inline: 1rem;
+    }
+}
+
+.ntt-qs-stat-value {
+    font-size: 1.875rem;
+    font-weight: 700;
+    line-height: 1.1;
+    font-variant-numeric: tabular-nums;
+}
+
+.ntt-qs-stat-label {
+    font-size: .8125rem;
+    font-weight: 600;
+    color: var(--ntt-qp-muted);
+}
+
+// Còn câu chưa trả lời: con số nổi bật bằng màu cảnh báo; số 0 thì nhạt đi.
+.ntt-qs-stat--unanswered:not(.ntt-qs-stat--zero) .ntt-qs-stat-value {
+    color: var(--ntt-warning-text);
+}
+
+.ntt-qs-stat--zero .ntt-qs-stat-value {
+    color: var(--ntt-qp-muted);
+}
+
+.ntt-qs-progress {
+    display: flex;
+    flex: 1 1 14rem;
+    align-items: center;
+    gap: .75rem;
+    min-width: 12rem;
+}
+
+.ntt-qs-progress-track {
+    flex: 1;
+    height: .625rem;
+    border-radius: 999px;
+    background-color: var(--ntt-qp-line);
+    overflow: hidden;
+}
+
+.ntt-qs-progress-fill {
+    display: block;
+    height: 100%;
+    border-radius: 999px;
+    background-color: var(--ntt-qp-accent);
+
+    @media (prefers-reduced-motion: no-preference) {
+        animation: ntt-qs-fill .6s ease-out;
+    }
+}
+
+@keyframes ntt-qs-fill {
+    from {
+        width: 0;
+    }
+}
+
+// Đã trả lời hết: thanh chuyển sang xanh lá cho khớp banner.
+.ntt-qs-banner--done ~ .ntt-qs-figures .ntt-qs-progress-fill {
+    background-color: var(--ntt-success);
+}
+
+.ntt-qs-progress-text {
+    font-size: .875rem;
+    font-weight: 700;
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
+// 3. Lưới ô câu hỏi.
+// ---------------------------------------------------------------------------------------------------------------------
+.ntt-qs-questions {
+    padding: 1.25rem 1.5rem 1.4rem;
+    border-top: 1px solid var(--ntt-qp-line);
+
+    @include media-breakpoint-down(sm) {
+        padding: 1.25rem;
+    }
+}
+
+.ntt-qs-qhead {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: .5rem 1rem;
+    margin-bottom: 1rem;
+}
+
+.ntt-qs-qtitle {
+    margin: 0;
+    font-size: .9375rem;
+    font-weight: 700;
+}
+
+// Nút xem / ẩn bảng gốc: chữ nút, không viền, mũi tên xoay xuống khi bảng đang mở.
+body#page-mod-quiz-summary #region-main .ntt-qs-toggle {
+    display: inline-flex;
+    align-items: center;
+    gap: .35rem;
+    min-height: 2rem;
+    padding: .3rem .7rem;
+    border: 0;
+    border-radius: .5rem;
+    background-color: transparent;
+    font-size: .8125rem;
+    font-weight: 600;
+    color: var(--ntt-on-primary-soft);
+    cursor: pointer;
+
+    &:hover {
+        background-color: var(--ntt-qp-tint);
+    }
+
+    @media (pointer: coarse) {
+        min-height: 2.5rem;
+    }
+}
+
+.ntt-qs-toggle-icon {
+    display: inline-flex;
+    transition: transform .15s ease;
+
+    [aria-expanded="true"] > & {
+        transform: rotate(90deg);
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+        transition: none;
+    }
+}
+
+.ntt-qs-section + .ntt-qs-section {
+    margin-top: 1.25rem;
+}
+
+.ntt-qs-section-title {
+    margin: 0 0 .6rem;
+    font-size: .8125rem;
+    font-weight: 700;
+    color: var(--ntt-qp-muted);
+}
+
+.ntt-qs-chips {
+    display: flex;
+    flex-wrap: wrap;
+    gap: .75rem .6rem;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+}
+
+// Màu của từng trạng thái, đặt thành biến để ô câu hỏi và chú giải dùng chung:
+//   --qs-bg / --qs-border / --qs-text: nền, viền, chữ của ô;  --qs-strong: màu đậm của huy hiệu nhỏ ở góc ô.
+.ntt-qs-look--todo {
+    --qs-bg: var(--ntt-surface);
+    --qs-border: var(--ntt-qp-muted);
+    --qs-text: var(--ntt-text);
+    --qs-strong: var(--ntt-qp-muted);
+}
+
+.ntt-qs-look--saved {
+    --qs-bg: var(--ntt-qp-tint);
+    --qs-border: var(--ntt-qp-accent);
+    --qs-text: var(--ntt-on-primary-soft);
+    --qs-strong: var(--ntt-qp-accent);
+}
+
+.ntt-qs-look--incomplete,
+.ntt-qs-look--partial {
+    --qs-bg: var(--ntt-warning-tint);
+    --qs-border: var(--ntt-warning-border);
+    --qs-text: var(--ntt-warning-text);
+    --qs-strong: var(--ntt-warning-text);
+}
+
+.ntt-qs-look--correct {
+    --qs-bg: var(--ntt-success-soft);
+    --qs-border: var(--ntt-success-border);
+    --qs-text: var(--ntt-success);
+    --qs-strong: var(--ntt-success);
+}
+
+.ntt-qs-look--wrong {
+    --qs-bg: var(--ntt-danger-soft);
+    --qs-border: var(--ntt-danger-border);
+    --qs-text: var(--ntt-danger);
+    --qs-strong: var(--ntt-danger);
+}
+
+// Ô câu hỏi: đủ lớn để bấm (44px). Chưa trả lời = viền nét đứt, nền trống; đã trả lời = nền xanh nhạt + dấu tick; câu lỗi /
+// chưa đủ = hổ phách + dấu "!"; đã chấm = xanh lá (đúng), đỏ (sai), hổ phách (một phần). Cờ nằm ở góc trên phải.
+body#page-mod-quiz-summary #region-main .ntt-qs-chip {
+    position: relative;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 2.75rem;
+    height: 2.75rem;
+    padding: 0 .7rem;
+    border: 1.5px solid var(--qs-border);
+    border-radius: .625rem;
+    background-color: var(--qs-bg);
+    font-size: 1rem;
+    font-weight: 700;
+    font-variant-numeric: tabular-nums;
+    line-height: 1;
+    text-decoration: none;
+    color: var(--qs-text);
+
+    &.ntt-qs-look--todo {
+        border-style: dashed;
+    }
+
+    &:is(a) {
+        transition: transform .12s ease, box-shadow .12s ease;
+
+        &:hover {
+            transform: translateY(-1px);
+            box-shadow: 0 3px 8px rgba(19, 40, 70, .16);
+            text-decoration: none;
+            color: var(--qs-text);
+        }
+
+        &:focus-visible {
+            outline: 2px solid var(--ntt-qp-accent);
+            outline-offset: 3px;
+            text-decoration: none;
+        }
+
+        @media (prefers-reduced-motion: reduce) {
+            transition: none;
+
+            &:hover {
+                transform: none;
+            }
+        }
+    }
+}
+
+.ntt-qs-chip-mark,
+.ntt-qs-key-mark {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    border-radius: 50%;
+    background-color: var(--qs-strong);
+    color: var(--ntt-qs-on-strong);
+
+    svg {
+        width: 72%;
+        height: 72%;
+    }
+}
+
+// Huy hiệu ở góc dưới phải của ô; ô "chưa trả lời" không có biểu tượng nên huy hiệu rỗng.
+.ntt-qs-chip-mark {
+    position: absolute;
+    right: -.35rem;
+    bottom: -.35rem;
+    width: 1.1875rem;
+    height: 1.1875rem;
+    box-shadow: 0 0 0 2px var(--ntt-surface);
+
+    &:empty {
+        display: none;
+    }
+}
+
+.ntt-qs-chip-flag {
+    position: absolute;
+    top: -.5rem;
+    right: -.4rem;
+    display: inline-flex;
+    width: 1.1875rem;
+    height: 1.1875rem;
+    padding: 2px;
+    border-radius: 50%;
+    background-color: var(--ntt-surface);
+    box-shadow: 0 0 0 1px var(--ntt-danger-border);
+    color: var(--ntt-danger);
+
+    svg {
+        width: 100%;
+        height: 100%;
+    }
+}
+
+// Chú giải: chỉ các biểu tượng thật sự xuất hiện trong bài.
+.ntt-qs-key {
+    display: flex;
+    flex-wrap: wrap;
+    gap: .5rem 1.5rem;
+    margin: 1.25rem 0 0;
+    padding: 0;
+    list-style: none;
+    font-size: .8125rem;
+    color: var(--ntt-qp-muted);
+
+    li {
+        display: inline-flex;
+        align-items: center;
+        gap: .45rem;
+    }
+}
+
+.ntt-qs-key-mark {
+    width: 1.1875rem;
+    height: 1.1875rem;
+
+    &.ntt-qs-look--todo {
+        border: 1.5px dashed var(--ntt-qp-muted);
+        background-color: transparent;
+    }
+
+    &.ntt-qs-key-mark--flag {
+        padding: 1px;
+        background-color: transparent;
+        color: var(--ntt-danger);
+
+        svg {
+            width: 100%;
+            height: 100%;
+        }
+    }
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
+// 4. Bảng câu hỏi gốc của Moodle (khi React chưa chạy, hoặc người dùng bấm "Show question details").
+// ---------------------------------------------------------------------------------------------------------------------
+body#page-mod-quiz-summary [role="main"] > .table-responsive {
+    margin: 0;
+    border: 1px solid var(--ntt-border);
+    border-radius: $ntt-radius-card;
+    background-color: var(--ntt-surface);
+}
+
+// Luật gốc của theme (_quiz.scss) viền cả bảng; viền nay nằm ở khung bọc để góc bo cắt được hàng tiêu đề.
+body#page-mod-quiz-summary table.quizsummaryofattempt {
+    --bs-table-bg: transparent;
+    --bs-table-striped-bg: transparent;
+    --bs-table-hover-bg: var(--ntt-qp-tint);
+    width: 100%;
+    margin: 0;
+    border: 0;
+    font-size: .9375rem;
+    color: var(--ntt-text);
+
+    :is(thead, tbody, tr, th, td) {
+        border: 0;
+    }
+
+    > thead > tr > th {
+        padding: .65rem .9rem;
+        border-bottom: 1px solid var(--ntt-border-strong);
+        white-space: nowrap;
+        background-color: var(--ntt-qp-head);
+        font-size: .75rem;
+        font-weight: 700;
+        color: var(--ntt-qp-muted);
+    }
+
+    > tbody > tr > th,
+    > tbody > tr > td {
+        padding: .7rem .9rem;
+        border-bottom: 1px solid var(--ntt-qp-line);
+        background-color: transparent;
+        vertical-align: middle;
+    }
+
+    > tbody > tr:last-child > th,
+    > tbody > tr:last-child > td {
+        border-bottom: 0;
+    }
+
+    // Hàng đầu section: trống (quiz chỉ có một section không tên) thì bỏ hẳn; có tên thì là một dải tiêu đề.
+    > tbody > tr.quizsummaryheading:has(> th:empty) {
+        display: none;
+    }
+
+    > tbody > tr.quizsummaryheading > th {
+        background-color: var(--ntt-qp-head);
+        font-size: .8125rem;
+        font-weight: 700;
+        color: var(--ntt-qp-muted);
+    }
+
+    > tbody > tr:hover > td {
+        background-color: var(--ntt-qp-tint);
+    }
+
+    td.c0 a {
+        font-weight: 700;
+    }
+
+    // Cột Status: chấm màu đứng trước chữ của Moodle. Màu theo lớp trạng thái trên hàng (không phụ thuộc ngôn ngữ), chữ vẫn
+    // luôn có nên không dựa vào màu.
+    > tbody > tr > td.c1::before {
+        content: "";
+        display: inline-block;
+        width: .5rem;
+        height: .5rem;
+        margin-inline-end: .55rem;
+        border-radius: 50%;
+        background-color: var(--ntt-qp-accent);
+        vertical-align: .05em;
+    }
+
+    > tbody > tr:is(.notyetanswered, .notanswered) > td.c1::before {
+        background-color: transparent;
+        box-shadow: inset 0 0 0 1.5px var(--ntt-qp-muted);
+    }
+
+    > tbody > tr:is(.invalidanswer, .partiallycorrect) > td.c1::before {
+        background-color: var(--ntt-warning-text);
+    }
+
+    > tbody > tr.correct > td.c1::before {
+        background-color: var(--ntt-success);
+    }
+
+    > tbody > tr.incorrect > td.c1::before {
+        background-color: var(--ntt-danger);
+    }
+}
+
+// Biểu tượng cờ của Moodle là ảnh SVG đen: trên nền tối gần như không thấy, nên đảo thành trắng.
+@include color-mode(dark) {
+    body#page-mod-quiz-summary table.quizsummaryofattempt img.questionflag {
+        filter: invert(1);
+    }
+}

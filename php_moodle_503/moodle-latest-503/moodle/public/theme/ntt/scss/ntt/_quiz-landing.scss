@@ -385,7 +385,7 @@ body#page-mod-quiz-view.ntt-ql-on .box.quizattempt:not(:empty) {
 }
 
 // Giáo viên: số lượt làm, bấm để mở báo cáo kết quả.
-body#page-mod-quiz-view .ntt-ql-counter {
+body#page-mod-quiz-view #region-main .ntt-ql-counter {
     display: flex;
     flex-direction: column;
     align-items: flex-start;
@@ -677,9 +677,10 @@ body#page-mod-quiz-view .ntt-ql-table {
     white-space: nowrap;
 }
 
-// Bắt đầu bằng body#id: chế độ tối của Boost gạch chân liên kết bằng một luật có độ ưu tiên cao hơn một lớp (WCAG 1.4.1 chỉ cần
-// với liên kết nằm giữa đoạn chữ; nút viền này đã khác chữ thường nhờ khung và chữ đậm).
-body#page-mod-quiz-view .ntt-ql-review {
+// Bắt đầu bằng body#id #region-main: chế độ tối của Boost gạch chân mọi liên kết trong #region-main bằng luật
+// `[data-bs-theme="dark"] #region-main a:not(.btn):not(.nav-link)...` (độ ưu tiên 1-6-1), nên cần thêm một ID để thắng
+// (WCAG 1.4.1 chỉ cần với liên kết nằm giữa đoạn chữ; nút viền này đã khác chữ thường nhờ khung và chữ đậm).
+body#page-mod-quiz-view #region-main .ntt-ql-review {
     display: inline-flex;
     align-items: center;
     min-height: 2rem;

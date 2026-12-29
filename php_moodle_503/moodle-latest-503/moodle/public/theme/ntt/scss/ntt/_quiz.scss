@@ -156,6 +156,21 @@
     gap: .5rem;
 }
 
+// Hàng nút "Back" ở đầu trang làm bài / tóm tắt / xem lại: Moodle bọc nó trong `.row` của Bootstrap (lề âm 12px, ô con đệm 12px)
+// nhưng khung nội dung trên điện thoại chỉ đệm 8px, nên hàng rộng hơn khung 4px và cả trang tràn ngang 4px (390px -> 394px).
+// Bỏ lề âm và đệm tương ứng: nút vẫn nằm đúng chỗ (mép trái = mép nội dung).
+#page-mod-quiz-attempt,
+#page-mod-quiz-summary,
+#page-mod-quiz-review {
+    .tertiary-navigation > .row {
+        margin-inline: 0;
+
+        > * {
+            padding-inline: 0;
+        }
+    }
+}
+
 // =====================================================================================================
 // 5. Đồng hồ đếm ngược (cấp root — khung ngoài có thể nằm ngoài .path-mod-quiz)
 // =====================================================================================================
