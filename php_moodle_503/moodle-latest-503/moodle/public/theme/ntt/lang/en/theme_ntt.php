@@ -130,3 +130,9 @@ $string['qs_flagged'] = 'Flagged';
 $string['qs_questions'] = 'Questions';
 $string['qs_show_details'] = 'Show question details';
 $string['qs_hide_details'] = 'Hide question details';
+
+// Trang Messages (island MessagesEmpty).
+$string['msg_title'] = 'Select a conversation';
+$string['msg_text'] = 'Pick a conversation from the list, or search for a person to start a new one.';
+$string['msg_action'] = 'Find people';
+$string['msg_back'] = 'Back to Messages';

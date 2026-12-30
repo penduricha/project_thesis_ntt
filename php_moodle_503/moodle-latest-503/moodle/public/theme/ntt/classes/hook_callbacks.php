@@ -8,7 +8,7 @@
 
 /**
  * Theme NTT hook callbacks: nạp JS bổ trợ cho treeview của block Navigation và gắn các island React vào trang quiz
- * (Results > Grades, trang vào quiz, trang tóm tắt trước khi nộp bài).
+ * (Results > Grades, trang vào quiz, trang tóm tắt trước khi nộp bài) và trang Messages (thông báo "chọn một cuộc trò chuyện").
  *
  * Chỉ nạp tài sản của theme, chuyển chuỗi ngôn ngữ và in thêm một khung rỗng (host) cho React; không thay đổi logic PHP của
  * Moodle.
@@ -68,6 +68,12 @@ class hook_callbacks {
     ];
 
     /**
+     * Các chuỗi của trang Messages. Mỗi khoá <tên> là chuỗi msg_<tên> trong lang/<ngôn ngữ>/theme_ntt.php và là thuộc tính cùng
+     * tên trong js/esm/src/MessagesEmpty.tsx (DEFAULT_STRINGS).
+     */
+    private const MESSAGES_STRINGS = ['title', 'text', 'action', 'back'];
+
+    /**
      * Nạp script cho phép thu gọn node cấp 1 của block Navigation / Settings.
      *
      * @param \core\hook\output\before_standard_top_of_body_html_generation $hook
@@ -81,6 +87,7 @@ class hook_callbacks {
         self::add_quiz_report_dashboard($hook);
         self::add_quiz_landing($hook);
         self::add_quiz_summary($hook);
+        self::add_messages($hook);
     }
 
     /**
@@ -182,6 +189,33 @@ class hook_callbacks {
         ));
         $hook->add_html($hook->renderer->render_react_component(
             'theme_ntt/QuizSummary',
+            (object) ['strings' => $strings]
+        ));
+    }
+
+    /**
+     * Trang Messages (message/index.php): in khung rỗng để React thêm vào ô bên phải lời nhắn "chọn một cuộc trò chuyện" (khi
+     * chưa mở hội thoại nào; Moodle để trống ô này) và nút quay lại cho điện thoại. React không đọc dữ liệu nào của Moodle; PHP chỉ
+     * chuyển các chuỗi ngôn ngữ.
+     *
+     * @param \core\hook\output\before_standard_top_of_body_html_generation $hook
+     */
+    private static function add_messages(
+        \core\hook\output\before_standard_top_of_body_html_generation $hook
+    ): void {
+        global $PAGE;
+
+        if (!$PAGE->has_set_url() || $PAGE->pagetype !== 'message-index') {
+            return;
+        }
+
+        $strings = new \stdClass();
+        foreach (self::MESSAGES_STRINGS as $key) {
+            $strings->{$key} = get_string('msg_' . $key, 'theme_ntt');
+        }
+
+        $hook->add_html($hook->renderer->render_react_component(
+            'theme_ntt/MessagesEmpty',
             (object) ['strings' => $strings]
         ));
     }

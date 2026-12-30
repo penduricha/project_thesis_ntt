@@ -130,3 +130,9 @@ $string['qs_flagged'] = 'Đã gắn cờ';
 $string['qs_questions'] = 'Các câu hỏi';
 $string['qs_show_details'] = 'Xem chi tiết từng câu';
 $string['qs_hide_details'] = 'Ẩn chi tiết từng câu';
+
+// Trang Messages (island MessagesEmpty).
+$string['msg_title'] = 'Chọn một cuộc trò chuyện';
+$string['msg_text'] = 'Chọn một cuộc trò chuyện trong danh sách, hoặc tìm một người để bắt đầu cuộc trò chuyện mới.';
+$string['msg_action'] = 'Tìm người';
+$string['msg_back'] = 'Quay lại Tin nhắn';

@@ -40,6 +40,9 @@
 // Trang tóm tắt bài làm trước khi nộp (mod/quiz/summary.php): thẻ tổng quan và lưới ô câu hỏi do React dựng. Sau quiz-landing (dùng chung --ntt-qp-*).
 @import "ntt/quiz-summary";
 
+// Trang Messages (message/index.php): khung cao theo màn hình, một cột trên điện thoại, bong bóng chat gọn, ô bên phải trống có lời nhắn (island MessagesEmpty).
+@import "ntt/messages";
+
 // Grader presentation and the Private files header avatar.
 @import "ntt/grader";
 

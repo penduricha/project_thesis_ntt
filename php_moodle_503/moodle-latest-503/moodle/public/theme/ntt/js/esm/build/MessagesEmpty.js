@@ -1,0 +1,23 @@
+import{useEffect as d,useMemo as g,useState as f}from"react";import{createPortal as p}from"react-dom";import{Fragment as L,jsx as t,jsxs as c}from"react/jsx-runtime";var y={title:"Select a conversation",text:"Pick a conversation from the list, or search for a person to start a new one.",action:"Find people",back:"Back to Messages"},u='[data-region="panel-header-container"] input[type="text"]';function b(n){window.setTimeout(()=>{let e=n.querySelector(u);e?.focus(),e?.click()},0)}function h(n){window.setTimeout(()=>{let e=document.activeElement;e instanceof HTMLInputElement&&e.matches(u)&&(e.blur(),n.querySelector(".overview-section-toggle")?.focus({preventScroll:!0}))},0)}function k({strings:n,app:e}){let o=e.querySelector(u)!==null;return c("div",{className:"ntt-msg-empty",children:[t("span",{className:"ntt-msg-empty__icon","aria-hidden":"true",children:c("svg",{viewBox:"0 0 24 24",width:"32",height:"32",focusable:"false",children:[t("path",{d:"M7.9 20A9 9 0 1 0 4 16.1L2.5 21.5z",fill:"none",stroke:"currentColor",strokeWidth:"1.6",strokeLinecap:"round",strokeLinejoin:"round"}),t("circle",{cx:"8.5",cy:"12",r:"1.1",fill:"currentColor"}),t("circle",{cx:"12.5",cy:"12",r:"1.1",fill:"currentColor"}),t("circle",{cx:"16.5",cy:"12",r:"1.1",fill:"currentColor"})]})}),t("h2",{className:"ntt-msg-empty__title",children:n.title}),t("p",{className:"ntt-msg-empty__text",children:n.text}),o&&t("button",{type:"button",className:"btn btn-outline-primary ntt-msg-empty__action",onClick:()=>b(e),children:n.action})]})}function v({label:n,app:e}){return c("a",{href:"#",role:"button",className:"ntt-msg-back","data-route-back":"",onClick:()=>h(e),children:[t("svg",{viewBox:"0 0 24 24",width:"20",height:"20","aria-hidden":"true",focusable:"false",children:t("path",{d:"M15 5l-7 7 7 7",fill:"none",stroke:"currentColor",strokeWidth:"2",strokeLinecap:"round",strokeLinejoin:"round"})}),t("span",{children:n})]})}function E(n){let e=g(()=>({...y,...n.strings}),[n.strings]),[o,m]=f(null);return d(()=>{let r=document.querySelector('[data-region="message-index"]'),i=r?.querySelector('[data-region="body-container"]')?.parentElement;if(!r||!i)return;let a=document.createElement("div");a.className="ntt-msg-empty-slot",i.append(a);let s=document.createElement("div");s.className="ntt-msg-back-slot",i.prepend(s),document.body.classList.add("ntt-msg-on");let l=r.getAttribute("aria-hidden");return l==="true"&&r.removeAttribute("aria-hidden"),m({empty:a,back:s,app:r}),()=>{a.remove(),s.remove(),document.body.classList.remove("ntt-msg-on"),l!==null&&r.setAttribute("aria-hidden",l),m(null)}},[]),o?c(L,{children:[p(t(k,{strings:e,app:o.app}),o.empty),p(t(v,{label:e.back,app:o.app}),o.back)]}):null}export{y as DEFAULT_STRINGS,E as default};
+/**
+ * Messages page (message/index.php): the small things the page needs that CSS cannot supply.
+ *
+ *  1. What the right-hand side says while no conversation is open. Moodle leaves that pane blank until the person picks a
+ *     conversation, so a first-time visitor has nothing to read. One short message there: what to do, and a button that does what
+ *     clicking Moodle's own search box does.
+ *  2. A way back on a phone. The theme shows one pane at a time on a narrow screen (list, or the open conversation). Moodle only
+ *     draws its own back button on a conversation opened from a link; one opened from the list has none, because on a wide screen
+ *     the list stays beside it. So on a phone React adds a back button, marked with the attribute Moodle's own back buttons carry
+ *     (data-route-back): Moodle's page script handles the click exactly as it does for its own.
+ *  3. Moodle's template marks the whole messaging region aria-hidden="true" and, on this page (which has no drawer to open), never
+ *     removes it: a screen reader finds an empty page. The attribute is removed while the script runs and put back on unmount.
+ *
+ * Nothing of Moodle's is moved, replaced or listened to. React owns two empty elements it adds to the right-hand pane and removes
+ * again on unmount (plus a class on <body>, so the theme knows the back button exists before it hides the list). Which of them
+ * shows is decided by theme CSS from Moodle's own state (a view is "open" when Moodle removes .hidden from it), so there is nothing
+ * to keep in sync. Without this script the page is Moodle's, with the theme's layout and no message and no phone back button (the
+ * theme then leaves the phone layout as Moodle has it, so nobody is stranded).
+ *
+ * @module theme_ntt/MessagesEmpty
+ * @license http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
+ */

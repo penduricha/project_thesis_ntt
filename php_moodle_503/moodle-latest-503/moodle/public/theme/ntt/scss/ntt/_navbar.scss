@@ -218,6 +218,18 @@ $ntt-topbar-selected: rgba(255, 255, 255, .22);
     }
 }
 
+// Chế độ tối: --ntt-danger là bản đã nâng sáng (#dba3a3) để làm CHỮ trên nền tối; làm NỀN cho chữ trắng thì tương phản chỉ 2,15:1
+// (axe: số tin nhắn / thông báo chưa đọc trên thanh trên). Huy hiệu số đếm giữ đỏ đậm của chế độ sáng (trắng trên đó ~8:1).
+@include color-mode(dark) {
+    .navbar.fixed-top,
+    .popover-region-container {
+        .badge,
+        .count-container {
+            background-color: $danger !important; // stylelint-disable-line declaration-no-important
+        }
+    }
+}
+
 // Hộp menu thả xuống (menu người dùng, "More", ngôn ngữ): trắng, viền mảnh, bo 8px, đổ bóng như .acct__menu.
 .dropdown-menu {
     --bs-dropdown-border-color: var(--ntt-border);

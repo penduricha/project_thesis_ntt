@@ -1,0 +1,328 @@
+// Trang Messages (message/index.php).
+//
+// Boost cho khung `.message-app.main` cao đúng 400px (min-height: 400px, còn "height: 100%" của #region-main không có gì để tính
+// theo nên cũng ra 400px): trên màn hình 900px còn trống nửa trang bên dưới, danh sách và hội thoại chỉ thấy ~3 dòng. Cột trái
+// (col-4) co còn 116px trên điện thoại nên ô Search bị cắt, còn cột phải để trống không một chữ cho tới khi chọn hội thoại.
+//
+// Ở đây: khung cao theo màn hình; cột trái cố định ~18-25rem, cột phải lấy phần còn lại; điện thoại chỉ hiện MỘT cột (danh sách,
+// hoặc hội thoại khi đã mở); bong bóng chat gọn lại và đúng bên; mọi bề mặt dùng token của theme nên chế độ tối đúng màu. Ô bên
+// phải còn trống thì island MessagesEmpty (js/esm/src/MessagesEmpty.tsx) thêm lời nhắn "chọn một cuộc trò chuyện"; trên điện
+// thoại island còn thêm nút quay lại (Moodle không vẽ nút này cho hội thoại mở từ danh sách), nên chế độ một cột CHỈ bật khi
+// island đã chạy (body.ntt-msg-on): lỗi JS thì giữ bố cục hai cột của Moodle chứ không để người dùng kẹt trong hội thoại.
+//
+// Mọi quy tắc nằm dưới body#page-message-index: ngăn kéo Messages (.drawer .message-app) dùng chung markup nhưng KHÔNG đổi.
+// Trạng thái "ô bên phải đang trống" đọc thẳng từ markup của Moodle: mọi view (hội thoại, danh bạ, cài đặt...) nằm trong
+// [data-region="body-container"] và có lớp .hidden khi không hiện; khi cả ô đều .hidden thì ô trống. Không cần JS theo dõi.
+
+$ntt-msg-app: 'body#page-message-index #region-main div[role="main"] .message-app.main';
+// Cùng khung nhưng chỉ khi island MessagesEmpty đã chạy (nó thêm lớp ntt-msg-on vào <body>).
+$ntt-msg-app-on: 'body#page-message-index.ntt-msg-on #region-main div[role="main"] .message-app.main';
+// Ô bên phải có view nào đang hiện không (Moodle bỏ .hidden của view đó).
+$ntt-msg-open: ':has([data-region="body-container"] > :not(.hidden))';
+
+#{$ntt-msg-app} {
+    // Trên khung: navbar + 24 (lề thẻ) + 24 (đệm thẻ); dưới khung: 16 (#page-content) + 24 (đệm thẻ) + 48 (lề thẻ) => 8.5rem.
+    --ntt-msg-offset: calc(#{$navbar-height} + 8.5rem);
+    --ntt-msg-pane: var(--ntt-surface);
+    --ntt-msg-stage: var(--ntt-canvas);
+    --ntt-msg-section: var(--ntt-canvas);
+    --ntt-msg-send: var(--ntt-primary-soft);
+    --ntt-msg-recv: var(--ntt-surface);
+    --ntt-msg-muted: var(--#{$prefix}secondary-color);
+
+    height: clamp(26rem, calc(100dvh - var(--ntt-msg-offset)), 56rem);
+    min-height: 26rem;
+    border-radius: $ntt-radius-card;
+    overflow: hidden;
+
+    // .container-fluid của Moodle đệm 12px hai bên: hai cột không chạm tới viền khung.
+    > .container-fluid {
+        padding: 0;
+    }
+
+    // .row của Bootstrap cho phép xuống dòng; khi đó chiều cao của "dòng" lấy theo nội dung cao nhất (cả danh sách hội thoại)
+    // chứ không theo khung, và hai cột tràn ra ngoài khung (ô soạn tin bị đẩy mất).
+    // Một dòng duy nhất: cột luôn cao đúng bằng khung.
+    .row {
+        flex-wrap: nowrap;
+    }
+
+    .row > .col-4 {
+        min-width: 0;
+        background-color: var(--ntt-msg-pane);
+    }
+
+    .row > .col-8 {
+        // Là khung định vị cho lời nhắn "chọn một cuộc trò chuyện" (xem .ntt-msg-empty-slot bên dưới).
+        position: relative;
+        min-width: 0;
+        background-color: var(--ntt-msg-stage);
+    }
+
+    // Từ tablet trở lên: cột trái cố định, cột phải lấy phần còn lại (Boost: col-4 = 33%, col-8 = 66%). Dưới md giữ tỷ lệ của
+    // Moodle (chỉ island mới đổi sang một cột, xem cuối khối).
+    @include media-breakpoint-up(md) {
+        .row > .col-4 {
+            flex: 0 0 clamp(18rem, 30%, 25rem);
+            width: auto;
+        }
+
+        .row > .col-8 {
+            flex: 1 1 0;
+            width: auto;
+        }
+    }
+
+    // ---- Cột trái: ô tìm kiếm + danh sách cuộn trong khung, không cuộn cả cột ---------------------------------------------
+    .conversationcontainer > .border-end {
+        display: flex;
+        flex-direction: column;
+        min-height: 0;
+    }
+
+    .panel-header-container {
+        flex: 0 0 auto;
+    }
+
+    .panel-body-container {
+        flex: 1 1 auto;
+        min-height: 0;
+        overflow-y: auto;
+    }
+
+    .section {
+        // Boost: max-height 100vh - 50px cho từng mục; cả cột đã cuộn nên không cần.
+        max-height: none;
+    }
+
+    .section.card {
+        background-color: transparent;
+    }
+
+    .section > .card-header {
+        background-color: var(--ntt-msg-section);
+    }
+
+    .list-group-item {
+        background-color: transparent;
+    }
+
+    // Moodle tự focus nút thu/mở mục khi tải trang; vòng focus dày 4px nằm ngoài hàng nên bị cột cuộn cắt hai bên, chỉ còn
+    // hai vạch đen trên dưới. Vẽ vòng bên trong hàng.
+    .overview-section-toggle:focus-visible,
+    .list-group-item:focus-visible {
+        outline-offset: -4px;
+    }
+
+    // Boost: rê chuột vào một hội thoại thì cả hàng thành xanh đặc chữ trắng. Dùng nền nhạt của màu chính, chữ giữ nguyên.
+    .list-group .list-group-item:hover,
+    .list-group .list-group-item:focus-visible {
+        background-color: var(--ntt-primary-soft);
+        color: var(--ntt-text);
+    }
+
+    // ---- Cột phải: đầu, thân, chân ---------------------------------------------------------------------------------------
+    .header-container > [data-region],
+    .footer-container > [data-region] {
+        background-color: var(--ntt-msg-pane) !important; // stylelint-disable-line declaration-no-important
+    }
+
+    // ---- Bong bóng chat ---------------------------------------------------------------------------------------------------
+    // Moodle cho mỗi tin rộng hết ô (hợp ngăn kéo hẹp, xấu trên trang rộng): giới hạn bề rộng, tin của mình nằm bên phải.
+    .message {
+        max-width: min(100%, 36rem);
+        // Đuôi bong bóng là tam giác tô màu, không khớp với nền mới (và nền trong suốt của chế độ tối): bỏ đuôi.
+        .tail {
+            display: none;
+        }
+
+        &.send {
+            align-self: flex-end;
+            background-color: var(--ntt-msg-send);
+            color: var(--ntt-text);
+
+            .time {
+                color: var(--ntt-text);
+            }
+        }
+
+        &.received {
+            align-self: flex-start;
+            background-color: var(--ntt-msg-recv);
+            color: var(--ntt-text);
+            box-shadow: $ntt-shadow-card;
+
+            .time {
+                color: var(--ntt-msg-muted);
+            }
+        }
+    }
+
+    .day {
+        color: var(--ntt-msg-muted);
+    }
+
+    @include media-breakpoint-down(md) {
+        --ntt-msg-offset: calc(#{$navbar-height} + 7.5rem);
+    }
+}
+
+// ---- Điện thoại: MỘT cột, khi island đã chạy. Chưa mở hội thoại -> chỉ danh sách; mở rồi -> chỉ hội thoại, đầu hội thoại có nút
+//      quay lại (của Moodle nếu hội thoại mở từ liên kết, còn không là nút của island) ----------------------------------------
+@include media-breakpoint-down(md) {
+    #{$ntt-msg-app-on} {
+        .row > .col-4,
+        .row > .col-8 {
+            flex: 1 1 100%;
+            width: 100%;
+        }
+
+        // Hai cột mang tiện ích d-flex (display: flex !important) nên phải !important mới ẩn được.
+        &:not(#{$ntt-msg-open}) .row > .col-8 {
+            display: none !important; // stylelint-disable-line declaration-no-important
+        }
+
+        &#{$ntt-msg-open} .row > .col-4 {
+            display: none !important; // stylelint-disable-line declaration-no-important
+        }
+
+        // Moodle chỉ vẽ nút quay lại ở đầu hội thoại khi hội thoại mở từ liên kết (data-from-panel="false"); mở từ danh sách
+        // thì không, vì trên màn hình rộng danh sách nằm ngay bên cạnh (Danh bạ và Cài đặt mở từ danh sách cũng vậy).
+        // Có nút quay lại của Moodle trong đầu đang hiện thì không cần nút của island.
+        &#{$ntt-msg-open}:not(:has([data-region="header-container"] > :not(.hidden) [data-route-back])) .ntt-msg-back-slot {
+            display: block;
+        }
+    }
+}
+
+// ---- Chế độ tối: cột phải sáng hơn cột trái một nấc (như khung gốc của Moodle), bong bóng tách khỏi nền ----------------------
+@include color-mode(dark) {
+    #{$ntt-msg-app} {
+        --ntt-msg-stage: var(--#{$prefix}tertiary-bg);
+        --ntt-msg-recv: var(--#{$prefix}body-bg);
+        // Đầu mỗi mục (Starred / Group / Private) trong suốt trên nền cột trái: huy hiệu số chưa đọc (chữ --ntt-on-primary-soft
+        // trên nền primary-soft) được tính độ tương phản trên nền thân trang; nền sáng hơn làm nó tụt dưới 4,5:1.
+        --ntt-msg-section: transparent;
+
+        .message.received {
+            box-shadow: none;
+        }
+
+        // Huy hiệu số chưa đọc: chữ --ntt-on-primary-soft được tính độ tương phản trên nền thẻ phẳng, còn nền huy hiệu đã pha màu
+        // (primary-soft) sáng hơn nên chỉ ~4,3:1. Dùng màu chữ thường của trang (~7:1) cho các huy hiệu trong khung Messages.
+        .badge.bg-primary {
+            color: var(--#{$prefix}body-color) !important; // stylelint-disable-line declaration-no-important
+        }
+    }
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
+// Ô bên phải khi chưa mở hội thoại (island MessagesEmpty). Ẩn mặc định; chỉ hiện khi KHÔNG view nào của Moodle đang hiện.
+// Hiện chậm 0,5 giây: mở thẳng một hội thoại qua đường dẫn (?id=...) thì Moodle bỏ .hidden của view ngay sau khi nạp, ô trống
+// khỏi nháy lên rồi biến mất.
+// ---------------------------------------------------------------------------------------------------------------------
+// Phủ kín cột phải (position: absolute) để không tranh chiều cao với các vùng đầu/thân/chân của Moodle.
+.ntt-msg-empty-slot {
+    position: absolute;
+    inset: 0;
+    display: none;
+}
+
+#{$ntt-msg-app}:not(#{$ntt-msg-open}) .ntt-msg-empty-slot {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 2rem 1.5rem;
+    animation: ntt-msg-empty-in .25s ease .5s both;
+}
+
+.ntt-msg-empty {
+    max-width: 22rem;
+    text-align: center;
+}
+
+.ntt-msg-empty__icon {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 4.5rem;
+    height: 4.5rem;
+    border-radius: 50%;
+    background-color: var(--ntt-primary-soft);
+    color: var(--ntt-on-primary-soft);
+}
+
+.ntt-msg-empty__title {
+    margin: 1rem 0 .25rem;
+    font-size: 1.125rem;
+    font-weight: 600;
+    color: var(--ntt-text);
+}
+
+.ntt-msg-empty__text {
+    margin: 0 0 1.25rem;
+    color: var(--#{$prefix}secondary-color);
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
+// Nút quay lại trên điện thoại (island MessagesEmpty): thanh mảnh trên đầu hội thoại. Ẩn mặc định; quy tắc ở trên chỉ bật nó
+// dưới md khi hội thoại mở từ danh sách và Moodle không có nút quay lại riêng. Nút mang data-route-back nên Moodle xử lý
+// click như nút của nó.
+// Là liên kết dạng nút nên cần selector nặng để thắng luật gạch chân mọi liên kết của Boost ở chế độ tối (độ ưu tiên 1-6-1).
+// ---------------------------------------------------------------------------------------------------------------------
+.ntt-msg-back-slot {
+    display: none;
+}
+
+#{$ntt-msg-app} .ntt-msg-back {
+    display: flex;
+    align-items: center;
+    gap: .25rem;
+    min-height: 2.75rem;
+    padding: .5rem 1rem .5rem .5rem;
+    border-bottom: 1px solid var(--ntt-border);
+    background-color: var(--ntt-msg-pane);
+    color: var(--ntt-on-primary-soft);
+    font-weight: 600;
+    text-decoration: none;
+
+    &:hover,
+    &:focus-visible {
+        background-color: var(--ntt-primary-soft);
+        color: var(--ntt-on-primary-soft);
+        text-decoration: none;
+    }
+
+    &:focus-visible {
+        outline-offset: -4px;
+    }
+}
+
+@keyframes ntt-msg-empty-in {
+    from {
+        opacity: 0;
+        transform: translateY(.375rem);
+    }
+
+    to {
+        opacity: 1;
+        transform: none;
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    #{$ntt-msg-app}:not(#{$ntt-msg-open}) .ntt-msg-empty-slot {
+        // Giữ độ trễ (để khỏi nháy), bỏ chuyển động: chỉ hiện dần 0,1 giây, không trượt.
+        animation: ntt-msg-empty-fade .1s linear .5s both;
+    }
+}
+
+@keyframes ntt-msg-empty-fade {
+    from {
+        opacity: 0;
+    }
+
+    to {
+        opacity: 1;
+    }
+}
