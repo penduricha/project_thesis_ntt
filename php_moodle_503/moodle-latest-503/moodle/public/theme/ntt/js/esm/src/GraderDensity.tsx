@@ -12,6 +12,9 @@
  * removes again on unmount; it never moves, clones or re-renders any Moodle node. Without the toolbar it falls back
  * to rendering in place, exactly as before.
  *
+ * It also tells the stylesheet where the table frame starts (--ntt-gr-top on `.gradeparent`): on wide screens the frame
+ * is as tall as the rest of the viewport, and that depends on how tall the page header and toolbar currently are.
+ *
  * @module theme_ntt/GraderDensity
  * @license http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
  */
@@ -46,6 +49,32 @@ export default function GraderDensity() {
         table?.classList.toggle('ntt-grade-compact', enabled);
         return () => table?.classList.remove('ntt-grade-compact');
     }, [enabled]);
+
+    // Distance from the top of the page to the table frame, for the frame's max-height in _grader.scss. It changes when the
+    // toolbar wraps (narrow main column, drawers open) or a notice appears above the table, so follow layout changes.
+    useEffect(() => {
+        const frame = document.querySelector<HTMLElement>('#page-grade-report-grader-index .gradeparent');
+        if (!frame) return;
+        const measure = () => {
+            const top = Math.round(frame.getBoundingClientRect().top + window.scrollY);
+            frame.style.setProperty('--ntt-gr-top', `${top}px`);
+        };
+        let raf = 0;
+        const schedule = () => {
+            cancelAnimationFrame(raf);
+            raf = requestAnimationFrame(measure);
+        };
+        measure();
+        const observer = new ResizeObserver(schedule);
+        observer.observe(document.body);
+        window.addEventListener('resize', schedule);
+        return () => {
+            cancelAnimationFrame(raf);
+            observer.disconnect();
+            window.removeEventListener('resize', schedule);
+            frame.style.removeProperty('--ntt-gr-top');
+        };
+    }, []);
 
     // A slot at the end of the Moodle toolbar; ms-auto pushes it to the right edge.
     useEffect(() => {

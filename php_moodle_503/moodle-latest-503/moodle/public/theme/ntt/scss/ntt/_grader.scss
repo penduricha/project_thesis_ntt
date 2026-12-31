@@ -1,5 +1,6 @@
-// Grader report is a Moodle-owned table: do not change its scroll container,
-// sticky positioning, action menus, or the backgrounds of grade/status cells.
+// Grader report is a Moodle-owned table: markup, sorting, action menus, collapsing and the sticky logic stay Moodle's.
+// The theme only (1) gives the table its own scroll frame on wide, tall screens (see "Khung cuộn riêng" below),
+// (2) keeps the opaque backgrounds of the sticky header/name/average cells and the colours of grade/status cells.
 body.path-grade-report-grader {
     // Bảng điểm sạch, không có gạch chân (underline) nào: hàng tiêu đề dùng nền
     // nhạt để phân biệt, ô dữ liệu trong suốt, hiệu ứng nhấn nhẹ khi rê chuột.
@@ -84,9 +85,11 @@ body.path-grade-report-grader {
         border-top: 1px solid var(--ntt-border);
     }
 
-    .gradeparent.ntt-grade-compact #user-grades .cell {
-        padding-top: .4rem;
-        padding-bottom: .4rem;
+    // "Compact rows": quy tắc đệm .85rem/.9rem ở trên có nhiều :not() nên nặng hơn bộ chọn cũ, bấm nút không đổi gì.
+    // Phải !important để thắng ở mọi loại ô của hàng học viên; JS của Moodle không đặt đệm nội tuyến nên không xung đột.
+    .gradeparent.ntt-grade-compact #user-grades tr.userrow .cell {
+        padding-top: .4rem !important; // stylelint-disable-line declaration-no-important
+        padding-bottom: .4rem !important; // stylelint-disable-line declaration-no-important
     }
 
     .ntt-grade-density-host {
@@ -161,6 +164,112 @@ body.path-grade-report-grader {
     }
 }
 
+// ---- Khung cuộn riêng cho bảng điểm -------------------------------------------------------------------------------------
+// Hiện trạng của Moodle 5: bảng (4000px+ khi khoá có nhiều cột điểm) tràn khỏi .gradeparent nên CẢ TRANG cuộn ngang:
+// tiêu đề trang và thanh công cụ trôi khỏi màn hình, thanh cuộn ngang nằm tận đáy cửa sổ, cột tên dính vào mép CỬA SỔ
+// (không phải mép bảng) và có thể chui xuống dưới ngăn Course index.
+// Từ lg (992px) và cao từ 560px (gồm cả laptop 1366x768): .gradeparent thành vùng cuộn hai chiều, cao vừa khít màn hình
+// đầu tiên (kết thúc ngay
+// trên thanh phân trang dính ở đáy), viền + bo góc + bóng như một thẻ. Trang không còn cuộn ngang; hàng tiêu đề, cột tên và
+// hàng "Overall average" của Moodle vẫn dính, nhưng dính theo khung (chỉ đổi top/bottom cho khớp). JS của Moodle
+// (stickycolspan: lệch trái cho ô gộp cột, đánh dấu .pinned bằng IntersectionObserver) không cần sửa: cả hai đều tính theo
+// vùng cuộn gần nhất.
+// Dưới ngưỡng đó (điện thoại, máy tính bảng dọc, cửa sổ rất thấp) KHÔNG tạo khung: vùng cuộn dọc lồng trong trang cuộn dọc
+// trên màn hình nhỏ còn khó dùng hơn, nên giữ cách cuộn nguyên bản của Moodle (xem khối thu gọn cột tên bên dưới).
+// Chiều cao = 100dvh trừ khoảng cách từ đỉnh trang đến khung (--ntt-gr-top: island GraderDensity đo lại khi bố cục đổi;
+// không có JS thì dùng 19.6rem, vị trí thường gặp) trừ 5.25rem cho thanh phân trang dính (65px) và một khe nhỏ.
+// Màn hình thấp: phần còn lại quá ít hàng, nên khung cao tối thiểu 30rem (không vượt quá khoảng giữa thanh trên và thanh
+// phân trang); cuộn trang một chút là thấy trọn khung.
+$ntt-gr-frame: 'screen and (min-width: #{map-get($grid-breakpoints, lg)}) and (min-height: 560px)';
+
+@media #{$ntt-gr-frame} {
+    body.path-grade-report-grader {
+        .gradeparent {
+            max-height:
+                max(
+                    calc(100dvh - var(--ntt-gr-top, 19.6rem) - 5.25rem),
+                    min(30rem, calc(100dvh - #{$navbar-height} - 5.25rem))
+                );
+            margin-bottom: 1rem;
+            overflow: auto;
+            // Vuốt ngang chạm mép bảng không kích hoạt "trở về trang trước" của trình duyệt.
+            overscroll-behavior-x: contain;
+            // Tab/neo nhảy tới ô nào thì ô đó không bị hàng tiêu đề, cột tên hay hàng trung bình dính che mất.
+            scroll-padding-block: 8.5rem 3.5rem;
+            scroll-padding-inline-start: 19.5rem;
+            border: 1px solid var(--ntt-border);
+            border-radius: 12px;
+            background-color: var(--ntt-panel-surface);
+            box-shadow: var(--ntt-shadow-card);
+
+            // Khung đã có viền, bóng và bo góc: bảng bên trong phẳng, không chừa lề dưới.
+            #user-grades {
+                border-radius: 0;
+                box-shadow: none;
+                margin-bottom: 0;
+            }
+
+            // Boost dính hàng tiêu đề cách mép cửa sổ 60px (dưới thanh điều hướng cố định) và đẩy hàng trung bình lên trên
+            // thanh chân trang; trong khung cả hai phải dính sát mép khung.
+            tr.heading {
+                top: 0;
+            }
+
+            // -1px là mẹo của Moodle để IntersectionObserver nhận ra hàng đang dính (thêm lớp .pinned): giữ nguyên.
+            tr.lastrow:not(.userrow) {
+                bottom: -1px;
+            }
+        }
+
+        // Boost đặt lại bottom của hàng này khi có thanh chân trang dính (luôn có ở báo cáo này): thắng lại bằng độ ưu tiên.
+        &.hasstickyfooter .gradeparent tr.lastrow:not(.userrow) {
+            bottom: -1px;
+        }
+    }
+}
+
+// Tên hoạt động ở hàng tiêu đề: tối đa 2 dòng (đầy đủ vẫn ở thuộc tính title của liên kết). Tên dài như "Bài kiểm tra TOEIC
+// Part 5 - Test 1 ..." trước đây kéo hàng dính cao tới 130px, chiếm 1/4 khung cuộn.
+body.path-grade-report-grader .gradeparent #user-grades tr.heading .gradeitemheader {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    overflow: hidden;
+}
+
+// Menu "..." mở từ hàng tiêu đề thừa hưởng chữ IN HOA của ô tiêu đề: trả lại chữ thường.
+body.path-grade-report-grader .gradeparent #user-grades .dropdown-menu {
+    text-transform: none;
+    letter-spacing: normal;
+}
+
+// Điện thoại (không có khung cuộn, trang cuộn như nguyên bản): cột tên dính rộng ~300px vì tên dài nhất không xuống dòng,
+// chiếm gần hết màn hình 390px, chỉ còn ~80px cho các cột điểm. Thu cột tên còn 11.5rem, cho tên xuống dòng và ẩn ảnh
+// đại diện (35px, trang trí; tên vẫn là liên kết) để đa số tên vừa một dòng, hàng không cao lên.
+// Ô "Overall average" (gộp 2 cột, ~470px) cũng dính trái nên che kín cả bề ngang màn hình khi cuộn: cho nó cuộn theo
+// bảng để thấy các giá trị trung bình.
+@include media-breakpoint-down(md) {
+    body.path-grade-report-grader .gradeparent #user-grades {
+        th.header.cell:not(.range) {
+            width: 11.5rem;
+            min-width: 11.5rem;
+            max-width: 11.5rem;
+            padding-inline: .75rem;
+            white-space: normal;
+            overflow-wrap: anywhere;
+        }
+
+        th.header.user .userinitials,
+        th.header.user .userpicture {
+            display: none;
+        }
+
+        th.header.range {
+            position: static;
+        }
+    }
+}
+
 // Thanh công cụ của các báo cáo điểm (Grader report: chọn báo cáo | tìm học viên | lọc theo tên).
 // Cấu trúc do Moodle dựng (không đổi): .tertiary-navigation > .d-flex > .navitem (+ .navitem-divider). Chỉ sắp lại hình thức:
 //  - Boost kéo hộp ra ngoài lề (width: 100% + 1rem + 30px, margin âm) nên hộp rộng hơn bảng bên dưới mỗi bên 15px;
@@ -217,7 +326,8 @@ body.path-grade-report #region-main .tertiary-navigation.container-fluid {
         background-size: 1rem;
     }
 
-    // "Filter by name": cùng chiều cao 2.5rem với ô tìm kiếm. Moodle gắn tiện ích p-0 (có !important) lên nút nên phải !important mới đệm được.
+    // "Filter by name": cùng chiều cao 2.5rem với ô tìm kiếm. Moodle gắn tiện ích p-0 (có !important) lên nút nên phải
+    // !important mới đệm được.
     .initials-selector .initialswidget {
         min-height: 2.5rem;
         align-items: center;

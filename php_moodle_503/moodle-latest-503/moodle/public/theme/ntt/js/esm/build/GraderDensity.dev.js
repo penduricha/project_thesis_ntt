@@ -28,6 +28,29 @@ function GraderDensity() {
     return () => table?.classList.remove("ntt-grade-compact");
   }, [enabled]);
   useEffect(() => {
+    const frame = document.querySelector("#page-grade-report-grader-index .gradeparent");
+    if (!frame) return;
+    const measure = () => {
+      const top = Math.round(frame.getBoundingClientRect().top + window.scrollY);
+      frame.style.setProperty("--ntt-gr-top", `${top}px`);
+    };
+    let raf = 0;
+    const schedule = () => {
+      cancelAnimationFrame(raf);
+      raf = requestAnimationFrame(measure);
+    };
+    measure();
+    const observer = new ResizeObserver(schedule);
+    observer.observe(document.body);
+    window.addEventListener("resize", schedule);
+    return () => {
+      cancelAnimationFrame(raf);
+      observer.disconnect();
+      window.removeEventListener("resize", schedule);
+      frame.style.removeProperty("--ntt-gr-top");
+    };
+  }, []);
+  useEffect(() => {
     const bar = document.querySelector(TOOLBAR);
     if (document.body.id !== "page-grade-report-grader-index" || !bar) return;
     const el = document.createElement("div");
@@ -45,12 +68,12 @@ function GraderDensity() {
       ": ",
       /* @__PURE__ */ jsxDEV("strong", { children: count }, void 0, false, {
         fileName: "src/GraderDensity.tsx",
-        lineNumber: 66,
+        lineNumber: 95,
         columnNumber: 95
       }, this)
     ] }, void 0, true, {
       fileName: "src/GraderDensity.tsx",
-      lineNumber: 66,
+      lineNumber: 95,
       columnNumber: 28
     }, this),
     label && /* @__PURE__ */ jsxDEV(
@@ -66,19 +89,19 @@ function GraderDensity() {
       false,
       {
         fileName: "src/GraderDensity.tsx",
-        lineNumber: 67,
+        lineNumber: 96,
         columnNumber: 23
       },
       this
     )
   ] }, void 0, true, {
     fileName: "src/GraderDensity.tsx",
-    lineNumber: 65,
+    lineNumber: 94,
     columnNumber: 9
   }, this);
   return /* @__PURE__ */ jsxDEV("span", { ref: root, children: slot ? createPortal(tools, slot) : tools }, void 0, false, {
     fileName: "src/GraderDensity.tsx",
-    lineNumber: 72,
+    lineNumber: 101,
     columnNumber: 12
   }, this);
 }
@@ -93,6 +116,9 @@ export {
  * at the bottom of the page where Moodle's per-page selector sits. React only owns the one slot element it creates and
  * removes again on unmount; it never moves, clones or re-renders any Moodle node. Without the toolbar it falls back
  * to rendering in place, exactly as before.
+ *
+ * It also tells the stylesheet where the table frame starts (--ntt-gr-top on `.gradeparent`): on wide screens the frame
+ * is as tall as the rest of the viewport, and that depends on how tall the page header and toolbar currently are.
  *
  * @module theme_ntt/GraderDensity
  * @license http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
