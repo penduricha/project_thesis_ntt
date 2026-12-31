@@ -43,6 +43,9 @@
 // Trang Messages (message/index.php): khung cao theo màn hình, một cột trên điện thoại, bong bóng chat gọn, ô bên phải trống có lời nhắn (island MessagesEmpty).
 @import "ntt/messages";
 
+// Hộp xác nhận đăng xuất trượt từ trên xuống (island LogoutDialog và trang login/logout.php).
+@import "ntt/logout";
+
 // Grader presentation and the Private files header avatar.
 @import "ntt/grader";
 

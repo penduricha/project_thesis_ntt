@@ -88,6 +88,7 @@ class hook_callbacks {
         self::add_quiz_landing($hook);
         self::add_quiz_summary($hook);
         self::add_messages($hook);
+        self::add_logout_dialog($hook);
     }
 
     /**
@@ -218,5 +219,26 @@ class hook_callbacks {
             'theme_ntt/MessagesEmpty',
             (object) ['strings' => $strings]
         ));
+    }
+
+    /**
+     * Mọi trang của người đã đăng nhập: hộp xác nhận trượt từ trên xuống khi bấm "Log out" (island LogoutDialog). Liên kết
+     * đăng xuất của Moodle giữ nguyên; dùng chuỗi sẵn có của Moodle nên theo đúng ngôn ngữ người dùng.
+     *
+     * @param \core\hook\output\before_standard_top_of_body_html_generation $hook
+     */
+    private static function add_logout_dialog(
+        \core\hook\output\before_standard_top_of_body_html_generation $hook
+    ): void {
+        if (!isloggedin()) {
+            return;
+        }
+
+        $hook->add_html($hook->renderer->render_react_component('theme_ntt/LogoutDialog', (object) ['strings' => [
+            'title' => get_string('confirm'),
+            'text' => get_string('logoutconfirm'),
+            'cancel' => get_string('cancel'),
+            'confirm' => get_string('logout'),
+        ]]));
     }
 }
